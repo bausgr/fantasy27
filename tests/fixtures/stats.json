@@ -1,0 +1,404 @@
+{
+  "local": {
+    "coach": {
+      "code": "001869",
+      "name": "BARTZOKAS, GEORGIOS"
+    },
+    "players": [
+      {
+        "player": {
+          "person": {
+            "code": "009849",
+            "name": "DORSEY, TYLER",
+            "alias": "DORSEY, TYLER",
+            "aliasRaw": "DORSEY, TYLER",
+            "passportName": "TYLER QUINCY",
+            "passportSurname": "DORSEY",
+            "jerseyName": "DORSEY",
+            "abbreviatedName": "Dorsey, T.",
+            "country": {
+              "code": "GRE",
+              "name": "Greece"
+            },
+            "height": 196,
+            "weight": 83,
+            "birthDate": "1996-02-18T00:00:00",
+            "birthCountry": {
+              "code": "USA",
+              "name": "United States of America"
+            },
+            "twitterAccount": "tdorsey_1",
+            "instagramAccount": "tylerdorsey5/",
+            "facebookAccount": "",
+            "isReferee": false,
+            "images": {}
+          },
+          "type": "J",
+          "typeName": "Player",
+          "active": true,
+          "startDate": "2025-09-22T09:08:29.664",
+          "endDate": "2026-06-30T00:00:00",
+          "order": 0,
+          "dorsal": "22",
+          "dorsalRaw": "22",
+          "position": 1,
+          "positionName": "Guard",
+          "lastTeam": "OLYMPIACOS",
+          "externalId": 53422,
+          "images": {
+            "headshot": "https://media-cdn.cortextech.io/bc74ec12-71a8-425e-9ff8-e50eefec1f62.png",
+            "action": "https://media-cdn.cortextech.io/bc74ec12-71a8-425e-9ff8-e50eefec1f62.png"
+          },
+          "club": {
+            "code": "OLY",
+            "name": "Olympiacos Piraeus",
+            "abbreviatedName": "Olympiacos",
+            "editorialName": "Olympiacos",
+            "tvCode": "OLY",
+            "isVirtual": false,
+            "images": {
+              "crest": "https://media-cdn.incrowdsports.com/789423ac-3cdf-4b89-b11c-b458aa5f59a6.png"
+            }
+          },
+          "season": {
+            "name": "EuroLeague 2025-26",
+            "code": "E2025",
+            "alias": "2025-26",
+            "competitionCode": "E",
+            "year": 2025,
+            "startDate": "2025-07-01T00:00:00"
+          }
+        },
+        "stats": {
+          "timePlayed": 760,
+          "valuation": -4,
+          "points": 1,
+          "fieldGoalsMade2": 0,
+          "fieldGoalsAttempted2": 3,
+          "fieldGoalsMade3": 0,
+          "fieldGoalsAttempted3": 2,
+          "freeThrowsMade": 1,
+          "freeThrowsAttempted": 2,
+          "fieldGoalsMadeTotal": 0,
+          "fieldGoalsAttemptedTotal": 5,
+          "accuracyMade": 1,
+          "accuracyAttempted": 14,
+          "totalRebounds": 1,
+          "defensiveRebounds": 1,
+          "offensiveRebounds": 0,
+          "assistances": 0,
+          "steals": 0,
+          "turnovers": 1,
+          "blocksFavour": 1,
+          "blocksAgainst": 1,
+          "foulsCommited": 1,
+          "foulsReceived": 2,
+          "plusMinus": -15,
+          "dorsal": 22,
+          "startFive": true,
+          "startFive2": false
+        }
+      }
+    ],
+    "team": {
+      "timePlayed": 0,
+      "valuation": 2,
+      "points": 0,
+      "fieldGoalsMade2": 0,
+      "fieldGoalsAttempted2": 0,
+      "fieldGoalsMade3": 0,
+      "fieldGoalsAttempted3": 0,
+      "freeThrowsMade": 0,
+      "freeThrowsAttempted": 0,
+      "fieldGoalsMadeTotal": 0,
+      "fieldGoalsAttemptedTotal": 0,
+      "accuracyMade": 0,
+      "accuracyAttempted": 0,
+      "totalRebounds": 2,
+      "defensiveRebounds": 1,
+      "offensiveRebounds": 1,
+      "assistances": 0,
+      "steals": 0,
+      "turnovers": 0,
+      "blocksFavour": 0,
+      "blocksAgainst": 0,
+      "foulsCommited": 0,
+      "foulsReceived": 0,
+      "plusMinus": 0
+    },
+    "total": {
+      "timePlayed": 2400,
+      "valuation": 104,
+      "points": 92,
+      "fieldGoalsMade2": 20,
+      "fieldGoalsAttempted2": 38,
+      "fieldGoalsMade3": 10,
+      "fieldGoalsAttempted3": 20,
+      "freeThrowsMade": 22,
+      "freeThrowsAttempted": 27,
+      "fieldGoalsMadeTotal": 30,
+      "fieldGoalsAttemptedTotal": 58,
+      "accuracyMade": 92,
+      "accuracyAttempted": 163,
+      "totalRebounds": 42,
+      "defensiveRebounds": 30,
+      "offensiveRebounds": 12,
+      "assistances": 16,
+      "steals": 3,
+      "turnovers": 17,
+      "blocksFavour": 1,
+      "blocksAgainst": 3,
+      "foulsCommited": 23,
+      "foulsReceived": 26,
+      "plusMinus": 35
+    }
+  },
+  "road": {
+    "coach": {
+      "code": "WAV",
+      "name": "SCARIOLO, SERGIO"
+    },
+    "players": [
+      {
+        "player": {
+          "person": {
+            "code": "003733",
+            "name": "ABALDE, ALBERTO",
+            "alias": "ABALDE, ALBERTO",
+            "aliasRaw": "ABALDE, ALBERTO",
+            "passportName": "ALBERTO",
+            "passportSurname": "ABALDE DIAZ",
+            "jerseyName": "ABALDE",
+            "abbreviatedName": "Abalde, A.",
+            "country": {
+              "code": "ESP",
+              "name": "Spain"
+            },
+            "height": 202,
+            "weight": 95,
+            "birthDate": "1995-12-15T00:00:00",
+            "birthCountry": {
+              "code": "ESP",
+              "name": "Spain"
+            },
+            "twitterAccount": "albertoabalde6",
+            "instagramAccount": "aabalde6/",
+            "facebookAccount": "",
+            "isReferee": false,
+            "images": {}
+          },
+          "type": "J",
+          "typeName": "Player",
+          "active": true,
+          "startDate": "2025-09-15T10:57:47.032",
+          "endDate": "2026-06-30T00:00:00",
+          "order": 0,
+          "dorsal": "6",
+          "dorsalRaw": "6",
+          "position": 2,
+          "positionName": "Forward",
+          "lastTeam": "REAL MADRID",
+          "externalId": 53103,
+          "images": {
+            "headshot": "https://media-cdn.cortextech.io/72807eac-571d-4e7b-ac26-93986d5d0e80.png",
+            "action": "https://media-cdn.cortextech.io/72807eac-571d-4e7b-ac26-93986d5d0e80.png"
+          },
+          "club": {
+            "code": "MAD",
+            "name": "Real Madrid",
+            "abbreviatedName": "Real",
+            "editorialName": "Real",
+            "tvCode": "RMB",
+            "isVirtual": false,
+            "images": {
+              "crest": "https://media-cdn.incrowdsports.com/371b0d9b-9250-4c09-bda7-0686cf024657.png"
+            }
+          },
+          "season": {
+            "name": "EuroLeague 2025-26",
+            "code": "E2025",
+            "alias": "2025-26",
+            "competitionCode": "E",
+            "year": 2025,
+            "startDate": "2025-07-01T00:00:00"
+          }
+        },
+        "stats": {
+          "timePlayed": 1029,
+          "valuation": 9,
+          "points": 9,
+          "fieldGoalsMade2": 0,
+          "fieldGoalsAttempted2": 0,
+          "fieldGoalsMade3": 3,
+          "fieldGoalsAttempted3": 5,
+          "freeThrowsMade": 0,
+          "freeThrowsAttempted": 0,
+          "fieldGoalsMadeTotal": 3,
+          "fieldGoalsAttemptedTotal": 5,
+          "accuracyMade": 9,
+          "accuracyAttempted": 15,
+          "totalRebounds": 2,
+          "defensiveRebounds": 1,
+          "offensiveRebounds": 1,
+          "assistances": 1,
+          "steals": 0,
+          "turnovers": 0,
+          "blocksFavour": 1,
+          "blocksAgainst": 0,
+          "foulsCommited": 3,
+          "foulsReceived": 1,
+          "plusMinus": 3,
+          "dorsal": 6,
+          "startFive": true,
+          "startFive2": false
+        }
+      },
+      {
+        "player": {
+          "person": {
+            "code": "010105",
+            "name": "ALMANSA, IZAN",
+            "alias": "ALMANSA, IZAN",
+            "aliasRaw": "ALMANSA, IZAN",
+            "passportName": "IZAN",
+            "passportSurname": "ALMANSA",
+            "jerseyName": "ALMANSA",
+            "abbreviatedName": "Almansa, I.",
+            "country": {
+              "code": "ESP",
+              "name": "Spain"
+            },
+            "height": 208,
+            "weight": 98,
+            "birthDate": "2005-06-07T00:00:00",
+            "birthCountry": {
+              "code": "ESP",
+              "name": "Spain"
+            },
+            "twitterAccount": "",
+            "instagramAccount": "",
+            "facebookAccount": "",
+            "isReferee": false,
+            "images": {}
+          },
+          "type": "J",
+          "typeName": "Player",
+          "active": true,
+          "startDate": "2025-09-15T10:57:47.846",
+          "endDate": "2026-06-30T00:00:00",
+          "order": 0,
+          "dorsal": "13",
+          "dorsalRaw": "13",
+          "position": 2,
+          "positionName": "Forward",
+          "lastTeam": "PERTH WILDCATS",
+          "externalId": 53106,
+          "images": {
+            "action": "https://media-cdn.cortextech.io/94899581-0587-4377-bc88-feee33359afc.png",
+            "headshot": "https://media-cdn.cortextech.io/94899581-0587-4377-bc88-feee33359afc.png"
+          },
+          "club": {
+            "code": "MAD",
+            "name": "Real Madrid",
+            "abbreviatedName": "Real",
+            "editorialName": "Real",
+            "tvCode": "RMB",
+            "isVirtual": false,
+            "images": {
+              "crest": "https://media-cdn.incrowdsports.com/371b0d9b-9250-4c09-bda7-0686cf024657.png"
+            }
+          },
+          "season": {
+            "name": "EuroLeague 2025-26",
+            "code": "E2025",
+            "alias": "2025-26",
+            "competitionCode": "E",
+            "year": 2025,
+            "startDate": "2025-07-01T00:00:00"
+          }
+        },
+        "stats": {
+          "timePlayed": 0,
+          "valuation": 0,
+          "points": 0,
+          "fieldGoalsMade2": 0,
+          "fieldGoalsAttempted2": 0,
+          "fieldGoalsMade3": 0,
+          "fieldGoalsAttempted3": 0,
+          "freeThrowsMade": 0,
+          "freeThrowsAttempted": 0,
+          "fieldGoalsMadeTotal": 0,
+          "fieldGoalsAttemptedTotal": 0,
+          "accuracyMade": 0,
+          "accuracyAttempted": 0,
+          "totalRebounds": 0,
+          "defensiveRebounds": 0,
+          "offensiveRebounds": 0,
+          "assistances": 0,
+          "steals": 0,
+          "turnovers": 0,
+          "blocksFavour": 0,
+          "blocksAgainst": 0,
+          "foulsCommited": 0,
+          "foulsReceived": 0,
+          "plusMinus": 0,
+          "dorsal": 13,
+          "startFive": false,
+          "startFive2": false
+        }
+      }
+    ],
+    "team": {
+      "timePlayed": 0,
+      "valuation": 0,
+      "points": 0,
+      "fieldGoalsMade2": 0,
+      "fieldGoalsAttempted2": 0,
+      "fieldGoalsMade3": 0,
+      "fieldGoalsAttempted3": 0,
+      "freeThrowsMade": 0,
+      "freeThrowsAttempted": 0,
+      "fieldGoalsMadeTotal": 0,
+      "fieldGoalsAttemptedTotal": 0,
+      "accuracyMade": 0,
+      "accuracyAttempted": 0,
+      "totalRebounds": 0,
+      "defensiveRebounds": 0,
+      "offensiveRebounds": 0,
+      "assistances": 0,
+      "steals": 0,
+      "turnovers": 0,
+      "blocksFavour": 0,
+      "blocksAgainst": 0,
+      "foulsCommited": 0,
+      "foulsReceived": 0,
+      "plusMinus": 0
+    },
+    "total": {
+      "timePlayed": 2400,
+      "valuation": 88,
+      "points": 85,
+      "fieldGoalsMade2": 17,
+      "fieldGoalsAttempted2": 29,
+      "fieldGoalsMade3": 13,
+      "fieldGoalsAttempted3": 35,
+      "freeThrowsMade": 12,
+      "freeThrowsAttempted": 18,
+      "fieldGoalsMadeTotal": 30,
+      "fieldGoalsAttemptedTotal": 64,
+      "accuracyMade": 85,
+      "accuracyAttempted": 181,
+      "totalRebounds": 26,
+      "defensiveRebounds": 19,
+      "offensiveRebounds": 7,
+      "assistances": 18,
+      "steals": 11,
+      "turnovers": 9,
+      "blocksFavour": 3,
+      "blocksAgainst": 1,
+      "foulsCommited": 27,
+      "foulsReceived": 22,
+      "plusMinus": -35
+    }
+  }
+}

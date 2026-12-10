@@ -1,0 +1,516 @@
+// Fantasy27 database.
+// - Raw EuroLeague data (elg_* tables), synced from https://api-live.euroleague.net. Column names mirror the
+//   API fields in snake_case (see README for the few deviations). The game never writes these tables.
+// - Accounts (users, refresh_tokens).
+// - Derived game tables (game_settings, rounds, turns, turn_games, players, news, prizes) and background jobs.
+//   Every derived game table carries a `competition` key (default 'E' = EuroLeague).
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  // For the jobs table's one-RUNNING-job-per-type partial unique index.
+  previewFeatures     = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------------------
+// Accounts
+// ---------------------------------------------------------------------------
+
+/// ADMIN opens the admin panel; USER is a game account (game login comes in Phase 3).
+enum Role {
+  ADMIN
+  USER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+/// Admin and game accounts. Only ACTIVE ADMIN users can sign in to the admin panel.
+model User {
+  id                Int            @id @default(autoincrement())
+  name              String
+  email             String         @unique
+  /// argon2id hash.
+  passwordHash      String?        @map("password_hash")
+  role              Role           @default(USER)
+  status            UserStatus     @default(ACTIVE)
+  // Sign-up data (filled by the Phase 3 sign-up flow).
+  firstName         String?        @map("first_name")
+  lastName          String?        @map("last_name")
+  countryCode       String?        @map("country_code")
+  dateOfBirth       DateTime?      @map("date_of_birth") @db.Date
+  city              String?
+  favouriteTeamCode String?        @map("favourite_team_code")
+  marketingOptIn    Boolean        @default(false) @map("marketing_opt_in")
+  termsAcceptedAt   DateTime?      @map("terms_accepted_at")
+  emailVerifiedAt   DateTime?      @map("email_verified_at")
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  favouriteTeam ElgTeam?       @relation(fields: [favouriteTeamCode], references: [code])
+  refreshTokens RefreshToken[]
+  news          News[]
+  jobs          Job[]
+
+  @@map("users")
+}
+
+/// One row per issued refresh token. Only the SHA-256 hash of the token is stored.
+model RefreshToken {
+  id        Int       @id @default(autoincrement())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Raw EuroLeague data (elg_*)
+// ---------------------------------------------------------------------------
+
+model ElgTeam {
+  code            String   @id
+  name            String
+  abbreviatedName String?  @map("abbreviated_name")
+  editorialName   String?  @map("editorial_name")
+  tvCode          String?  @map("tv_code")
+  countryCode     String?  @map("country_code")
+  countryName     String?  @map("country_name")
+  city            String?
+  venueCode       String?  @map("venue_code")
+  address         String?
+  website         String?
+  ticketsUrl      String?  @map("tickets_url")
+  twitterAccount  String?  @map("twitter_account")
+  president       String?
+  phone           String?
+  crestUrl        String?  @map("crest_url")
+  /// Edited in the admin panel: the sync leaves this row alone until it is unlocked.
+  locked          Boolean  @default(false)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  rosters     ElgSeasonRoster[]
+  homeGames   ElgGame[]           @relation("HomeTeam")
+  awayGames   ElgGame[]           @relation("AwayTeam")
+  stats       ElgPlayerGameStat[]
+  gamePlayers Player[]
+  fans        User[]
+
+  @@map("elg_teams")
+}
+
+/// People from rosters and game stats: players and head coaches (role is on elg_season_rosters.type).
+model ElgPlayer {
+  code             String    @id
+  name             String
+  alias            String?
+  passportName     String?   @map("passport_name")
+  passportSurname  String?   @map("passport_surname")
+  jerseyName       String?   @map("jersey_name")
+  abbreviatedName  String?   @map("abbreviated_name")
+  countryCode      String?   @map("country_code")
+  countryName      String?   @map("country_name")
+  /// Centimetres; the API's 0 is stored as null.
+  height           Int?
+  /// Kilograms; the API's 0 is stored as null.
+  weight           Int?
+  birthDate        DateTime? @map("birth_date") @db.Date
+  birthCountryCode String?   @map("birth_country_code")
+  birthCountryName String?   @map("birth_country_name")
+  isReferee        Boolean   @default(false) @map("is_referee")
+  /// Edited in the admin panel: the sync leaves this row alone until it is unlocked.
+  locked           Boolean   @default(false)
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  rosters     ElgSeasonRoster[]
+  stats       ElgPlayerGameStat[]
+  gamePlayers Player[]
+
+  @@map("elg_players")
+}
+
+/// One row per roster stint (the API's externalId). A person can have several stints with one club.
+model ElgSeasonRoster {
+  externalId   Int       @id @map("external_id")
+  seasonCode   String    @map("season_code")
+  teamCode     String    @map("team_code")
+  playerCode   String    @map("player_code")
+  /// 'J' = player, 'E' = head coach
+  type         String
+  typeName     String?   @map("type_name")
+  active       Boolean
+  startDate    DateTime? @map("start_date")
+  endDate      DateTime? @map("end_date")
+  /// Jersey number as the API sends it (a string); empty is stored as null.
+  dorsal       String?
+  /// 1 = Guard, 2 = Forward, 3 = Center; the API's 0 is stored as null.
+  position     Int?
+  positionName String?   @map("position_name")
+  lastTeam     String?   @map("last_team")
+  headshotUrl  String?   @map("headshot_url")
+  /// Edited in the admin panel: the sync leaves this row alone until it is unlocked.
+  locked       Boolean   @default(false)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  team   ElgTeam   @relation(fields: [teamCode], references: [code])
+  player ElgPlayer @relation(fields: [playerCode], references: [code])
+
+  @@index([seasonCode, teamCode])
+  @@index([playerCode])
+  @@map("elg_season_rosters")
+}
+
+model ElgGame {
+  /// e.g. "E2026_7"
+  gameCode      String    @id @map("game_code")
+  seasonCode    String    @map("season_code")
+  /// Game number used by the stats endpoint.
+  game          Int
+  gameday       Int
+  /// RS = regular season, PI = play-in, PO = playoffs, FF = Final Four
+  round         String
+  /// API field "group" (renamed: SQL reserved word); trimmed.
+  groupName     String    @map("group_name")
+  date          DateTime  @db.Date
+  /// API field "startime", "HH:MM" in the venue's local time (no timezone in the v1 API).
+  startTime     String?   @map("start_time")
+  endTime       String?   @map("end_time")
+  arenaCode     String?   @map("arena_code")
+  arenaName     String?   @map("arena_name")
+  arenaCapacity Int?      @map("arena_capacity")
+  homeTeam      String    @map("home_team")
+  homeCode      String    @map("home_code")
+  homeTv        String?   @map("home_tv")
+  awayTeam      String    @map("away_team")
+  awayCode      String    @map("away_code")
+  awayTv        String?   @map("away_tv")
+  confirmedDate Boolean   @map("confirmed_date")
+  confirmedTime Boolean   @map("confirmed_time")
+  played        Boolean
+  /// Tip-off instant, from the v2 games list's utcDate.
+  tipOffAt      DateTime? @map("tip_off_at") @db.Timestamptz(6)
+  /// The venue's UTC offset in hours (v2 localTimeZone).
+  localTimeZone Int?      @map("local_time_zone")
+  /// Final (or current) score from the v2 games list.
+  homeScore     Int?      @map("home_score")
+  awayScore     Int?      @map("away_score")
+  /// Number of extra periods (v2 partials.extraPeriods).
+  overtimes     Int       @default(0)
+  /// v2 game status as sent (e.g. "result", "confirmed").
+  gameStatus    String?   @map("game_status")
+  /// Set when this game's player stats were stored; null = not stored yet.
+  statsSyncedAt DateTime? @map("stats_synced_at")
+  /// Edited in the admin panel: the sync leaves this row alone until it is unlocked.
+  locked        Boolean   @default(false)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  home     ElgTeam             @relation("HomeTeam", fields: [homeCode], references: [code])
+  away     ElgTeam             @relation("AwayTeam", fields: [awayCode], references: [code])
+  stats    ElgPlayerGameStat[]
+  turnGame TurnGame?
+
+  @@unique([seasonCode, game])
+  @@index([seasonCode, played, statsSyncedAt])
+  @@map("elg_games")
+}
+
+model ElgPlayerGameStat {
+  gameCode                 String   @map("game_code")
+  playerCode               String   @map("player_code")
+  teamCode                 String   @map("team_code")
+  /// true = local (home) side, false = road side
+  isHome                   Boolean  @map("is_home")
+  dorsal                   Int?
+  startFive                Boolean  @map("start_five")
+  startFive2               Boolean  @map("start_five2")
+  /// Seconds
+  timePlayed               Int      @map("time_played")
+  valuation                Int
+  points                   Int
+  fieldGoalsMade2          Int      @map("field_goals_made_2")
+  fieldGoalsAttempted2     Int      @map("field_goals_attempted_2")
+  fieldGoalsMade3          Int      @map("field_goals_made_3")
+  fieldGoalsAttempted3     Int      @map("field_goals_attempted_3")
+  freeThrowsMade           Int      @map("free_throws_made")
+  freeThrowsAttempted      Int      @map("free_throws_attempted")
+  fieldGoalsMadeTotal      Int      @map("field_goals_made_total")
+  fieldGoalsAttemptedTotal Int      @map("field_goals_attempted_total")
+  accuracyMade             Int      @map("accuracy_made")
+  accuracyAttempted        Int      @map("accuracy_attempted")
+  totalRebounds            Int      @map("total_rebounds")
+  defensiveRebounds        Int      @map("defensive_rebounds")
+  offensiveRebounds        Int      @map("offensive_rebounds")
+  assistances              Int
+  steals                   Int
+  turnovers                Int
+  blocksFavour             Int      @map("blocks_favour")
+  blocksAgainst            Int      @map("blocks_against")
+  foulsCommited            Int      @map("fouls_commited")
+  foulsReceived            Int      @map("fouls_received")
+  plusMinus                Int      @map("plus_minus")
+  /// Edited in the admin panel: the sync leaves this row alone until it is unlocked.
+  locked                   Boolean  @default(false)
+  createdAt                DateTime @default(now()) @map("created_at")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  game   ElgGame   @relation(fields: [gameCode], references: [gameCode], onDelete: Cascade)
+  player ElgPlayer @relation(fields: [playerCode], references: [code])
+  team   ElgTeam   @relation(fields: [teamCode], references: [code])
+
+  @@id([gameCode, playerCode])
+  @@index([playerCode])
+  @@index([teamCode])
+  @@map("elg_player_game_stats")
+}
+
+// ---------------------------------------------------------------------------
+// Game (derived tables)
+// ---------------------------------------------------------------------------
+
+/// Exactly three statuses: trades open, game locked, substitutions open.
+enum GameStatus {
+  TRADES_OPEN
+  GAME_LOCKED
+  SUBS_OPEN
+}
+
+/// Player availability. The bar value is derived in code (src/game/rules.ts), never stored.
+enum AvailabilityStatus {
+  READY
+  EXPECTED
+  GAME_TIME
+  QUESTIONABLE
+  UNCERTAIN
+  DOUBTFUL
+  OUT
+}
+
+/// Game positions: guard, forward, center, head coach.
+enum GamePosition {
+  G
+  F
+  C
+  HC
+}
+
+enum RoundStatus {
+  UPCOMING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TurnStatus {
+  UPCOMING
+  LOCKED
+  COMPLETED
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+/// One row per competition: the game's current state and rules settings.
+model GameSettings {
+  id                   Int        @id @default(autoincrement())
+  competition          String     @unique @default("E")
+  seasonCode           String     @map("season_code")
+  currentRoundId       Int?       @map("current_round_id")
+  currentTurnId        Int?       @map("current_turn_id")
+  status               GameStatus @default(TRADES_OPEN)
+  statusChangedAt      DateTime?  @map("status_changed_at")
+  subsPerRound         Int        @default(4) @map("subs_per_round")
+  tradesPerRound       Int        @default(4) @map("trades_per_round")
+  /// Max players from one real team in a userteam (the head coach doesn't count).
+  maxPerClub           Int        @default(4) @map("max_per_club")
+  budget               Decimal    @default(100.0) @db.Decimal(4, 1)
+  /// Late join: budget + this × Rounds played.
+  lateJoinPerRound     Decimal    @default(0.3) @map("late_join_per_round") @db.Decimal(4, 1)
+  sponsorText          String?    @map("sponsor_text")
+  sponsorUrl           String?    @map("sponsor_url")
+  injuryScraperEnabled Boolean    @default(false) @map("injury_scraper_enabled")
+  injuryScraperMinutes Int        @default(60) @map("injury_scraper_minutes")
+  /// User id of the admin who saved last.
+  updatedBy            Int?       @map("updated_by")
+  createdAt            DateTime   @default(now()) @map("created_at")
+  updatedAt            DateTime   @updatedAt @map("updated_at")
+
+  currentRound Round? @relation(fields: [currentRoundId], references: [id], onDelete: SetNull)
+  currentTurn  Turn?  @relation(fields: [currentTurnId], references: [id], onDelete: SetNull)
+
+  @@map("game_settings")
+}
+
+/// A Round (matchday) = one EuroLeague gameday. It holds one or more Turns.
+model Round {
+  id              Int         @id @default(autoincrement())
+  competition     String      @default("E")
+  seasonCode      String      @map("season_code")
+  /// = elg_games.gameday
+  number          Int
+  name            String
+  /// RS / PI / PO / FF (elg_games.round)
+  phase           String
+  unlimitedSubs   Boolean     @default(false) @map("unlimited_subs")
+  unlimitedTrades Boolean     @default(false) @map("unlimited_trades")
+  status          RoundStatus @default(UPCOMING)
+  completedAt     DateTime?   @map("completed_at")
+  /// Edited in the admin panel: the Build job leaves this row alone.
+  locked          Boolean     @default(false)
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+
+  turns    Turn[]
+  settings GameSettings[]
+
+  @@unique([competition, seasonCode, number])
+  @@map("rounds")
+}
+
+/// A Turn = exactly one game day inside a Round (T1, T2…).
+model Turn {
+  id          Int        @id @default(autoincrement())
+  competition String     @default("E")
+  roundId     Int        @map("round_id")
+  number      Int
+  gameDate    DateTime   @map("game_date") @db.Date
+  /// The day's first tip-off; the admin can correct it.
+  lockAt      DateTime?  @map("lock_at") @db.Timestamptz(6)
+  status      TurnStatus @default(UPCOMING)
+  completedAt DateTime?  @map("completed_at")
+  /// Edited in the admin panel: the Build job leaves this row alone.
+  locked      Boolean    @default(false)
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  round    Round          @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  games    TurnGame[]
+  settings GameSettings[]
+
+  @@unique([roundId, number])
+  @@map("turns")
+}
+
+/// Which Turn a game belongs to. The admin can move a postponed game to another Turn.
+model TurnGame {
+  gameCode    String   @id @map("game_code")
+  competition String   @default("E")
+  turnId      Int      @map("turn_id")
+  /// Moved by the admin: the Build job leaves this row alone.
+  locked      Boolean  @default(false)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  turn Turn    @relation(fields: [turnId], references: [id], onDelete: Cascade)
+  game ElgGame @relation(fields: [gameCode], references: [gameCode], onDelete: Cascade)
+
+  @@index([turnId])
+  @@map("turn_games")
+}
+
+/// Game players (players and head coaches available in the game for a season).
+model Player {
+  id                    Int                @id @default(autoincrement())
+  competition           String             @default("E")
+  seasonCode            String             @map("season_code")
+  playerCode            String             @map("player_code")
+  teamCode              String             @map("team_code")
+  position              GamePosition
+  /// Price at the start of the season (credits); null until imported.
+  initialValue          Decimal?           @map("initial_value") @db.Decimal(4, 1)
+  /// Current price (credits); null until set.
+  price                 Decimal?           @db.Decimal(4, 1)
+  active                Boolean            @default(true)
+  availabilityStatus    AvailabilityStatus @default(READY) @map("availability_status")
+  availabilityUpdatedAt DateTime?          @map("availability_updated_at")
+  /// Edited in the admin panel: the Build job leaves this row alone.
+  locked                Boolean            @default(false)
+  createdAt             DateTime           @default(now()) @map("created_at")
+  updatedAt             DateTime           @updatedAt @map("updated_at")
+
+  elgPlayer ElgPlayer @relation(fields: [playerCode], references: [code])
+  team      ElgTeam   @relation(fields: [teamCode], references: [code])
+
+  @@unique([competition, seasonCode, playerCode])
+  @@index([teamCode])
+  @@map("players")
+}
+
+/// Background jobs (Build Rounds and Turns, Build game players, …). The admin UI polls their progress.
+/// A partial unique index allows only one RUNNING job per type.
+model Job {
+  id         Int       @id @default(autoincrement())
+  type       String
+  status     JobStatus @default(QUEUED)
+  /// 0–100
+  progress   Int       @default(0)
+  message    String?
+  result     Json?
+  error      String?
+  createdBy  Int?      @map("created_by")
+  startedAt  DateTime? @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  creator User? @relation(fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([type, createdAt])
+  @@unique([type], where: raw("status = 'RUNNING'"), map: "jobs_one_running_per_type")
+  @@map("jobs")
+}
+
+/// News items. The body is plain text, shown as paragraphs (never as HTML).
+model News {
+  id          Int       @id @default(autoincrement())
+  title       String
+  slug        String    @unique
+  summary     String?
+  body        String
+  imageUrl    String?   @map("image_url")
+  /// null = draft
+  publishedAt DateTime? @map("published_at")
+  authorId    Int?      @map("author_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  author User? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@map("news")
+}
+
+/// Prizes page content, per season and rank range.
+model Prize {
+  id          Int      @id @default(autoincrement())
+  title       String
+  description String?
+  rankFrom    Int      @map("rank_from")
+  rankTo      Int      @map("rank_to")
+  imageUrl    String?  @map("image_url")
+  sortOrder   Int      @default(0) @map("sort_order")
+  seasonCode  String   @map("season_code")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([seasonCode, sortOrder])
+  @@map("prizes")
+}

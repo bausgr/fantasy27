@@ -1,0 +1,361 @@
+// Shapes of the API's JSON responses (dates arrive as ISO strings).
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+}
+
+export interface SessionUser {
+  id: number;
+  name: string;
+  email: string;
+  role: 'ADMIN' | 'USER';
+}
+
+export interface Team {
+  code: string;
+  name: string;
+  abbreviatedName: string | null;
+  editorialName: string | null;
+  tvCode: string | null;
+  countryCode: string | null;
+  countryName: string | null;
+  city: string | null;
+  venueCode: string | null;
+  address: string | null;
+  website: string | null;
+  ticketsUrl: string | null;
+  twitterAccount: string | null;
+  president: string | null;
+  phone: string | null;
+  crestUrl: string | null;
+  locked: boolean;
+  updatedAt: string;
+}
+
+export interface Player {
+  code: string;
+  name: string;
+  alias: string | null;
+  passportName: string | null;
+  passportSurname: string | null;
+  jerseyName: string | null;
+  abbreviatedName: string | null;
+  countryCode: string | null;
+  countryName: string | null;
+  height: number | null;
+  weight: number | null;
+  birthDate: string | null;
+  birthCountryCode: string | null;
+  birthCountryName: string | null;
+  locked: boolean;
+  updatedAt: string;
+}
+
+export interface PlayerListItem extends Player {
+  rosters: { teamCode: string; dorsal: string | null; positionName: string | null; type: 'J' | 'E'; active: boolean; seasonCode: string }[];
+}
+
+export interface Roster {
+  externalId: number;
+  seasonCode: string;
+  teamCode: string;
+  playerCode: string;
+  type: 'J' | 'E';
+  typeName: string | null;
+  active: boolean;
+  startDate: string | null;
+  endDate: string | null;
+  dorsal: string | null;
+  position: number | null;
+  positionName: string | null;
+  lastTeam: string | null;
+  headshotUrl: string | null;
+  locked: boolean;
+  player?: { name: string };
+  team?: { name: string };
+}
+
+export interface Game {
+  gameCode: string;
+  seasonCode: string;
+  game: number;
+  gameday: number;
+  round: string;
+  groupName: string;
+  date: string;
+  startTime: string | null;
+  endTime: string | null;
+  arenaCode: string | null;
+  arenaName: string | null;
+  arenaCapacity: number | null;
+  homeTeam: string;
+  homeCode: string;
+  homeTv: string | null;
+  awayTeam: string;
+  awayCode: string;
+  awayTv: string | null;
+  confirmedDate: boolean;
+  confirmedTime: boolean;
+  played: boolean;
+  /** Tip-off (UTC instant) from the v2 games list. */
+  tipOffAt: string | null;
+  /** The venue's UTC offset in hours. */
+  localTimeZone: number | null;
+  /** Stored score from the v2 games list (null until played). */
+  homeScore: number | null;
+  awayScore: number | null;
+  overtimes: number;
+  gameStatus: string | null;
+  statsSyncedAt: string | null;
+  locked: boolean;
+  /** Sum of the stored players' points. */
+  score: { home: number | null; away: number | null } | null;
+}
+
+export interface StatLine {
+  gameCode: string;
+  playerCode: string;
+  teamCode: string;
+  isHome: boolean;
+  dorsal: number | null;
+  startFive: boolean;
+  startFive2: boolean;
+  timePlayed: number;
+  valuation: number;
+  points: number;
+  fieldGoalsMade2: number;
+  fieldGoalsAttempted2: number;
+  fieldGoalsMade3: number;
+  fieldGoalsAttempted3: number;
+  freeThrowsMade: number;
+  freeThrowsAttempted: number;
+  fieldGoalsMadeTotal: number;
+  fieldGoalsAttemptedTotal: number;
+  accuracyMade: number;
+  accuracyAttempted: number;
+  totalRebounds: number;
+  defensiveRebounds: number;
+  offensiveRebounds: number;
+  assistances: number;
+  steals: number;
+  turnovers: number;
+  blocksFavour: number;
+  blocksAgainst: number;
+  foulsCommited: number;
+  foulsReceived: number;
+  plusMinus: number;
+  locked: boolean;
+  player?: { name: string };
+  game?: { gameCode?: string; date: string; homeCode: string; awayCode: string; seasonCode: string };
+}
+
+export interface GameDetail extends Game {
+  home: { name: string };
+  away: { name: string };
+  stats: StatLine[];
+}
+
+export interface PlayerDetail extends Player {
+  rosters: Roster[];
+  gameLog: StatLine[];
+  summary: { games: number; points: number | null; valuation: number | null };
+}
+
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: 'ADMIN' | 'USER';
+  status: 'ACTIVE' | 'INACTIVE';
+  createdAt: string;
+}
+
+export interface Dashboard {
+  season: string;
+  game: {
+    configured: boolean;
+    seasonCode: string | null;
+    status: GameStatus | null;
+    statusChangedAt: string | null;
+    nextLock: { id: number; number: number; lockAt: string; round: { number: number; name: string } } | null;
+  };
+  scoreCheck: {
+    count: number;
+    games: { gameCode: string; homeScore: number; awayScore: number; summedHome: number; summedAway: number }[];
+  };
+  games: { played: number; remaining: number; total: number; next: { gameday: number; date: string } | null };
+  lastSyncAt: string | null;
+  locked: { teams: number; players: number; rosters: number; games: number; statLines: number; total: number };
+  topPlayers: { code: string; name: string; team: string; games: number; points: number; valuation: number }[];
+  topMinGames: number;
+  recentGames: {
+    gameCode: string;
+    date: string;
+    gameday: number;
+    round: string;
+    homeCode: string;
+    awayCode: string;
+    homeScore: number | null;
+    awayScore: number | null;
+  }[];
+}
+
+// ---------------------------------------------------------------------------
+// Game (derived tables)
+// ---------------------------------------------------------------------------
+
+export type GameStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'SUBS_OPEN';
+export type AvailabilityStatus = 'READY' | 'EXPECTED' | 'GAME_TIME' | 'QUESTIONABLE' | 'UNCERTAIN' | 'DOUBTFUL' | 'OUT';
+export type GamePosition = 'G' | 'F' | 'C' | 'HC';
+export type RoundStatus = 'UPCOMING' | 'IN_PROGRESS' | 'COMPLETED';
+export type TurnStatus = 'UPCOMING' | 'LOCKED' | 'COMPLETED';
+export type JobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+
+export interface GameSettings {
+  id: number | null;
+  /** false until the first save (the values shown are the defaults). */
+  exists: boolean;
+  competition: string;
+  seasonCode: string;
+  currentRoundId: number | null;
+  currentTurnId: number | null;
+  currentRound: { id: number; number: number; name: string } | null;
+  currentTurn: { id: number; number: number; lockAt: string | null; roundId: number } | null;
+  status: GameStatus;
+  statusChangedAt: string | null;
+  subsPerRound: number;
+  tradesPerRound: number;
+  maxPerClub: number;
+  budget: number;
+  lateJoinPerRound: number;
+  sponsorText: string | null;
+  sponsorUrl: string | null;
+  injuryScraperEnabled: boolean;
+  injuryScraperMinutes: number;
+  updatedAt: string | null;
+}
+
+export interface TurnGameRow {
+  gameCode: string;
+  /** Moved by the admin: the Build job keeps it here. */
+  locked: boolean;
+  game: { homeCode: string; awayCode: string; tipOffAt: string | null; played: boolean; date: string; confirmedTime: boolean };
+}
+
+export interface Turn {
+  id: number;
+  roundId: number;
+  number: number;
+  gameDate: string;
+  lockAt: string | null;
+  status: TurnStatus;
+  completedAt: string | null;
+  locked: boolean;
+  games: TurnGameRow[];
+}
+
+export interface Round {
+  id: number;
+  seasonCode: string;
+  number: number;
+  name: string;
+  phase: 'RS' | 'PI' | 'PO' | 'FF';
+  unlimitedSubs: boolean;
+  unlimitedTrades: boolean;
+  status: RoundStatus;
+  completedAt: string | null;
+  locked: boolean;
+  turns: Turn[];
+}
+
+export interface RoundsResponse {
+  season: string;
+  items: Round[];
+  unassigned: { gameCode: string; gameday: number; homeCode: string; awayCode: string; tipOffAt: string | null; date: string }[];
+}
+
+export interface GamePlayer {
+  id: number;
+  seasonCode: string;
+  playerCode: string;
+  teamCode: string;
+  name: string;
+  teamName: string;
+  position: GamePosition;
+  initialValue: number | null;
+  price: number | null;
+  active: boolean;
+  availabilityStatus: AvailabilityStatus;
+  availabilityUpdatedAt: string | null;
+  availability: { value: number; label: string };
+  locked: boolean;
+}
+
+export interface Job {
+  id: number;
+  type: string;
+  status: JobStatus;
+  progress: number;
+  message: string | null;
+  result: Record<string, unknown> | null;
+  error: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  createdAt: string;
+  creator?: { id: number; name: string } | null;
+}
+
+export interface JobsPage extends Page<Job> {
+  labels: Record<string, string>;
+}
+
+export interface ImportRowProblem {
+  line: number;
+  text: string;
+  reason: string;
+}
+
+export interface ImportPreview {
+  format: 'code' | 'name';
+  matched: {
+    line: number;
+    playerId: number;
+    playerCode: string;
+    name: string;
+    teamCode: string;
+    current: number | null;
+    next: number;
+    changed: boolean;
+  }[];
+  unmatched: ImportRowProblem[];
+  changes: number;
+  saved: number;
+}
+
+export interface News {
+  id: number;
+  title: string;
+  slug: string;
+  summary: string | null;
+  body: string;
+  imageUrl: string | null;
+  publishedAt: string | null;
+  author: { id: number; name: string } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Prize {
+  id: number;
+  title: string;
+  description: string | null;
+  rankFrom: number;
+  rankTo: number;
+  imageUrl: string | null;
+  sortOrder: number;
+  seasonCode: string;
+}

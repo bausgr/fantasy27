@@ -1,0 +1,131 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { prisma } from '../db.js';
+import type { GameSettings, Round, Turn } from '../generated/prisma/client.js';
+import { cached, invalidate } from '../lib/cache.js';
+import { parseOrThrow, Validation } from '../lib/errors.js';
+import { isForeignKeyError, optionalHttpUrl, optionalText, requiredInt, seasonCode } from '../lib/http.js';
+import { decimal41, defaultSeason, gameStatus, num, optionalId } from './fields.js';
+import { DEFAULT_COMPETITION } from './rules.js';
+
+/** /api/game-settings: one row per competition (EuroLeague for now). */
+export const gameSettingsRouter = Router();
+gameSettingsRouter.use(requireAuth, requireAdmin);
+
+const CACHE_KEY = `settings:${DEFAULT_COMPETITION}`;
+const CACHE_TTL_SECONDS = 60;
+
+/** The values a new row starts with (also shown before the first save). */
+const DEFAULTS = {
+  status: 'TRADES_OPEN',
+  statusChangedAt: null,
+  subsPerRound: 4,
+  tradesPerRound: 4,
+  maxPerClub: 4,
+  budget: 100,
+  lateJoinPerRound: 0.3,
+  sponsorText: null,
+  sponsorUrl: null,
+  injuryScraperEnabled: false,
+  injuryScraperMinutes: 60,
+  currentRoundId: null,
+  currentTurnId: null,
+} as const;
+
+type SettingsRow = GameSettings & {
+  currentRound: Pick<Round, 'id' | 'number' | 'name'> | null;
+  currentTurn: Pick<Turn, 'id' | 'number' | 'lockAt' | 'roundId'> | null;
+};
+
+function toDto(row: SettingsRow) {
+  return { ...row, budget: num(row.budget), lateJoinPerRound: num(row.lateJoinPerRound), exists: true };
+}
+
+const include = {
+  currentRound: { select: { id: true, number: true, name: true } },
+  currentTurn: { select: { id: true, number: true, lockAt: true, roundId: true } },
+} as const;
+
+/** The current settings as JSON-safe data (cached; invalidated on save). */
+export async function loadGameSettings() {
+  return cached(CACHE_KEY, CACHE_TTL_SECONDS, async () => {
+    const row = await prisma.gameSettings.findUnique({ where: { competition: DEFAULT_COMPETITION }, include });
+    if (row) return toDto(row);
+    return {
+      ...DEFAULTS,
+      id: null,
+      competition: DEFAULT_COMPETITION,
+      seasonCode: defaultSeason(),
+      currentRound: null,
+      currentTurn: null,
+      updatedBy: null,
+      updatedAt: null,
+      exists: false,
+    };
+  });
+}
+
+// No defaults here: in Zod 4, .partial() keeps defaults, which would overwrite fields on PATCH.
+const settingsFields = z
+  .object({
+    seasonCode,
+    currentRoundId: optionalId,
+    currentTurnId: optionalId,
+    status: gameStatus,
+    subsPerRound: requiredInt(0, 50),
+    tradesPerRound: requiredInt(0, 50),
+    maxPerClub: requiredInt(1, 10),
+    budget: decimal41(1, 999.9),
+    lateJoinPerRound: decimal41(0, 99.9),
+    sponsorText: optionalText(200),
+    sponsorUrl: optionalHttpUrl(),
+    injuryScraperEnabled: z.boolean(),
+    injuryScraperMinutes: requiredInt(5, 1440),
+  })
+  .partial();
+
+gameSettingsRouter.get('/', async (_req, res) => {
+  res.json(await loadGameSettings());
+});
+
+gameSettingsRouter.patch('/', async (req, res) => {
+  const body = parseOrThrow(settingsFields, req.body);
+  const stored = await prisma.gameSettings.findUnique({ where: { competition: DEFAULT_COMPETITION } });
+
+  // The current Round and Turn must be in the game's season, and the Turn must belong to the Round.
+  const season = body.seasonCode ?? stored?.seasonCode ?? defaultSeason();
+  const roundId = body.currentRoundId !== undefined ? body.currentRoundId : (stored?.currentRoundId ?? null);
+  const turnId = body.currentTurnId !== undefined ? body.currentTurnId : (stored?.currentTurnId ?? null);
+  if (roundId !== null) {
+    const round = await prisma.round.findUnique({ where: { id: roundId }, select: { seasonCode: true } });
+    if (!round) throw new Validation({ currentRoundId: ['This Round does not exist.'] });
+    if (round.seasonCode !== season) throw new Validation({ currentRoundId: [`Choose a Round of season ${season}.`] });
+  }
+  if (turnId !== null) {
+    const turn = await prisma.turn.findUnique({ where: { id: turnId }, select: { roundId: true, round: { select: { seasonCode: true } } } });
+    if (!turn) throw new Validation({ currentTurnId: ['This Turn does not exist.'] });
+    if (turn.round.seasonCode !== season) throw new Validation({ currentTurnId: [`Choose a Turn of season ${season}.`] });
+    if (roundId !== null && turn.roundId !== roundId) throw new Validation({ currentTurnId: ['Choose a Turn of the current Round.'] });
+  }
+
+  const statusChanged = body.status !== undefined && body.status !== (stored?.status ?? DEFAULTS.status);
+  const data = {
+    ...body,
+    ...(statusChanged && { statusChangedAt: new Date() }),
+    updatedBy: req.user!.id,
+  };
+  try {
+    await prisma.gameSettings.upsert({
+      where: { competition: DEFAULT_COMPETITION },
+      create: { competition: DEFAULT_COMPETITION, ...data, seasonCode: season },
+      update: data,
+    });
+  } catch (err) {
+    if (isForeignKeyError(err)) throw new Validation({ currentRoundId: ['Choose an existing Round.'] });
+    throw err;
+  } finally {
+    await invalidate('settings:');
+  }
+  res.json(await loadGameSettings());
+});

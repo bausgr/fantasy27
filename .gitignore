@@ -1,0 +1,16 @@
+node_modules/
+dist/
+src/generated/
+coverage/
+.env*
+!.env.example
+.vercel
+.nuxt
+.output
+.playwright-mcp/
+.claude/settings.local.json
+
+# Planning docs and third-party references: kept local, not published
+Project_Specs_and_Tech_Stack.md
+Project_plan_by_claude_*.md
+design/references/

@@ -1,0 +1,120 @@
+{
+  "data": [
+    {
+      "identifier": "E2026_379",
+      "gameCode": 379,
+      "played": false,
+      "date": "2027-04-16T20:30:00",
+      "confirmedHour": true,
+      "localTimeZone": 2,
+      "localDate": "2027-04-16T20:30:00",
+      "utcDate": "2027-04-16T18:30:00Z",
+      "gameStatus": "Confirmed",
+      "local": {
+        "club": {
+          "code": "BAR"
+        },
+        "score": 0,
+        "partials": {
+          "partials1": 0,
+          "partials2": 0,
+          "partials3": 0,
+          "partials4": 0,
+          "extraPeriods": {}
+        }
+      },
+      "road": {
+        "club": {
+          "code": "PAR"
+        },
+        "score": 0,
+        "partials": {
+          "partials1": 0,
+          "partials2": 0,
+          "partials3": 0,
+          "partials4": 0,
+          "extraPeriods": {}
+        }
+      }
+    },
+    {
+      "identifier": "E2026_150",
+      "gameCode": 150,
+      "played": true,
+      "date": "2026-12-04T20:15:00",
+      "confirmedHour": true,
+      "localTimeZone": 2,
+      "localDate": "2026-12-04T21:15:00",
+      "utcDate": "2026-12-04T19:15:00Z",
+      "gameStatus": "Confirmed",
+      "local": {
+        "club": {
+          "code": "OLY"
+        },
+        "score": 97,
+        "partials": {
+          "partials1": 25,
+          "partials2": 18,
+          "partials3": 35,
+          "partials4": 19,
+          "extraPeriods": {}
+        }
+      },
+      "road": {
+        "club": {
+          "code": "ASV"
+        },
+        "score": 81,
+        "partials": {
+          "partials1": 12,
+          "partials2": 24,
+          "partials3": 16,
+          "partials4": 29,
+          "extraPeriods": {}
+        }
+      }
+    },
+    {
+      "identifier": "E2026_129",
+      "gameCode": 129,
+      "played": true,
+      "date": "2026-11-20T20:45:00",
+      "confirmedHour": true,
+      "localTimeZone": 1,
+      "localDate": "2026-11-20T20:45:00",
+      "utcDate": "2026-11-20T19:45:00Z",
+      "gameStatus": "Confirmed",
+      "local": {
+        "club": {
+          "code": "PAR"
+        },
+        "score": 91,
+        "partials": {
+          "partials1": 20,
+          "partials2": 21,
+          "partials3": 22,
+          "partials4": 14,
+          "extraPeriods": {
+            "1": 14
+          }
+        }
+      },
+      "road": {
+        "club": {
+          "code": "BES"
+        },
+        "score": 87,
+        "partials": {
+          "partials1": 22,
+          "partials2": 19,
+          "partials3": 18,
+          "partials4": 18,
+          "extraPeriods": {
+            "1": 10
+          }
+        }
+      }
+    }
+  ],
+  "total": 3
+}

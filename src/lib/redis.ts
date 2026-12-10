@@ -1,0 +1,46 @@
+import { createClient } from 'redis';
+
+/** Redis URL. The Upstash Vercel integration sets REDIS_URL (older ones KV_URL). */
+export function redisUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.REDIS_URL || env.KV_URL || undefined;
+}
+
+export const REDIS_TIMEOUT_MS = 2000;
+
+/** Rejects if the promise takes longer than `ms`, so a stalled Redis turns into a quick error. */
+export function withTimeout<T>(promise: Promise<T>, ms: number = REDIS_TIMEOUT_MS): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Redis command timed out')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+type RedisClient = ReturnType<typeof createClient>;
+let redisClient: Promise<RedisClient> | undefined;
+
+/** One shared, lazily connected client per instance (reused across requests on Fluid compute). */
+export function getRedis(url: string): Promise<RedisClient> {
+  redisClient ??= createClient({
+    url,
+    // Fail fast during an outage instead of queueing commands until the function times out.
+    disableOfflineQueue: true,
+    socket: {
+      connectTimeout: 2000,
+      reconnectStrategy: (retries: number) => (retries > 3 ? new Error('Redis unreachable') : Math.min(retries * 100, 500)),
+    },
+  })
+    // Without a listener node-redis crashes the process on connection errors; it reconnects itself.
+    .on('error', (err: Error) => console.error('Redis error:', err.message))
+    .connect()
+    .catch((err: unknown) => {
+      redisClient = undefined; // retry on the next request
+      throw err;
+    }) as Promise<RedisClient>;
+  return redisClient;
+}
+
+/** Sends one raw command with the shared client and the timeout. */
+export async function redisCommand<T>(url: string, args: string[]): Promise<T> {
+  return withTimeout(getRedis(url).then((client) => client.sendCommand(args) as Promise<T>));
+}

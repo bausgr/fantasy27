@@ -1,0 +1,201 @@
+// The two build jobs against an in-memory fake of the Prisma calls they make (no database).
+// The fake enforces the (round_id, number) unique key, so a renumbering mistake fails the test.
+import { describe, expect, it, vi } from 'vitest';
+import type { Db } from '../src/db.js';
+import { buildGamePlayers, buildRoundsAndTurns } from '../src/game/builders.js';
+
+type RoundRow = { id: number; competition: string; seasonCode: string; number: number; name: string; phase: string; locked: boolean };
+type TurnRow = { id: number; competition: string; roundId: number; number: number; gameDate: Date; lockAt: Date | null; locked: boolean };
+type TurnGameRow = { gameCode: string; turnId: number; competition: string; locked: boolean };
+type GameRow = { gameCode: string; gameday: number; round: string; date: Date; tipOffAt: Date | null };
+
+const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const game = (gameCode: string, gameday: number, tipOff: string): GameRow => ({
+  gameCode,
+  gameday,
+  round: 'RS',
+  date: day(tipOff.slice(0, 10)),
+  tipOffAt: new Date(tipOff),
+});
+
+function roundsDb(games: GameRow[], seed: { rounds?: RoundRow[]; turns?: TurnRow[]; turnGames?: TurnGameRow[] } = {}) {
+  const rounds = [...(seed.rounds ?? [])];
+  const turns = [...(seed.turns ?? [])];
+  const turnGames = [...(seed.turnGames ?? [])];
+  let nextId = 100;
+  const checkUnique = (turn: TurnRow) => {
+    if (turns.some((t) => t !== turn && t.roundId === turn.roundId && t.number === turn.number)) {
+      throw new Error(`Unique (round_id, number) violated: round ${turn.roundId}, number ${turn.number}`);
+    }
+  };
+  const db = {
+    elgGame: { findMany: async () => games },
+    round: {
+      findUnique: async ({ where }: { where: { competition_seasonCode_number: { seasonCode: string; number: number } } }) =>
+        rounds.find((r) => r.seasonCode === where.competition_seasonCode_number.seasonCode && r.number === where.competition_seasonCode_number.number) ?? null,
+      create: async ({ data }: { data: Omit<RoundRow, 'id' | 'locked'> }) => {
+        const row = { id: nextId++, locked: false, ...data };
+        rounds.push(row);
+        return row;
+      },
+      update: async ({ where, data }: { where: { id: number }; data: Partial<RoundRow> }) => Object.assign(rounds.find((r) => r.id === where.id)!, data),
+    },
+    turn: {
+      findMany: async ({ where }: { where: { roundId: number } }) =>
+        turns
+          .filter((t) => t.roundId === where.roundId)
+          .map((t) => ({ ...t, games: turnGames.filter((g) => g.turnId === t.id && g.locked).map((g) => ({ gameCode: g.gameCode })) })),
+      create: async ({ data }: { data: Omit<TurnRow, 'id' | 'locked'> }) => {
+        const row = { id: nextId++, locked: false, ...data };
+        checkUnique(row);
+        turns.push(row);
+        return row;
+      },
+      update: async ({ where, data }: { where: { id: number }; data: Partial<TurnRow> }) => {
+        const row = turns.find((t) => t.id === where.id)!;
+        const next = { ...row, ...data };
+        checkUnique(next);
+        return Object.assign(row, data);
+      },
+      deleteMany: async ({ where }: { where: { id: { in: number[] } } }) => {
+        for (const id of where.id.in) turns.splice(turns.findIndex((t) => t.id === id), 1);
+        return { count: where.id.in.length };
+      },
+    },
+    turnGame: {
+      findMany: async ({ where }: { where: { gameCode: { in: string[] }; locked: boolean } }) =>
+        turnGames.filter((g) => where.gameCode.in.includes(g.gameCode) && g.locked === where.locked),
+      upsert: async ({ where, create, update }: { where: { gameCode: string }; create: Omit<TurnGameRow, 'locked'>; update: { turnId: number } }) => {
+        const row = turnGames.find((g) => g.gameCode === where.gameCode);
+        if (row) return Object.assign(row, update);
+        const created = { locked: false, ...create };
+        turnGames.push(created);
+        return created;
+      },
+    },
+    $transaction: async (fn: (tx: unknown) => Promise<void>) => fn(db),
+  };
+  return { db: db as unknown as Db, rounds, turns, turnGames };
+}
+
+const report = vi.fn(async () => {});
+
+describe('buildRoundsAndTurns', () => {
+  const games = [
+    game('E2026_1', 16, '2026-12-09T17:45:00Z'),
+    game('E2026_2', 16, '2026-12-09T19:30:00Z'),
+    game('E2026_3', 16, '2026-12-10T19:00:00Z'),
+    game('E2026_4', 17, '2026-12-16T19:00:00Z'),
+  ];
+
+  it('creates Rounds, Turns and assignments, and a second run changes nothing', async () => {
+    const { db, rounds, turns, turnGames } = roundsDb(games);
+    const first = await buildRoundsAndTurns(db, 'E2026', report);
+    expect(first).toMatchObject({ rounds: 2, roundsCreated: 2, turns: 3, gamesAssigned: 4, turnsRemoved: 0 });
+    expect(rounds.map((r) => r.name)).toEqual(['Round 16', 'Round 17']);
+    const r16 = turns.filter((t) => t.roundId === rounds[0]!.id).sort((a, b) => a.number - b.number);
+    expect(r16.map((t) => [t.number, t.lockAt?.toISOString()])).toEqual([
+      [1, '2026-12-09T17:45:00.000Z'],
+      [2, '2026-12-10T19:00:00.000Z'],
+    ]);
+    expect(turnGames.find((g) => g.gameCode === 'E2026_2')!.turnId).toBe(r16[0]!.id);
+
+    const snapshot = JSON.stringify({ rounds, turns, turnGames });
+    const second = await buildRoundsAndTurns(db, 'E2026', report);
+    expect(second).toMatchObject({ roundsCreated: 0, turns: 3, turnsRemoved: 0 });
+    expect(JSON.stringify({ rounds, turns, turnGames })).toBe(snapshot);
+  });
+
+  it('renumbers around a locked Turn without breaking the unique key, and keeps a moved game', async () => {
+    const round: RoundRow = { id: 1, competition: 'E', seasonCode: 'E2026', number: 16, name: 'Round 16', phase: 'RS', locked: false };
+    // The admin locked Turn 1 on 10 December; 9 December is new; the 11 December Turn has no games any more.
+    const { db, turns, turnGames } = roundsDb(games, {
+      rounds: [round],
+      turns: [
+        { id: 10, competition: 'E', roundId: 1, number: 1, gameDate: day('2026-12-10'), lockAt: null, locked: true },
+        { id: 11, competition: 'E', roundId: 1, number: 2, gameDate: day('2026-12-11'), lockAt: null, locked: false },
+      ],
+      turnGames: [{ gameCode: 'E2026_3', turnId: 11, competition: 'E', locked: true }],
+    });
+    const result = await buildRoundsAndTurns(db, 'E2026', report);
+    expect(result).toMatchObject({ lockedGamesKept: 1, turnsRemoved: 0 });
+    const ofRound = turns.filter((t) => t.roundId === 1).sort((a, b) => a.gameDate.getTime() - b.gameDate.getTime());
+    // 9 Dec (new) takes 2, the locked 10 Dec keeps 1, the 11 Dec Turn (holds the moved game) takes 3.
+    expect(ofRound.map((t) => [t.gameDate.toISOString().slice(0, 10), t.number])).toEqual([
+      ['2026-12-09', 2],
+      ['2026-12-10', 1],
+      ['2026-12-11', 3],
+    ]);
+    expect(turnGames.find((g) => g.gameCode === 'E2026_3')).toMatchObject({ turnId: 11, locked: true });
+  });
+
+  it('fails clearly when the season has no games', async () => {
+    await expect(buildRoundsAndTurns(roundsDb([]).db, 'E2026', report)).rejects.toThrow(/Run the sync first/);
+  });
+});
+
+describe('buildGamePlayers', () => {
+  type PlayerRow = { id: number; playerCode: string; teamCode: string; position: string; locked: boolean; active: boolean };
+  const stint = (playerCode: string, teamCode: string, position: number | null, type = 'J') => ({
+    externalId: Number(playerCode.replace(/\D/g, '')) || 1,
+    playerCode,
+    teamCode,
+    type,
+    position,
+    active: true,
+    startDate: new Date('2026-07-01T00:00:00Z'),
+    player: { name: `NAME ${playerCode}` },
+  });
+
+  function playersDb(stints: ReturnType<typeof stint>[], stored: PlayerRow[]) {
+    const rows = [...stored];
+    let nextId = 100;
+    const transaction = vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops));
+    const db = {
+      elgSeasonRoster: { findMany: async () => stints },
+      player: {
+        findMany: async () => rows,
+        create: async ({ data }: { data: Omit<PlayerRow, 'id' | 'locked' | 'active'> }) => {
+          const row = { id: nextId++, locked: false, active: true, ...data };
+          rows.push(row);
+          return row;
+        },
+        update: async ({ where, data }: { where: { id: number }; data: Partial<PlayerRow> }) => Object.assign(rows.find((r) => r.id === where.id)!, data),
+        updateMany: async ({ where, data }: { where: { id: { in: number[] } }; data: Partial<PlayerRow> }) => {
+          for (const row of rows.filter((r) => where.id.in.includes(r.id))) Object.assign(row, data);
+          return { count: where.id.in.length };
+        },
+      },
+      $transaction: transaction,
+    };
+    return { db: db as unknown as Db, rows, transaction };
+  }
+
+  it('creates, updates, keeps locked rows, deactivates players who left and lists missing positions', async () => {
+    const { db, rows } = playersDb(
+      [stint('P1', 'PAN', 1), stint('P2', 'OLY', 3), stint('P3', 'OLY', null), stint('C1', 'OLY', null, 'E'), stint('P5', 'MAD', 2)],
+      [
+        { id: 1, playerCode: 'P1', teamCode: 'OLY', position: 'G', locked: false, active: true },
+        { id: 5, playerCode: 'P5', teamCode: 'BAR', position: 'C', locked: true, active: true },
+        { id: 9, playerCode: 'P9', teamCode: 'OLY', position: 'F', locked: false, active: true },
+        { id: 8, playerCode: 'P8', teamCode: 'OLY', position: 'F', locked: true, active: true },
+      ],
+    );
+    const result = await buildGamePlayers(db, 'E2026', report);
+    expect(result).toMatchObject({ players: 4, created: 2, updated: 1, lockedKept: 1, deactivated: 1 });
+    expect(result.missingPosition).toEqual([{ playerCode: 'P3', name: 'NAME P3', teamCode: 'OLY' }]);
+    const byCode = Object.fromEntries(rows.map((r) => [r.playerCode, r]));
+    expect(byCode['P1']).toMatchObject({ teamCode: 'PAN', position: 'G', active: true });
+    expect(byCode['P5']).toMatchObject({ teamCode: 'BAR', position: 'C' }); // locked: untouched
+    expect(byCode['P9']!.active).toBe(false); // left the league
+    expect(byCode['P8']!.active).toBe(true); // locked: never deactivated
+    expect(byCode['C1']).toMatchObject({ position: 'HC', teamCode: 'OLY' });
+  });
+
+  it('writes in batches of 100', async () => {
+    const stints = Array.from({ length: 250 }, (_, i) => stint(`P${i + 1}`, 'OLY', 1));
+    const { db, transaction } = playersDb(stints, []);
+    await buildGamePlayers(db, 'E2026', report);
+    expect(transaction.mock.calls.map((call) => (call[0] as unknown[]).length)).toEqual([100, 100, 50]);
+  });
+});

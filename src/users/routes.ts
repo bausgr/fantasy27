@@ -1,0 +1,184 @@
+import { hash } from '@node-rs/argon2';
+import { Router } from 'express';
+import { z } from 'zod';
+import { Prisma } from '../generated/prisma/client.js';
+import { prisma } from '../db.js';
+import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { idParam, isNotFound, isUniqueError, listQuery, pageInfo } from '../lib/http.js';
+
+export const usersRouter = Router();
+usersRouter.use(requireAuth, requireAdmin);
+
+// Never select passwordHash into API responses.
+const publicFields = {
+  id: true,
+  name: true,
+  email: true,
+  role: true,
+  status: true,
+  createdAt: true,
+} satisfies Prisma.UserSelect;
+
+const roleEnum = z.enum(['ADMIN', 'USER']);
+const statusEnum = z.enum(['ACTIVE', 'INACTIVE']);
+
+const userQuery = listQuery.extend({
+  role: roleEnum.optional(),
+  status: statusEnum.optional(),
+});
+
+// No defaults here: in Zod 4, .partial() keeps defaults, which would overwrite fields on PATCH.
+const userFields = z.object({
+  name: z.string().trim().min(1, 'Enter a name.').max(100),
+  email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(254),
+  role: roleEnum,
+  status: statusEnum,
+  // Optional on edit; only active admins with a password can sign in.
+  password: z.string().min(10, 'Use at least 10 characters.').max(200).optional(),
+});
+const createSchema = userFields.extend({
+  role: roleEnum.default('USER'),
+  status: statusEnum.default('ACTIVE'),
+});
+const updateSchema = userFields.partial();
+
+usersRouter.get('/', async (req, res) => {
+  const q = userQuery.safeParse(req.query);
+  if (!q.success) {
+    res.status(400).json({ error: 'Invalid filters.' });
+    return;
+  }
+  const { search, role, status, page, pageSize } = q.data;
+  const where: Prisma.UserWhereInput = {
+    role,
+    status,
+    ...(search && {
+      OR: [
+        { name: { contains: search, mode: 'insensitive' } },
+        { email: { contains: search, mode: 'insensitive' } },
+      ],
+    }),
+  };
+  const [total, items] = await prisma.$transaction([
+    prisma.user.count({ where }),
+    prisma.user.findMany({
+      where,
+      select: publicFields,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+  ]);
+  res.json({ items, ...pageInfo(total, page, pageSize) });
+});
+
+usersRouter.get('/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  const user = id.success ? await prisma.user.findUnique({ where: { id: id.data }, select: publicFields }) : null;
+  if (!user) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  res.json(user);
+});
+
+usersRouter.post('/', async (req, res) => {
+  const body = createSchema.safeParse(req.body);
+  if (!body.success) {
+    res.status(400).json({ error: 'Please check the form.', fields: z.flattenError(body.error).fieldErrors });
+    return;
+  }
+  const { password, ...data } = body.data;
+  try {
+    const user = await prisma.user.create({
+      data: { ...data, passwordHash: password ? await hash(password) : null },
+      select: publicFields,
+    });
+    res.status(201).json(user);
+  } catch (err) {
+    if (isUniqueError(err)) {
+      res.status(409).json({ error: 'A user with this email already exists.', fields: { email: ['Already in use.'] } });
+      return;
+    }
+    throw err;
+  }
+});
+
+usersRouter.patch('/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  const body = updateSchema.safeParse(req.body);
+  if (!id.success || !body.success) {
+    res.status(400).json({
+      error: 'Please check the form.',
+      fields: body.success ? undefined : z.flattenError(body.error).fieldErrors,
+    });
+    return;
+  }
+  // Admins can't lock themselves out.
+  if (id.data === req.user!.id && (body.data.role !== undefined && body.data.role !== 'ADMIN' || body.data.status === 'INACTIVE')) {
+    res.status(400).json({ error: "You can't remove your own admin access or deactivate yourself." });
+    return;
+  }
+  const removesAdmin = (body.data.role !== undefined && body.data.role !== 'ADMIN') || body.data.status === 'INACTIVE';
+  if (removesAdmin && (await isLastActiveAdmin(id.data))) {
+    res.status(400).json({ error: 'At least one active admin must remain.' });
+    return;
+  }
+  const { password, ...data } = body.data;
+  try {
+    const user = await prisma.user.update({
+      where: { id: id.data },
+      data: { ...data, ...(password && { passwordHash: await hash(password) }) },
+      select: publicFields,
+    });
+    // A changed password or lost access ends that user's existing sessions.
+    if (password || data.status === 'INACTIVE' || (data.role && data.role !== 'ADMIN')) {
+      await prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    }
+    res.json(user);
+  } catch (err) {
+    if (isNotFound(err)) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    if (isUniqueError(err)) {
+      res.status(409).json({ error: 'A user with this email already exists.', fields: { email: ['Already in use.'] } });
+      return;
+    }
+    throw err;
+  }
+});
+
+usersRouter.delete('/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  if (!id.success) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  if (id.data === req.user!.id) {
+    res.status(400).json({ error: "You can't delete your own account." });
+    return;
+  }
+  if (await isLastActiveAdmin(id.data)) {
+    res.status(400).json({ error: 'At least one active admin must remain.' });
+    return;
+  }
+  try {
+    await prisma.user.delete({ where: { id: id.data } });
+    res.status(204).end();
+  } catch (err) {
+    if (isNotFound(err)) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    throw err;
+  }
+});
+
+/** True if this user is an active admin and no other active admin exists. */
+async function isLastActiveAdmin(userId: number) {
+  const target = await prisma.user.findUnique({ where: { id: userId }, select: { role: true, status: true } });
+  if (target?.role !== 'ADMIN' || target.status !== 'ACTIVE') return false;
+  const others = await prisma.user.count({ where: { role: 'ADMIN', status: 'ACTIVE', id: { not: userId } } });
+  return others === 0;
+}

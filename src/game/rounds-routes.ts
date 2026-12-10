@@ -1,0 +1,251 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { prisma } from '../db.js';
+import type { Prisma } from '../generated/prisma/client.js';
+import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
+import { dateOnly, idParam, isNotFound, isUniqueError, optionalDateTime, requiredInt, seasonCode } from '../lib/http.js';
+import { startJob } from '../jobs/runner.js';
+import { buildRoundsAndTurns } from './builders.js';
+import { buildBody, defaultSeason, requiredId, roundStatus, turnStatus } from './fields.js';
+import { DEFAULT_COMPETITION } from './rules.js';
+
+/** /api/rounds: Rounds (matchdays) with their Turns (game days) and games. */
+export const roundsRouter = Router();
+roundsRouter.use(requireAuth, requireAdmin);
+
+/** /api/turns: Turns, and moving a game to another Turn. */
+export const turnsRouter = Router();
+turnsRouter.use(requireAuth, requireAdmin);
+
+const roundQuery = z.object({ season: seasonCode.optional() });
+
+// In tip-off order (Postgres sorts games without a tip-off last), then by code.
+// Typed separately: `as const` below would make the array readonly, which Prisma's types reject.
+const turnGameOrder: Prisma.TurnGameOrderByWithRelationInput[] = [{ game: { tipOffAt: 'asc' } }, { gameCode: 'asc' }];
+
+const turnInclude = {
+  games: {
+    select: {
+      gameCode: true,
+      locked: true,
+      game: { select: { homeCode: true, awayCode: true, tipOffAt: true, played: true, date: true, confirmedTime: true } },
+    },
+    orderBy: turnGameOrder,
+  },
+} as const;
+
+const roundInclude = { turns: { include: turnInclude, orderBy: { number: 'asc' } } } as const;
+
+/** Whole season (≈ 40 rounds): no paging. Also lists the season's games that sit in no Turn. */
+roundsRouter.get('/', async (req, res) => {
+  const { season = defaultSeason() } = parseOrThrow(roundQuery, req.query, 'Invalid filters.');
+  const [items, unassigned] = await Promise.all([
+    prisma.round.findMany({
+      where: { competition: DEFAULT_COMPETITION, seasonCode: season },
+      include: roundInclude,
+      orderBy: { number: 'asc' },
+    }),
+    prisma.elgGame.findMany({
+      where: { seasonCode: season, turnGame: null },
+      select: { gameCode: true, gameday: true, homeCode: true, awayCode: true, tipOffAt: true, date: true },
+      orderBy: [{ gameday: 'asc' }, { game: 'asc' }],
+    }),
+  ]);
+  res.json({ season, items, unassigned });
+});
+
+roundsRouter.get('/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  const round = id.success ? await prisma.round.findUnique({ where: { id: id.data }, include: roundInclude }) : null;
+  if (!round) throw new NotFound('Round not found.');
+  res.json(round);
+});
+
+// No defaults here: in Zod 4, .partial() keeps defaults, which would overwrite fields on PATCH.
+const roundFields = z.object({
+  name: z.string().trim().min(1, 'Enter a name.').max(60),
+  phase: z.enum(['RS', 'PI', 'PO', 'FF'], { error: 'Choose a phase.' }),
+  unlimitedSubs: z.boolean(),
+  unlimitedTrades: z.boolean(),
+  status: roundStatus,
+});
+const roundCreate = roundFields.extend({
+  seasonCode,
+  number: requiredInt(1, 200),
+  unlimitedSubs: z.boolean().default(false),
+  unlimitedTrades: z.boolean().default(false),
+  status: roundStatus.default('UPCOMING'),
+});
+const roundUpdate = roundFields.partial();
+
+const completedAt = (status: string | undefined) =>
+  status === undefined ? {} : { completedAt: status === 'COMPLETED' ? new Date() : null };
+
+roundsRouter.post('/', async (req, res) => {
+  const body = parseOrThrow(roundCreate, req.body);
+  try {
+    const round = await prisma.round.create({
+      data: { ...body, competition: DEFAULT_COMPETITION, ...completedAt(body.status), locked: true },
+      include: roundInclude,
+    });
+    res.status(201).json(round);
+  } catch (err) {
+    if (isUniqueError(err)) throw new Validation({ number: ['This season already has a Round with this number.'] });
+    throw err;
+  }
+});
+
+roundsRouter.patch('/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  if (!id.success) throw new NotFound('Round not found.');
+  const body = parseOrThrow(roundUpdate, req.body);
+  try {
+    const round = await prisma.round.update({
+      where: { id: id.data },
+      data: { ...body, ...completedAt(body.status), locked: true },
+      include: roundInclude,
+    });
+    res.json(round);
+  } catch (err) {
+    if (isNotFound(err)) throw new NotFound('Round not found.');
+    throw err;
+  }
+});
+
+roundsRouter.post('/:id/unlock', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  const { count } = id.success ? await prisma.round.updateMany({ where: { id: id.data }, data: { locked: false } }) : { count: 0 };
+  if (!id.success || count === 0) throw new NotFound('Round not found.');
+  res.json(await prisma.round.findUnique({ where: { id: id.data }, include: roundInclude }));
+});
+
+/** Deleting a Round deletes its Turns and their game assignments (the games themselves stay). */
+roundsRouter.delete('/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  if (!id.success) throw new NotFound('Round not found.');
+  try {
+    await prisma.round.delete({ where: { id: id.data } });
+  } catch (err) {
+    if (isNotFound(err)) throw new NotFound('Round not found.');
+    throw err;
+  }
+  res.status(204).end();
+});
+
+/** Starts the "Build Rounds and Turns" job; answers 202 with the job to poll. */
+roundsRouter.post('/build', async (req, res) => {
+  const { season } = parseOrThrow(buildBody, req.body);
+  const job = await startJob(prisma, 'build-rounds', req.user?.id, async (report) => ({
+    season,
+    ...(await buildRoundsAndTurns(prisma, season, report)),
+  }));
+  res.status(202).json(job);
+});
+
+// ---------------------------------------------------------------------------
+// Turns
+// ---------------------------------------------------------------------------
+
+const turnFields = z.object({
+  number: requiredInt(1, 20),
+  gameDate: dateOnly,
+  lockAt: optionalDateTime,
+  status: turnStatus,
+});
+const turnCreate = turnFields.extend({ roundId: requiredId, status: turnStatus.default('UPCOMING') });
+const turnUpdate = turnFields.partial();
+
+turnsRouter.get('/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  const turn = id.success ? await prisma.turn.findUnique({ where: { id: id.data }, include: turnInclude }) : null;
+  if (!turn) throw new NotFound('Turn not found.');
+  res.json(turn);
+});
+
+turnsRouter.post('/', async (req, res) => {
+  const body = parseOrThrow(turnCreate, req.body);
+  const round = await prisma.round.findUnique({ where: { id: body.roundId }, select: { competition: true } });
+  if (!round) throw new Validation({ roundId: ['This Round does not exist.'] });
+  try {
+    const turn = await prisma.turn.create({
+      data: { ...body, competition: round.competition, ...completedAt(body.status), locked: true },
+      include: turnInclude,
+    });
+    res.status(201).json(turn);
+  } catch (err) {
+    if (isUniqueError(err)) throw new Validation({ number: ['This Round already has a Turn with this number.'] });
+    throw err;
+  }
+});
+
+turnsRouter.patch('/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  if (!id.success) throw new NotFound('Turn not found.');
+  const body = parseOrThrow(turnUpdate, req.body);
+  try {
+    const turn = await prisma.turn.update({
+      where: { id: id.data },
+      data: { ...body, ...completedAt(body.status), locked: true },
+      include: turnInclude,
+    });
+    res.json(turn);
+  } catch (err) {
+    if (isNotFound(err)) throw new NotFound('Turn not found.');
+    if (isUniqueError(err)) throw new Validation({ number: ['This Round already has a Turn with this number.'] });
+    throw err;
+  }
+});
+
+turnsRouter.post('/:id/unlock', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  const { count } = id.success ? await prisma.turn.updateMany({ where: { id: id.data }, data: { locked: false } }) : { count: 0 };
+  if (!id.success || count === 0) throw new NotFound('Turn not found.');
+  res.json(await prisma.turn.findUnique({ where: { id: id.data }, include: turnInclude }));
+});
+
+/** A Turn that still holds games can't be deleted: move its games first. */
+turnsRouter.delete('/:id', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  if (!id.success) throw new NotFound('Turn not found.');
+  const turn = await prisma.turn.findUnique({ where: { id: id.data }, select: { _count: { select: { games: true } } } });
+  if (!turn) throw new NotFound('Turn not found.');
+  if (turn._count.games > 0) throw new Conflict('This Turn still has games. Move them to another Turn first.');
+  await prisma.turn.delete({ where: { id: id.data } });
+  res.status(204).end();
+});
+
+const gameCodeParam = z.string().trim().min(1).max(30);
+
+/**
+ * Moves a game to this Turn (e.g. a postponed game). The assignment is locked, so the Build job keeps it.
+ * The game must be in the same season as the Turn's Round.
+ */
+turnsRouter.put('/:id/games/:gameCode', async (req, res) => {
+  const id = idParam.safeParse(req.params.id);
+  const gameCode = gameCodeParam.safeParse(req.params.gameCode);
+  if (!id.success || !gameCode.success) throw new NotFound('Turn or game not found.');
+  const [turn, game] = await Promise.all([
+    prisma.turn.findUnique({ where: { id: id.data }, select: { id: true, competition: true, round: { select: { seasonCode: true } } } }),
+    prisma.elgGame.findUnique({ where: { gameCode: gameCode.data }, select: { seasonCode: true } }),
+  ]);
+  if (!turn) throw new NotFound('Turn not found.');
+  if (!game) throw new NotFound('Game not found.');
+  if (game.seasonCode !== turn.round.seasonCode) throw new Validation({ turnId: ['Choose a Turn of the game’s season.'] });
+  await prisma.turnGame.upsert({
+    where: { gameCode: gameCode.data },
+    create: { gameCode: gameCode.data, turnId: turn.id, competition: turn.competition, locked: true },
+    update: { turnId: turn.id, locked: true },
+  });
+  res.json(await prisma.turn.findUnique({ where: { id: turn.id }, include: turnInclude }));
+});
+
+/** Hands a moved game back to the Build job (it may move it to its date's Turn on the next build). */
+turnsRouter.post('/games/:gameCode/unlock', async (req, res) => {
+  const gameCode = gameCodeParam.safeParse(req.params.gameCode);
+  const { count } = gameCode.success
+    ? await prisma.turnGame.updateMany({ where: { gameCode: gameCode.data }, data: { locked: false } })
+    : { count: 0 };
+  if (count === 0) throw new NotFound('This game is in no Turn.');
+  res.json({ gameCode: gameCode.data, locked: false });
+});

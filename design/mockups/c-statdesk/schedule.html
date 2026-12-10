@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fixtures | Fantasy27 Stat Desk</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body data-page="schedule">
+  <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-1 focus:left-1 focus:z-50 focus:bg-(--orange) focus:text-(--on-orange) focus:px-3 focus:py-1">Skip to content</a>
+  <div id="shell"></div>
+  <main id="main" tabindex="-1"></main>
+  <p id="live" role="status" aria-live="polite" class="fixed z-40 bottom-4 right-4 box px-3 py-2 text-sm opacity-0 transition-opacity pointer-events-none"></p>
+  <script src="../data/snapshot.js"></script>
+  <script src="../shared/f27-v1.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+/* Direction C: Stat Desk. Graphite analyst tool; orange marks the data that matters. */
+:root {
+  --bg: #0e1318;
+  --panel: #141b22;
+  --panel-2: #1b242d;
+  --line: #24303b;
+  --text: #e6edf3;
+  --muted: #93a1ae;
+  --orange: #ff8f3a;
+  --orange-dim: rgba(255, 143, 58, 0.14);
+  --on-orange: #1d0e02;
+  --up: #3dd68c;
+  --down: #ff7b72;
+  color-scheme: dark;
+}
+html { background: var(--bg); }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', system-ui, sans-serif; font-size: 15px; line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+.mono { font-family: 'IBM Plex Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  min-height: 36px; padding: 0 .8rem; border-radius: 4px; border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+}
+.btn:hover { border-color: var(--muted); }
+.btn-primary { background: var(--orange); color: var(--on-orange); border-color: var(--orange); }
+.btn-primary:hover { background: #ffa25c; }
+.field { min-height: 36px; padding: 0 .6rem; border-radius: 4px; background: var(--bg); color: var(--text); border: 1px solid var(--line); font: inherit; }
+.field::placeholder { color: #75838f; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.seg button { min-height: 34px; min-width: 40px; padding: 0 .6rem; background: transparent; color: var(--muted); border: 0; border-right: 1px solid var(--line); font: inherit; font-weight: 600; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed='true'] { background: var(--orange-dim); color: var(--orange); }
+/* Element rules sit in the base layer so Tailwind utilities (text-right, p-1, ...) can override them. */
+@layer base {
+  table { border-collapse: collapse; width: 100%; }
+  th { font-weight: 600; color: var(--muted); text-align: left; font-size: 12px; padding: 8px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+  th button:focus-visible { outline: 2px solid var(--orange); }
+  td { padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+}
+tbody tr:hover { background: var(--panel-2); }
+tr[aria-selected='true'] { background: var(--orange-dim); }
+.kbd { font-family: 'IBM Plex Mono'; font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--muted); }
+.f27-fallback { display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); color: var(--muted); font-family: 'IBM Plex Mono'; font-size: 10px; }
+dialog { margin: auto; padding: 0; border: 0; background: transparent; color: var(--text); width: min(720px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; }
+dialog::backdrop { background: rgba(5, 8, 11, .78); }
+.scroll-x { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }

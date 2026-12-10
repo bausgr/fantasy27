@@ -1,0 +1,299 @@
+[
+  {
+    "person": {
+      "code": "013389",
+      "name": "LEE, SABEN",
+      "alias": "LEE, SABEN",
+      "aliasRaw": "LEE, SABEN",
+      "passportName": "SABEN ANTHONIA",
+      "passportSurname": "LEE",
+      "jerseyName": "LEE",
+      "abbreviatedName": "",
+      "country": {
+        "code": "USA",
+        "name": "United States of America"
+      },
+      "height": 188,
+      "weight": 90,
+      "birthDate": "1999-06-23T00:00:00",
+      "birthCountry": {
+        "code": "USA",
+        "name": "United States of America"
+      },
+      "twitterAccount": "",
+      "instagramAccount": "",
+      "facebookAccount": "",
+      "isReferee": false,
+      "images": {}
+    },
+    "type": "J",
+    "typeName": "Player",
+    "active": true,
+    "startDate": "2026-01-05T10:35:47.366",
+    "endDate": "2026-06-30T00:00:00",
+    "order": 0,
+    "dorsal": "5",
+    "dorsalRaw": "5",
+    "position": 1,
+    "positionName": "Guard",
+    "lastTeam": "OLYMPIACOS",
+    "externalId": 53821,
+    "images": {
+      "action": "https://media-cdn.cortextech.io/d016faea-5855-43c3-9ee3-0377a97cf60b.png",
+      "headshot": "https://media-cdn.cortextech.io/d016faea-5855-43c3-9ee3-0377a97cf60b.png"
+    },
+    "club": {
+      "code": "IST",
+      "name": "Anadolu Efes Istanbul",
+      "abbreviatedName": "Anadolu Efes",
+      "editorialName": "Efes",
+      "tvCode": "EFS",
+      "isVirtual": false,
+      "images": {
+        "crest": "https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCgOCxM/a844756c-a58d-4666-93b8-48f7337bc79d.png"
+      }
+    },
+    "season": {
+      "name": "EuroLeague 2025-26",
+      "code": "E2025",
+      "alias": "2025-26",
+      "competitionCode": "E",
+      "year": 2025,
+      "startDate": "2025-07-01T00:00:00"
+    }
+  },
+  {
+    "person": {
+      "code": "BSS",
+      "name": "LASO, PABLO",
+      "alias": "LASO, PABLO",
+      "aliasRaw": "LASO, PABLO",
+      "passportName": "PABLO",
+      "passportSurname": "LASO BIURRUN",
+      "jerseyName": "",
+      "abbreviatedName": "Laso, P.",
+      "country": {
+        "code": "ESP",
+        "name": "Spain"
+      },
+      "height": 0,
+      "weight": 0,
+      "birthDate": "1967-10-13T00:00:00",
+      "birthCountry": {
+        "code": "ESP",
+        "name": "Spain"
+      },
+      "twitterAccount": "pablolaso",
+      "instagramAccount": "",
+      "facebookAccount": "",
+      "isReferee": false,
+      "images": {}
+    },
+    "type": "E",
+    "typeName": "Coach",
+    "active": true,
+    "startDate": "2025-12-15T14:10:39.609",
+    "endDate": "2026-06-30T00:00:00",
+    "order": 0,
+    "dorsal": "",
+    "dorsalRaw": "",
+    "position": 0,
+    "positionName": null,
+    "lastTeam": "",
+    "externalId": 53793,
+    "images": {},
+    "club": {
+      "code": "IST",
+      "name": "Anadolu Efes Istanbul",
+      "abbreviatedName": "Anadolu Efes",
+      "editorialName": "Efes",
+      "tvCode": "EFS",
+      "isVirtual": false,
+      "images": {
+        "crest": "https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCgOCxM/a844756c-a58d-4666-93b8-48f7337bc79d.png"
+      }
+    },
+    "season": {
+      "name": "EuroLeague 2025-26",
+      "code": "E2025",
+      "alias": "2025-26",
+      "competitionCode": "E",
+      "year": 2025,
+      "startDate": "2025-07-01T00:00:00"
+    }
+  },
+  {
+    "person": {
+      "code": "010362",
+      "name": "TRIFUNOVIC, RADOVAN",
+      "alias": "TRIFUNOVIC, RADOVAN",
+      "aliasRaw": "TRIFUNOVIC, RADOVAN",
+      "passportName": "RADOVAN",
+      "passportSurname": "TRIFUNOVIC",
+      "jerseyName": null,
+      "abbreviatedName": null,
+      "country": {
+        "code": "SLO",
+        "name": "Slovenia"
+      },
+      "height": 0,
+      "weight": 0,
+      "birthDate": "1973-01-25T00:00:00",
+      "birthCountry": {
+        "code": "SLO",
+        "name": "Slovenia"
+      },
+      "twitterAccount": null,
+      "instagramAccount": null,
+      "facebookAccount": null,
+      "isReferee": false,
+      "images": {}
+    },
+    "type": "A",
+    "typeName": "Assitant coach",
+    "active": true,
+    "startDate": "2025-12-15T13:01:05.981",
+    "endDate": "2026-06-30T00:00:00",
+    "order": 0,
+    "dorsal": "",
+    "dorsalRaw": "",
+    "position": 0,
+    "positionName": null,
+    "lastTeam": "",
+    "externalId": 53792,
+    "images": {},
+    "club": {
+      "code": "IST",
+      "name": "Anadolu Efes Istanbul",
+      "abbreviatedName": "Anadolu Efes",
+      "editorialName": "Efes",
+      "tvCode": "EFS",
+      "isVirtual": false,
+      "images": {
+        "crest": "https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCgOCxM/a844756c-a58d-4666-93b8-48f7337bc79d.png"
+      }
+    },
+    "season": {
+      "name": "EuroLeague 2025-26",
+      "code": "E2025",
+      "alias": "2025-26",
+      "competitionCode": "E",
+      "year": 2025,
+      "startDate": "2025-07-01T00:00:00"
+    }
+  },
+  {
+    "person": {
+      "code": "010362",
+      "name": "TRIFUNOVIC, RADOVAN",
+      "alias": "TRIFUNOVIC, RADOVAN",
+      "aliasRaw": "TRIFUNOVIC, RADOVAN",
+      "passportName": "RADOVAN",
+      "passportSurname": "TRIFUNOVIC",
+      "jerseyName": null,
+      "abbreviatedName": null,
+      "country": {
+        "code": "SLO",
+        "name": "Slovenia"
+      },
+      "height": 0,
+      "weight": 0,
+      "birthDate": "1973-01-25T00:00:00",
+      "birthCountry": {
+        "code": "SLO",
+        "name": "Slovenia"
+      },
+      "twitterAccount": null,
+      "instagramAccount": null,
+      "facebookAccount": null,
+      "isReferee": false,
+      "images": {}
+    },
+    "type": "A",
+    "typeName": "Assitant coach",
+    "active": false,
+    "startDate": "2025-09-08T09:17:37.558",
+    "endDate": "2025-12-03T08:29:46.788",
+    "order": 0,
+    "dorsal": "",
+    "dorsalRaw": "",
+    "position": 0,
+    "positionName": null,
+    "lastTeam": "",
+    "externalId": 51839,
+    "images": {},
+    "club": {
+      "code": "IST",
+      "name": "Anadolu Efes Istanbul",
+      "abbreviatedName": "Anadolu Efes",
+      "editorialName": "Efes",
+      "tvCode": "EFS",
+      "isVirtual": false,
+      "images": {
+        "crest": "https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCgOCxM/a844756c-a58d-4666-93b8-48f7337bc79d.png"
+      }
+    },
+    "season": {
+      "name": "EuroLeague 2025-26",
+      "code": "E2025",
+      "alias": "2025-26",
+      "competitionCode": "E",
+      "year": 2025,
+      "startDate": "2025-07-01T00:00:00"
+    }
+  },
+  {
+    "person": {
+      "code": "011861",
+      "name": "KORKMAZ, KIVILCIM",
+      "alias": "KORKMAZ, KIVILCIM",
+      "aliasRaw": "KORKMAZ, KIVILCIM",
+      "passportName": "KIVILCIM",
+      "passportSurname": "KORKMAZ",
+      "jerseyName": null,
+      "abbreviatedName": null,
+      "country": null,
+      "height": null,
+      "weight": null,
+      "birthDate": "1994-11-14T00:00:00",
+      "birthCountry": null,
+      "twitterAccount": null,
+      "instagramAccount": null,
+      "facebookAccount": null,
+      "isReferee": false,
+      "images": {}
+    },
+    "type": "Z",
+    "typeName": "Unified_Score_Crew",
+    "active": true,
+    "startDate": "2025-09-01T09:18:07.525",
+    "endDate": "2026-06-30T00:00:00",
+    "order": 0,
+    "dorsal": "",
+    "dorsalRaw": "",
+    "position": -1,
+    "positionName": null,
+    "lastTeam": "",
+    "externalId": 51185,
+    "images": {},
+    "club": {
+      "code": "IST",
+      "name": "Anadolu Efes Istanbul",
+      "abbreviatedName": "Anadolu Efes",
+      "editorialName": "Efes",
+      "tvCode": "EFS",
+      "isVirtual": false,
+      "images": {
+        "crest": "https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCgOCxM/a844756c-a58d-4666-93b8-48f7337bc79d.png"
+      }
+    },
+    "season": {
+      "name": "EuroLeague 2025-26",
+      "code": "E2025",
+      "alias": "2025-26",
+      "competitionCode": "E",
+      "year": 2025,
+      "startDate": "2025-07-01T00:00:00"
+    }
+  }
+]
