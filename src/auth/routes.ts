@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireAuth } from './middleware.js';
+import { canSignIn, startSession } from './session.js';
 import {
   REFRESH_COOKIE,
   clearAuthCookies,
@@ -20,9 +21,12 @@ const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email().max(254),
   password: z.string().min(1).max(200),
   remember: z.boolean().optional().default(false),
+  /** The admin SPA sends 'admin': only admins may sign in there. */
+  area: z.enum(['admin', 'game']).optional().default('game'),
 });
 
 const INVALID_LOGIN = 'Incorrect email or password.';
+const SESSION_EXPIRED = 'Session expired. Please sign in again.';
 
 /**
  * The seeded demo login for the sign-in page's "demo" button. Opt-in only (DEMO_LOGIN=true in local .env or on
@@ -53,20 +57,24 @@ authRouter.post('/login', async (req, res) => {
     res.status(400).json({ error: 'Enter a valid email and password.' });
     return;
   }
-  const { email, password, remember } = parsed.data;
+  const { email, password, remember, area } = parsed.data;
 
   const user = await prisma.user.findUnique({ where: { email } });
   // Always run argon2 (against a dummy hash if needed) so response time doesn't reveal which emails exist.
+  // Google-only accounts have no password hash, so they get the same generic error.
   const passwordOk = await verify(user?.passwordHash ?? (await dummyHash()), password);
-  // Same message for unknown email, wrong password, or a user who may not sign in.
-  if (!user || !passwordOk || user.role !== 'ADMIN' || user.status !== 'ACTIVE') {
+  // Same message for unknown email, wrong password, or a user who may not sign in (here).
+  if (!user || !passwordOk || user.status !== 'ACTIVE' || (area === 'admin' && user.role !== 'ADMIN')) {
     res.status(401).json({ error: INVALID_LOGIN });
     return;
   }
+  // Only after the right password: an unverified account learns it must verify first.
+  if (!user.emailVerifiedAt) {
+    res.status(403).json({ error: 'Verify your email first. Open the link we sent you.', code: 'EMAIL_NOT_VERIFIED' });
+    return;
+  }
 
-  const refresh = await issueRefreshToken(user.id, remember);
-  setAuthCookies(res, signAccessToken(user), refresh, remember);
-  res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role } });
+  res.json({ user: await startSession(res, user, remember) });
 });
 
 authRouter.post('/refresh', async (req, res) => {
@@ -77,22 +85,23 @@ authRouter.post('/refresh', async (req, res) => {
 
   if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
     if (stored && stored.revokedAt) {
-      // A revoked token was reused: possible theft. Revoke every session of this user.
+      // Only rotated tokens stay in the table as revoked (logout and "sign out everywhere" delete rows),
+      // so this is an old token used again after it was exchanged: possible theft. End every session.
       await prisma.refreshToken.updateMany({
         where: { userId: stored.userId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
     }
     clearAuthCookies(res);
-    res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    res.status(401).json({ error: SESSION_EXPIRED });
     return;
   }
 
   const { user } = stored;
-  if (user.role !== 'ADMIN' || user.status !== 'ACTIVE') {
-    await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
+  if (!canSignIn(user)) {
+    await prisma.refreshToken.deleteMany({ where: { id: stored.id } });
     clearAuthCookies(res);
-    res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    res.status(401).json({ error: SESSION_EXPIRED });
     return;
   }
 
@@ -110,7 +119,7 @@ authRouter.post('/refresh', async (req, res) => {
       data: { revokedAt: new Date() },
     });
     clearAuthCookies(res);
-    res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    res.status(401).json({ error: SESSION_EXPIRED });
     return;
   }
   const refresh = await issueRefreshToken(user.id, remember);
@@ -121,10 +130,8 @@ authRouter.post('/refresh', async (req, res) => {
 authRouter.post('/logout', async (req, res) => {
   const token: string | undefined = req.cookies?.[REFRESH_COOKIE];
   if (token) {
-    await prisma.refreshToken.updateMany({
-      where: { tokenHash: hashToken(token), revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    // Deleted, not marked revoked: reusing a signed-out token must not look like theft (see /refresh).
+    await prisma.refreshToken.deleteMany({ where: { tokenHash: hashToken(token) } });
   }
   clearAuthCookies(res);
   res.status(204).end();

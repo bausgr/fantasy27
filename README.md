@@ -1,13 +1,13 @@
 # Fantasy27
 
-Syncs EuroLeague data from the unofficial `https://api-live.euroleague.net` API into a local PostgreSQL database (`fantasy27`): teams, players and head coaches, season rosters, games (with tip-off times, scores and overtimes) and per-game player stats, into `elg_*` tables. An admin panel shows and edits all of it and runs the fantasy game's setup: game settings, Rounds and Turns, game players with prices and availability, news and prizes.
+Syncs EuroLeague data from the unofficial `https://api-live.euroleague.net` API into a local PostgreSQL database (`fantasy27`): teams, players and head coaches, season rosters, games (with tip-off times, scores and overtimes) and per-game player stats, into `elg_*` tables. An admin panel shows and edits all of it and runs the fantasy game's setup: game settings, Rounds and Turns, game players with prices and availability, news and prizes. A Nuxt player app in front handles player accounts: sign-up (email or Google), email verification, sign-in, password reset and the account page.
 
-Stack: TypeScript (strict), Node 22, Prisma 7 (PostgreSQL driver adapter), Zod, fast-xml-parser; admin panel: Express 5 API + Vue 3 / Vite / Pinia / vue-router / Tailwind 4; Vitest (+ Testing Library and MSW), ESLint.
+Stack: TypeScript (strict), Node 22, Prisma 7 (PostgreSQL driver adapter), Zod, fast-xml-parser; API and admin panel: Express 5 + Vue 3 / Vite / Pinia / vue-router / Tailwind 4; player app: Nuxt 4 / Pinia / Tailwind 4 / nuxt-security; email: Brevo; Vitest (+ Testing Library and MSW), ESLint.
 
 ## Setup
 
 1. `npm install` (also runs `prisma generate`).
-2. Copy `.env.example` to `.env`: set `DATABASE_URL` to your local Postgres, database `fantasy27`; for the admin panel also `JWT_SECRET` (≥ 32 characters) and, locally, `DEMO_LOGIN=true`.
+2. Copy `.env.example` to `.env`: set `DATABASE_URL` to your local Postgres, database `fantasy27`; for the apps also `JWT_SECRET` (≥ 32 characters) and, locally, `DEMO_LOGIN=true`. Email and Google sign-in are optional locally (see Player accounts).
 3. `npx prisma migrate dev` creates the `fantasy27` database if it is missing and applies the migrations.
 4. `npm run db:seed` creates the admin login `admin@example.com` / `admin123`. That public password only works against a database on localhost: for any other database (Vercel Preview/Production) the seed refuses to run unless `SEED_ADMIN_PASSWORD` (12+ characters) is set, and uses that.
 
@@ -41,19 +41,39 @@ The sync is repeatable: every write is an upsert, and stats are fetched once per
 
 The panel also reads `REDIS_URL` (optional): rate limits and the game settings cache use it when set. Without it they stay in memory in development, and the cache is off in production.
 
-## Admin panel
+## Running the apps
 
 ```powershell
 npm run dev
 ```
 
-Open http://localhost:3000 and sign in as an admin. Pages: dashboard (season progress, last sync, top 5 by average PIR, latest games, locked rows, game status, next lock, score check), teams, players (profile, roster stints, game log), rosters, games (tip-off, schedule details and editable box score), player stats; game: settings (status, budget and limits), Rounds and Turns, game players (prices, availability, CSV import of initial values), news, prizes, jobs; and users. The season picker in the top bar filters every page.
+This starts two servers (`scripts/run-both.mjs`, output prefixed `[nuxt]` and `[api ]`):
+
+- **Player app** (Nuxt) at http://localhost:3000: the address you open. It forwards `/api/*` and `/admin/*` to Express.
+- **Express** (API and admin panel) at http://localhost:3001 (`PORT`). Nuxt finds it through `API_ORIGIN` (default `http://127.0.0.1:3001`).
+
+`npm run build` builds all three parts (admin SPA → `dist/web`, server → `dist`, Nuxt → `.output`); `npm start` runs the built Express and Nuxt servers the same way. `npm run dev:api` and `npm run dev:app` start one server each.
+
+## Player accounts
+
+Pages at http://localhost:3000: `/signup` (four steps: account, about you, favourite team, review; the draft is kept in `sessionStorage` without the password), `/signup/google` (finishes a Google sign-up), `/verify`, `/login`, `/forgot-password`, `/reset-password`, `/welcome`, `/account` (profile, e-mail notifications, password, delete account), `/terms`, `/privacy`.
+
+- A new account can't sign in until its email is verified (link valid 24 hours). Reset links work once, for 1 hour. One account email per address per minute: a second request inside that minute is answered the same way but sends nothing.
+- Signing up with an email that already has an account sends that address an "already registered" email (with a reset link) instead, so the form never reveals which emails exist.
+- Changing or resetting the password signs out the other devices and sends a "password changed" email. Deleting the account needs the password (or typing `DELETE` for a Google-only account); admin accounts are deleted in the admin panel instead.
+- **Email**: with `BREVO_API_KEY` and `MAIL_FROM` set, emails go through Brevo. Without them, development prints each email (with its link) in the `[api ]` log; production refuses to start.
+- **Google**: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (redirect URI `<BASE_URL>/api/auth/google/callback`); the Google button stays hidden until both are set.
+- `BASE_URL` is the public address used in email links (default `http://localhost:3000` locally; `https://`, no trailing slash, in production).
+
+## Admin panel
+
+Open http://localhost:3000/admin/ and sign in as an admin. Pages: dashboard (season progress, last sync, top 5 by average PIR, latest games, locked rows, game status, next lock, score check), teams, players (profile, roster stints, game log), rosters, games (tip-off, schedule details and editable box score), player stats; game: settings (status, budget and limits), Rounds and Turns, game players (prices, availability, CSV import of initial values), news, prizes, jobs; and users. The season picker in the top bar filters every page.
 
 **Build jobs.** "Build Rounds and Turns" groups the season's games into Rounds (one per gameday) and Turns (one per Europe/Madrid game day; each Turn locks at its day's first tip-off). "Build game players" makes one game player per active roster stint (position 1/2/3 → G/F/C, head coaches → HC). Both run in the background (`jobs` table, polled every 2 s on the page). Only one job of each type runs at a time, and a job with no result after 10 minutes is marked failed. Locked Rounds, Turns, moved games and game players are kept as they are.
 
 **Edits stick.** Saving a row in the panel locks it (`locked = true`): the sync still adds new rows but never overwrites a locked one. **Unlock** hands the row back to the sync, which restores the API's values on its next run. Rows created in the panel are locked from the start.
 
-Only active admins can sign in. `npm run build` then `npm start` runs the compiled panel.
+Only active admins can sign in to the panel; players sign in to the player app with the same `users` table.
 
 ## Tables
 
@@ -79,7 +99,16 @@ Game tables (edited in the panel or built by the jobs):
 | `jobs` | `id` | Background jobs: type, status, progress, result or error; one RUNNING job per type (partial unique index) |
 | `news`, `prizes` | `id` | Site content (news slug is unique; prizes per season and rank range) |
 
-Every data table also has `locked` (see Admin panel). `users` and `refresh_tokens` belong to the admin panel; `users.role` is `ADMIN` or `USER` (game users, who cannot sign in to the panel).
+Accounts:
+
+| Table | Key | Notes |
+|---|---|---|
+| `users` | `id`; unique `email` | `role` `ADMIN` or `USER` (players, who cannot sign in to the panel), `status`, argon2id `password_hash` (null for Google-only accounts), sign-up fields, `email_verified_at` |
+| `refresh_tokens` | `id` | SHA-256 of each refresh token; rotated on use, revoked on sign-out or password change |
+| `email_tokens` | `id`; unique `token_hash` | Single-use verify and reset links (SHA-256 only); one live token per user and purpose |
+| `oauth_accounts` | `id`; unique `(provider, provider_user_id)` | Google sign-ins linked to a user |
+
+Every data table also has `locked` (see Admin panel).
 
 Column names mirror the API in snake_case, except: `group` → `group_name` (SQL reserved word), `startime`/`endtime` → `start_time`/`end_time`, and nested objects flattened as noted above. Schedule dates are stored as `DATE`; times are kept as the API's `HH:MM` text (the API gives no timezone). Roster timestamps carry no timezone either and are stored with the API's wall-clock value.
 
@@ -88,11 +117,12 @@ Column names mirror the API in snake_case, except: `group` → `group_name` (SQL
 | Script | What it does |
 |---|---|
 | `npm run sync` | Run the sync |
-| `npm run dev` | Admin panel with auto-reload (API + Vite) |
-| `npm run build` / `npm start` | Build the panel (`dist/web`) and server (`dist`), then run it |
-| `npm run typecheck` | `tsc` and `vue-tsc` |
+| `npm run dev` | Player app (Nuxt, :3000) and Express API + admin panel (:3001) with auto-reload |
+| `npm run dev:api` / `npm run dev:app` | Only Express / only Nuxt |
+| `npm run build` / `npm start` | Build the admin SPA (`dist/web`), server (`dist`) and player app (`.output`), then run both servers |
+| `npm run typecheck` | `tsc`, then `vue-tsc` for the admin SPA and the Nuxt app and server |
 | `npm run lint` | ESLint |
-| `npm test` | Vitest: sync and API tests (`tests/`, fixtures are trimmed real API responses) and Vue tests (`web/tests/`) |
+| `npm test` | Vitest: sync and API tests (`tests/`, fixtures are trimmed real API responses), admin SPA tests (`web/tests/`) and player app tests (`app/tests/`) |
 | `npm run db:migrate` | `prisma migrate dev` |
 | `npm run db:seed` | Create or reset the admin login |
 | `npm run db:generate` | Regenerate the Prisma client |

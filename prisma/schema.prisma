@@ -58,10 +58,48 @@ model User {
 
   favouriteTeam ElgTeam?       @relation(fields: [favouriteTeamCode], references: [code])
   refreshTokens RefreshToken[]
+  emailTokens   EmailToken[]
+  oauthAccounts OAuthAccount[]
   news          News[]
   jobs          Job[]
 
   @@map("users")
+}
+
+enum EmailTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+/// Single-use links sent by email (verify email, reset password). Only the SHA-256 hash is stored.
+/// One live token per user and purpose: issuing a new one deletes the old ones.
+model EmailToken {
+  id        Int               @id @default(autoincrement())
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int               @map("user_id")
+  purpose   EmailTokenPurpose
+  tokenHash String            @unique @map("token_hash")
+  expiresAt DateTime          @map("expires_at")
+  usedAt    DateTime?         @map("used_at")
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  @@index([userId, purpose])
+  @@map("email_tokens")
+}
+
+/// A sign-in provider linked to a user (only "google" for now).
+model OAuthAccount {
+  id             Int      @id @default(autoincrement())
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         Int      @map("user_id")
+  provider       String
+  providerUserId String   @map("provider_user_id")
+  email          String
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+  @@map("oauth_accounts")
 }
 
 /// One row per issued refresh token. Only the SHA-256 hash of the token is stored.

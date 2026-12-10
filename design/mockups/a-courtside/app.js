@@ -98,7 +98,7 @@
     const user = `
       <div class="flex items-center gap-3 px-4 py-3 border-t border-(--line)">
         <span class="w-10 h-10 rounded-full bg-(--orange) text-(--on-orange) grid place-items-center display font-extrabold" aria-hidden="true">CV</span>
-        <span class="min-w-0 flex-1"><span class="block font-semibold truncate">Chris V.</span><span class="block text-xs text-(--muted)">Global rank 61,594</span></span>
+        <a href="account.html" class="min-w-0 flex-1 hover:text-(--orange)" aria-label="Chris V., my account"><span class="block font-semibold truncate">Chris V.</span><span class="block text-xs text-(--muted)">Global rank 61,594</span></a>
         <a href="login.html" class="w-11 h-11 grid place-items-center text-(--muted) hover:text-(--text)" aria-label="Sign out">${svg('M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10')}</a>
       </div>`;
     const logo = `
@@ -1012,6 +1012,7 @@
           <div class="w-full max-w-[420px] mx-auto lg:mx-0">
             <h1 id="login-title" class="display font-bold text-4xl md:text-5xl leading-none"></h1>
             <p id="login-sub" class="text-(--muted) mt-2"></p>
+            <div id="notice" class="mt-4 bg-(--panel-2) border-l-4 border-(--orange) px-4 py-3 text-sm" role="status" hidden></div>
             <div role="tablist" aria-label="Account" class="grid grid-cols-2 gap-1 mt-6 mb-6">
               <button role="tab" id="tab-signin" data-mode="signin" class="chip tag !min-h-11 text-lg">Sign in</button>
               <button role="tab" id="tab-create" data-mode="create" class="chip tag !min-h-11 text-lg">Create account</button>
@@ -1023,7 +1024,7 @@
               ${field('password', 'Password', 'password', { toggle: true, ac: 'current-password' })}
               <div class="flex items-center justify-between gap-3" data-only="signin">
                 <label class="flex items-center gap-2 min-h-11 cursor-pointer"><input type="checkbox" name="remember" class="w-4 h-4 accent-(--orange)"> Keep me signed in</label>
-                <a href="#forgot" id="forgot" class="text-sm font-semibold underline underline-offset-4 hover:text-(--orange)">Forgot password?</a>
+                <a href="forgot.html" class="text-sm font-semibold underline underline-offset-4 hover:text-(--orange)">Forgot password?</a>
               </div>
               <div class="grid gap-1.5" data-only="create" data-field="rules">
                 <label class="flex items-start gap-2 cursor-pointer"><input id="rules" type="checkbox" class="w-4 h-4 mt-1 accent-(--orange)" aria-describedby="rules-err"> <span>I agree to the game rules and the privacy policy.</span></label>
@@ -1031,7 +1032,8 @@
               </div>
               <button id="submit" class="btn btn-orange tag !min-h-12 text-xl mt-1" type="submit"></button>
             </form>
-            <p class="text-sm text-(--muted) mt-6">Mockup: nothing is sent anywhere. Any valid email and password signs you in.</p>
+            <div class="grid gap-4 mt-4"><p class="or">or</p>${window.CxAuth.google('index.html')}</div>
+            <p class="text-sm text-(--muted) mt-6">Mockup: nothing is sent anywhere. Any valid email and password signs you in.<br>States: <a class="underline" href="login.html?state=unverified">unverified email</a> · <a class="underline" href="login.html?state=google-error">Google failed</a> · <a class="underline" href="login.html?state=deleted">account deleted</a></p>
           </div>
         </section>
       </div>`;
@@ -1054,7 +1056,7 @@
       if (hint) hint.hidden = !create;
       $('#password').setAttribute('aria-describedby', create ? 'password-hint password-err' : 'password-err');
       clearErrors();
-      history.replaceState(null, '', create ? '#create' : location.pathname);
+      history.replaceState(null, '', create ? '#create' : location.pathname + location.search);
       if (focus) $(`#tab-${m}`).focus();
     };
     const clearErrors = () => {
@@ -1077,14 +1079,6 @@
       e.currentTarget.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
     });
     $('[data-reveal]').setAttribute('aria-label', 'Show password');
-    $('#forgot').addEventListener('click', (e) => {
-      e.preventDefault();
-      const email = $('#email').value.trim();
-      const box = $('#form-error');
-      box.className = 'bg-(--panel-2) border-l-4 border-(--orange) px-3 py-2 text-sm font-semibold';
-      box.textContent = email ? `If ${email} has an account, a reset link is on its way.` : 'Enter your email above, then select "Forgot password?" again.';
-      box.hidden = false;
-    });
     $('#auth').addEventListener('submit', (e) => {
       e.preventDefault();
       clearErrors();
@@ -1110,10 +1104,21 @@
       setTimeout(() => { location.href = create ? 'team.html' : 'index.html'; }, 700);
     });
     setMode(mode);
+
+    const state = window.CxAuth.param('state');
+    const notice = $('#notice');
+    const text = { 'google-error': 'Google sign-in did not finish. Try again, or sign in with your email.', deleted: 'Your account was deleted.' }[state];
+    if (text) { notice.textContent = text; notice.hidden = false; }
+    if (state === 'unverified') {
+      $('#email').value = 'chris@example.com';
+      notice.innerHTML = '<p class="font-semibold">Verify your email first.</p><p class="text-(--muted)">Open the link we sent to chris@example.com. <button type="button" id="resend" class="underline underline-offset-4 text-(--text) cursor-pointer min-h-8">Send it again</button></p>';
+      notice.hidden = false;
+      $('#resend').addEventListener('click', () => announce('A new verification link is on its way.'));
+    }
   }
 
   if (location.hash === '#create' && page === 'login') location.replace('signup.html');
-  if (!['login', 'signup'].includes(page)) shell();
+  if (!['login', 'signup', 'forgot', 'reset', 'verify', 'welcome', 'account'].includes(page)) shell();
   // Shared helpers for the extra pages in pages.js (loaded before this file).
   const H = { F, $, esc, fmt1, team, svg, href, announce, courtLines, scorebug, statusStrip, tickCountdowns, NEWS, oppLabel };
   const extra = Object.fromEntries(Object.entries(window.CxPages || {}).map(([k, fn]) => [k, () => fn(H)]));

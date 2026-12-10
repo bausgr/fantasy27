@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "fantasy27-dev",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/run-both.mjs", "dev", "--no-watch"],
+      "port": 3000,
+      "autoPort": false
+    }
+  ]
+}

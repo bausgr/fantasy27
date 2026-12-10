@@ -21,7 +21,7 @@ export const useSessionStore = defineStore('session', () => {
   }
 
   async function login(email: string, password: string, remember: boolean) {
-    const res = await api<{ user: SessionUser }>('/api/auth/login', { method: 'POST', body: { email, password, remember } });
+    const res = await api<{ user: SessionUser }>('/api/auth/login', { method: 'POST', body: { email, password, remember, area: 'admin' } });
     user.value = res.user;
     checked.value = true;
   }

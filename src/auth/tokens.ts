@@ -58,6 +58,24 @@ export function verifyAccessToken(token: string | undefined): AccessPayload | nu
   }
 }
 
+/**
+ * Short-lived signed values for httpOnly cookies (Google sign-in state, pending Google sign-up).
+ * Each use has its own audience, so one can't be replayed as another or as an access token.
+ */
+export function signCookieValue(payload: Record<string, unknown>, audience: string, ttlSeconds: number): string {
+  return jwt.sign(payload, jwtSecret(), { expiresIn: ttlSeconds, algorithm: 'HS256', issuer: JWT_ISSUER, audience });
+}
+
+export function verifyCookieValue(value: string | undefined, audience: string): Record<string, unknown> | null {
+  if (!value) return null;
+  try {
+    const payload = jwt.verify(value, jwtSecret(), { algorithms: ['HS256'], issuer: JWT_ISSUER, audience });
+    return typeof payload === 'string' ? null : (payload as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
 export function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }

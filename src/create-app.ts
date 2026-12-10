@@ -1,6 +1,9 @@
 import 'dotenv/config';
 import cookieParser from 'cookie-parser';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import { accountRouter } from './account/routes.js';
+import { accountFlowsRouter } from './auth/account-flows.js';
+import { googleRouter } from './auth/google.js';
 import { authRouter } from './auth/routes.js';
 import { dashboardRouter } from './dashboard/routes.js';
 import { newsRouter, prizesRouter } from './game/content-routes.js';
@@ -9,9 +12,12 @@ import { roundsRouter, turnsRouter } from './game/rounds-routes.js';
 import { gameSettingsRouter } from './game/settings-routes.js';
 import { gamesRouter } from './games/routes.js';
 import { jobsRouter } from './jobs/routes.js';
+import { baseUrl } from './lib/app-url.js';
+import { assertEmailConfig } from './lib/email/index.js';
 import { AppError } from './lib/errors.js';
 import { createLimiter, csrfProtection, issueCsrfCookie, securityHeaders } from './lib/security.js';
 import { playersRouter } from './players/routes.js';
+import { publicRouter } from './public/routes.js';
 import { rostersRouter } from './rosters/routes.js';
 import { statLinesRouter } from './stat-lines/routes.js';
 import { teamsRouter } from './teams/routes.js';
@@ -26,18 +32,25 @@ export interface AppOptions {
 
 /** Builds the Express app without listening, so tests can start it on a random port. */
 export function createApp(options: AppOptions = {}) {
+  // Fail at startup, not on the first email: production needs BASE_URL (https) and Brevo.
+  baseUrl();
+  assertEmailConfig();
+
   const app = express();
 
   // On Vercel the edge overwrites X-Forwarded-For with the real client IP, so trust exactly one hop
-  // (req.ip then keys the rate limiters per visitor). Elsewhere stay off so the header can't be spoofed.
-  if (process.env.VERCEL) app.set('trust proxy', 1);
+  // (req.ip then keys the rate limiters per visitor). Elsewhere the Nuxt app in front proxies /api from the
+  // same machine: trust X-Forwarded-For only when the connection comes from loopback, so a remote client
+  // can't spoof it.
+  app.set('trust proxy', process.env.VERCEL ? 1 : 'loopback');
 
   app.use(securityHeaders({ dev: options.dev }));
   // Limiters run before body parsing and the CSRF check, so malformed, oversized or forged
   // requests are throttled too.
   app.use('/api', createLimiter({ name: 'api', windowMs: 60_000, limit: 300 }));
+  // One limiter (one counter per IP) for password sign-in and finishing a Google sign-up.
   app.use(
-    '/api/auth/login',
+    ['/api/auth/login', '/api/auth/google/complete'],
     createLimiter({
       name: 'login',
       windowMs: 15 * 60_000,
@@ -46,6 +59,15 @@ export function createApp(options: AppOptions = {}) {
     }),
   );
   app.use('/api/auth/refresh', createLimiter({ name: 'refresh', windowMs: 60_000, limit: 30 }));
+  const QUARTER = 15 * 60_000;
+  app.use('/api/auth/signup', createLimiter({ name: 'signup', windowMs: 60 * 60_000, limit: 5, message: 'Too many sign-ups from here. Try again in an hour.' }));
+  app.use(
+    ['/api/auth/resend-verification', '/api/auth/forgot'],
+    createLimiter({ name: 'email-links', windowMs: QUARTER, limit: 5, message: 'Too many emails asked for. Try again in 15 minutes.' }),
+  );
+  app.use(['/api/auth/verify', '/api/auth/reset'], createLimiter({ name: 'links', windowMs: QUARTER, limit: 20 }));
+  // Prefix match: also covers /google/callback, /google/pending and /google/complete.
+  app.use('/api/auth/google', createLimiter({ name: 'google', windowMs: QUARTER, limit: 20 }));
   // API responses carry session data: never let a shared cache store them.
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -61,6 +83,10 @@ export function createApp(options: AppOptions = {}) {
   });
 
   app.use('/api/auth', authRouter);
+  app.use('/api/auth', accountFlowsRouter);
+  app.use('/api/auth', googleRouter);
+  app.use('/api/account', accountRouter);
+  app.use('/api/public', publicRouter);
   app.use('/api/users', usersRouter);
   app.use('/api', dashboardRouter);
   app.use('/api/teams', teamsRouter);

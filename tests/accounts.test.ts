@@ -1,0 +1,563 @@
+// Phase 3 account flows against a fake Prisma client (vi.mock of src/db.js): sign-up without enumeration,
+// single-use email links, the resend cooldown, unverified sign-in, reset revoking sessions, Google linking
+// (including the pre-registration takeover case), the pending Google cookie, and the /api/account routes.
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { hash } from '@node-rs/argon2';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Prisma } from '../src/generated/prisma/client.js';
+import { runInBackground } from '../src/lib/background.js';
+import { clearMemoryCache } from '../src/lib/cache.js';
+import { stubFrontend } from './helpers.js';
+
+const model = () => ({
+  findUnique: vi.fn(),
+  findMany: vi.fn(),
+  count: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  updateMany: vi.fn(),
+  delete: vi.fn(),
+  deleteMany: vi.fn(),
+});
+const db = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof model>> & { $transaction?: ReturnType<typeof vi.fn> });
+vi.mock('../src/db.js', () => ({ prisma: db }));
+// The real runInBackground, wrapped so a test can wait for the work that runs after a 202.
+vi.mock('../src/lib/background.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/lib/background.js')>();
+  return { runInBackground: vi.fn(actual.runInBackground) };
+});
+const background = vi.mocked(runInBackground);
+
+const TOKEN = 'a'.repeat(43);
+const realFetch = globalThis.fetch;
+let server: Server;
+let base: string;
+let tokens: typeof import('../src/auth/tokens.js');
+let passwordHash: string;
+const GOOD_PASSWORD = 'Hoops#2026';
+
+beforeAll(async () => {
+  process.env.JWT_SECRET ??= 'test-secret-for-vitest-only-0123456789abcdef';
+  process.env.DATABASE_URL ??= 'postgresql://unused:unused@127.0.0.1:1/unused';
+  passwordHash = await hash(GOOD_PASSWORD);
+  tokens = await import('../src/auth/tokens.js');
+  const { createApp } = await import('../src/create-app.js');
+  server = createApp({ frontend: stubFrontend }).listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+let logged: string[];
+beforeEach(() => {
+  for (const name of ['user', 'refreshToken', 'emailToken', 'oAuthAccount', 'gameSettings', 'elgTeam']) db[name] = model();
+  db.$transaction = vi.fn(async (ops: unknown[]) => Promise.all(ops));
+  background.mockClear();
+  clearMemoryCache();
+  db['gameSettings']!.findUnique.mockResolvedValue({ seasonCode: 'E2026' });
+  db['elgTeam']!.findMany.mockResolvedValue([{ code: 'PAN', name: 'Panathinaikos' }, { code: 'OLY', name: 'Olympiacos' }]);
+  db['emailToken']!.count.mockResolvedValue(0);
+  db['refreshToken']!.create.mockResolvedValue({});
+  logged = [];
+  vi.spyOn(console, 'info').mockImplementation((msg: unknown) => void logged.push(String(msg)));
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+// Express trusts X-Forwarded-For from loopback (the Nuxt proxy), so a test can give itself its own
+// rate-limit bucket. Unset: every request shares the 127.0.0.1 bucket.
+let clientIp: string | undefined;
+function call(method: string, path: string, body?: unknown, cookies: string[] = []) {
+  return realFetch(base + path, {
+    method,
+    redirect: 'manual',
+    headers: {
+      cookie: [`csrf_token=${TOKEN}`, ...cookies].join('; '),
+      'X-CSRF-Token': TOKEN,
+      ...(clientIp && { 'X-Forwarded-For': clientIp }),
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+const m = (name: string) => db[name]!;
+const knownError = (code: string) => new Prisma.PrismaClientKnownRequestError('test', { code, clientVersion: 'test' });
+/** API JSON bodies: { error, code, fields, user, … }. */
+type Body = { error?: string; code?: string; fields?: Record<string, string[]>; user?: unknown; [key: string]: unknown };
+const json = async (res: Response) => (await res.json()) as Body;
+const setCookies = (res: Response) => res.headers.getSetCookie().join('\n');
+const cookieValue = (res: Response, name: string) => res.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))?.split(';')[0];
+/** The token from the last link printed to the log (development email fallback). */
+const lastLinkToken = () => logged.join('\n').match(/token=([A-Za-z0-9_-]{43})/g)?.at(-1)?.slice(6);
+
+const signup = {
+  firstName: 'Nikos',
+  lastName: 'Galis',
+  email: 'Nikos@Example.com',
+  countryCode: 'GR',
+  dateOfBirth: '1990-07-23',
+  city: 'Thessaloniki',
+  favouriteTeamCode: 'PAN',
+  password: GOOD_PASSWORD,
+  terms: true,
+  marketingOptIn: true,
+};
+const user = (over: Record<string, unknown> = {}) => ({
+  id: 5,
+  name: 'Nikos Galis',
+  email: 'nikos@example.com',
+  firstName: 'Nikos',
+  role: 'USER',
+  status: 'ACTIVE',
+  passwordHash,
+  emailVerifiedAt: new Date('2026-12-01'),
+  ...over,
+});
+
+describe('POST /api/auth/signup', () => {
+  it('creates an unverified USER and logs the verification link (no Brevo key)', async () => {
+    m('user').findUnique.mockResolvedValue(null);
+    m('user').create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: 9, ...data }));
+    const res = await call('POST', '/api/auth/signup', signup);
+    expect(res.status).toBe(202);
+    expect(setCookies(res)).not.toMatch(/access_token|refresh_token/);
+    await vi.waitFor(() => expect(lastLinkToken()).toBeDefined());
+    const data = m('user').create.mock.calls[0]![0].data as Record<string, unknown>;
+    expect(data).toMatchObject({ email: 'nikos@example.com', name: 'Nikos Galis', role: 'USER', countryCode: 'GR', marketingOptIn: true });
+    expect(data['emailVerifiedAt']).toBeUndefined();
+    expect(data['termsAcceptedAt']).toBeInstanceOf(Date);
+    expect(data['passwordHash']).toMatch(/^\$argon2id\$/);
+    expect(data).not.toHaveProperty('password');
+    expect(logged.join('\n')).toContain('http://localhost:3000/verify?token=');
+    // Only the hash of the link token is stored.
+    const stored = m('emailToken').create.mock.calls[0]![0].data as { tokenHash: string; purpose: string };
+    expect(stored).toMatchObject({ purpose: 'VERIFY_EMAIL', tokenHash: tokens.hashToken(lastLinkToken()!) });
+  });
+
+  it('answers a registered email exactly the same, and emails that address a reset link instead', async () => {
+    m('user').findUnique.mockResolvedValue(user());
+    const res = await call('POST', '/api/auth/signup', signup);
+    expect(res.status).toBe(202);
+    expect(await json(res)).toEqual({ ok: true, message: 'Check your email.' });
+    await vi.waitFor(() => expect(logged.join('\n')).toContain('You already have a Fantasy27 account'));
+    expect(logged.join('\n')).toContain('/reset-password?token=');
+    expect(m('user').create).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown favourite team, an under-16 and a weak password with field errors', async () => {
+    const res = await call('POST', '/api/auth/signup', { ...signup, favouriteTeamCode: 'XXX' });
+    expect(res.status).toBe(400);
+    expect((await json(res)).fields).toHaveProperty('favouriteTeamCode');
+    const young = new Date();
+    young.setUTCFullYear(young.getUTCFullYear() - 15);
+    const res2 = await call('POST', '/api/auth/signup', { ...signup, dateOfBirth: young.toISOString().slice(0, 10), password: 'password' });
+    const fields = (await json(res2)).fields as Record<string, string[]>;
+    expect(fields['dateOfBirth']?.[0]).toMatch(/16 or older/);
+    expect(fields['password']?.[0]).toMatch(/1 number, 1 capital letter, 1 special character/);
+    expect(m('user').create).not.toHaveBeenCalled();
+  });
+
+  it('requires the terms', async () => {
+    const res = await call('POST', '/api/auth/signup', { ...signup, terms: false });
+    expect((await json(res)).fields).toHaveProperty('terms');
+  });
+});
+
+describe('email links', () => {
+  const row = (over: Record<string, unknown> = {}) => ({
+    id: 3,
+    userId: 5,
+    purpose: 'VERIFY_EMAIL',
+    get tokenHash() {
+      return tokens.hashToken(TOKEN);
+    },
+    usedAt: null,
+    expiresAt: new Date(Date.now() + 3_600_000),
+    ...over,
+  });
+
+  it('verify: uses the token once, marks the email verified and signs in', async () => {
+    m('emailToken').findUnique.mockResolvedValue(row());
+    m('emailToken').updateMany.mockResolvedValue({ count: 1 });
+    m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
+    m('user').update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => user(data));
+    const res = await call('POST', '/api/auth/verify', { token: TOKEN });
+    expect(res.status).toBe(200);
+    expect(m('emailToken').updateMany).toHaveBeenCalledWith({
+      where: { id: 3, usedAt: null, expiresAt: { gt: expect.any(Date) } },
+      data: { usedAt: expect.any(Date) },
+    });
+    expect(m('user').update.mock.calls[0]![0].data).toEqual({ emailVerifiedAt: expect.any(Date) });
+    expect(setCookies(res)).toMatch(/access_token=.+refresh_token=/s);
+  });
+
+  it.each([
+    ['used', { usedAt: new Date() }],
+    ['expired', { expiresAt: new Date(Date.now() - 1000) }],
+    ['for another purpose', { purpose: 'RESET_PASSWORD' }],
+    ['unknown', null],
+  ] as const)('verify refuses a token that is %s', async (_label, overrides) => {
+    m('emailToken').findUnique.mockResolvedValue(overrides ? row(overrides) : null);
+    const res = await call('POST', '/api/auth/verify', { token: TOKEN });
+    expect(res.status).toBe(400);
+    expect((await json(res)).error).toMatch(/no longer works/);
+    expect(m('emailToken').updateMany).not.toHaveBeenCalled();
+    expect(setCookies(res)).not.toMatch(/access_token/);
+  });
+
+  it('verify loses a race for the same token safely', async () => {
+    m('emailToken').findUnique.mockResolvedValue(row());
+    m('emailToken').updateMany.mockResolvedValue({ count: 0 });
+    expect((await call('POST', '/api/auth/verify', { token: TOKEN })).status).toBe(400);
+  });
+
+  it('reset: sets the password, verifies the email, revokes every session and signs in fresh', async () => {
+    m('emailToken').findUnique.mockResolvedValue(row({ purpose: 'RESET_PASSWORD' }));
+    m('emailToken').updateMany.mockResolvedValue({ count: 1 });
+    m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
+    m('user').update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => user(data));
+    const res = await call('POST', '/api/auth/reset', { token: TOKEN, password: 'New-pass-77' });
+    expect(res.status).toBe(200);
+    const data = m('user').update.mock.calls[0]![0].data as Record<string, unknown>;
+    expect(data['passwordHash']).toMatch(/^\$argon2id\$/);
+    expect(data['emailVerifiedAt']).toBeInstanceOf(Date);
+    expect(m('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
+    expect(m('emailToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
+    expect(setCookies(res)).toMatch(/refresh_token=/);
+    await vi.waitFor(() => expect(logged.join('\n')).toContain('Your Fantasy27 password was changed'));
+  });
+
+  it('reset reports a weak password as a form error before using the token', async () => {
+    const res = await call('POST', '/api/auth/reset', { token: TOKEN, password: 'short' });
+    expect(res.status).toBe(400);
+    expect((await json(res)).fields).toHaveProperty('password');
+    expect(m('emailToken').findUnique).not.toHaveBeenCalled();
+  });
+
+  it('issuing a link deletes the older one of the same purpose', async () => {
+    m('user').findUnique.mockResolvedValue(user());
+    await call('POST', '/api/auth/forgot', { email: 'nikos@example.com' });
+    await vi.waitFor(() => expect(m('emailToken').create).toHaveBeenCalled());
+    expect(m('emailToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5, purpose: 'RESET_PASSWORD' } });
+  });
+});
+
+describe('resend and forgot', () => {
+  it('answers 202 for an unknown address and sends nothing', async () => {
+    m('user').findUnique.mockResolvedValue(null);
+    for (const path of ['/api/auth/forgot', '/api/auth/resend-verification']) {
+      const res = await call('POST', path, { email: 'nobody@example.com' });
+      expect(res.status).toBe(202);
+    }
+    await vi.waitFor(() => expect(background).toHaveBeenCalledTimes(2));
+    await Promise.all(background.mock.results.map((r) => r.value));
+    expect(m('emailToken').create).not.toHaveBeenCalled();
+    expect(logged.join('\n')).not.toContain('Email (not sent');
+  });
+
+  it('sends at most one email per address per minute', async () => {
+    m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
+    m('emailToken').count.mockResolvedValue(1);
+    expect((await call('POST', '/api/auth/resend-verification', { email: 'nikos@example.com' })).status).toBe(202);
+    await vi.waitFor(() => expect(m('emailToken').count).toHaveBeenCalled());
+    expect(m('emailToken').create).not.toHaveBeenCalled();
+  });
+
+  it("doesn't resend a verification link to a verified account", async () => {
+    m('user').findUnique.mockResolvedValue(user());
+    await call('POST', '/api/auth/resend-verification', { email: 'nikos@example.com' });
+    await vi.waitFor(() => expect(background).toHaveBeenCalledOnce());
+    await background.mock.results[0]!.value;
+    expect(m('emailToken').create).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/auth/login', () => {
+  const login = (body: Record<string, unknown>) => call('POST', '/api/auth/login', { email: 'nikos@example.com', password: GOOD_PASSWORD, ...body });
+
+  it('signs in a verified player', async () => {
+    m('user').findUnique.mockResolvedValue(user());
+    const res = await login({});
+    expect(res.status).toBe(200);
+    expect((await json(res)).user).toEqual({ id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' });
+  });
+
+  it('tells an unverified account to verify, but only after the right password', async () => {
+    m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
+    const res = await login({});
+    expect(res.status).toBe(403);
+    expect((await json(res)).code).toBe('EMAIL_NOT_VERIFIED');
+    expect(setCookies(res)).not.toMatch(/access_token/);
+    expect((await login({ password: 'Wrong#2026x' })).status).toBe(401);
+  });
+
+  it('gives Google-only accounts and players at the admin login the generic error', async () => {
+    m('user').findUnique.mockResolvedValue(user({ passwordHash: null }));
+    expect(await (await login({})).json()).toEqual({ error: 'Incorrect email or password.' });
+    m('user').findUnique.mockResolvedValue(user());
+    expect((await login({ area: 'admin' })).status).toBe(401);
+  });
+});
+
+describe('refresh for players', () => {
+  it('refuses a session whose email is not verified', async () => {
+    m('refreshToken').findUnique.mockResolvedValue({
+      id: 1, userId: 5, createdAt: new Date(), expiresAt: new Date(Date.now() + 86_400_000), revokedAt: null,
+      user: user({ emailVerifiedAt: null }),
+    });
+    const res = await call('POST', '/api/auth/refresh', undefined, ['refresh_token=raw']);
+    expect(res.status).toBe(401);
+    expect(m('refreshToken').create).not.toHaveBeenCalled();
+  });
+});
+
+describe('Google sign-in', () => {
+  const env = { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' };
+  let visitor = 0;
+  beforeEach(() => {
+    Object.assign(process.env, env);
+    // The Google limiter allows 20 requests per 15 minutes: one bucket per test keeps them independent.
+    clientIp = `198.51.100.${++visitor}`;
+  });
+  afterEach(() => {
+    clientIp = undefined;
+    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_SECRET;
+  });
+
+  /** Fakes Google's token and userinfo endpoints; everything else goes to the real fetch. */
+  function fakeGoogle(info: Record<string, unknown>) {
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'at' });
+      if (url === 'https://openidconnect.googleapis.com/v1/userinfo') return Response.json(info);
+      return realFetch(input, init);
+    });
+  }
+  /** Starts the flow and returns the state cookie plus the state Google would send back. */
+  async function start() {
+    const res = await call('GET', '/api/auth/google');
+    expect(res.status).toBe(303);
+    const location = new URL(res.headers.get('location')!);
+    expect(location.origin + location.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+    expect(location.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(location.searchParams.get('redirect_uri')).toBe('http://localhost:3000/api/auth/google/callback');
+    return { cookie: cookieValue(res, 'google_oauth')!, state: location.searchParams.get('state')! };
+  }
+  const callback = (cookie: string, state: string) => call('GET', `/api/auth/google/callback?code=abc&state=${state}`, undefined, [cookie]);
+  const info = { sub: 'g-1', email: 'Nikos@example.com', email_verified: true, given_name: 'Nikos', family_name: 'Galis' };
+
+  it('is off (404) without a client id and secret', async () => {
+    delete process.env.GOOGLE_CLIENT_ID;
+    expect((await call('GET', '/api/auth/google')).status).toBe(404);
+  });
+
+  it('refuses a callback whose state does not match the cookie', async () => {
+    const { cookie } = await start();
+    const res = await callback(cookie, 'x'.repeat(43));
+    expect(res.headers.get('location')).toBe('/login?error=google');
+    expect(m('oAuthAccount').findUnique).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unverified Google email', async () => {
+    const { cookie, state } = await start();
+    fakeGoogle({ ...info, email_verified: false });
+    expect((await callback(cookie, state)).headers.get('location')).toBe('/login?error=google');
+  });
+
+  it('signs in an already linked account', async () => {
+    const { cookie, state } = await start();
+    fakeGoogle(info);
+    m('oAuthAccount').findUnique.mockResolvedValue({ user: user() });
+    const res = await callback(cookie, state);
+    expect(res.headers.get('location')).toBe('/welcome');
+    expect(setCookies(res)).toMatch(/refresh_token=/);
+  });
+
+  it('links a verified account with the same email and keeps its password', async () => {
+    const { cookie, state } = await start();
+    fakeGoogle(info);
+    m('oAuthAccount').findUnique.mockResolvedValue(null);
+    m('user').findUnique.mockResolvedValue(user());
+    m('user').update.mockResolvedValue(user());
+    m('oAuthAccount').create.mockResolvedValue({});
+    const res = await callback(cookie, state);
+    expect(res.headers.get('location')).toBe('/welcome');
+    expect(m('user').update.mock.calls[0]![0].data).toEqual({});
+    expect(m('oAuthAccount').create.mock.calls[0]![0].data).toEqual({ userId: 5, provider: 'google', providerUserId: 'g-1', email: 'nikos@example.com' });
+    expect(m('refreshToken').deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('refuses admin accounts, linked or matched by email: no link, no session', async () => {
+    let { cookie, state } = await start();
+    fakeGoogle(info);
+    m('oAuthAccount').findUnique.mockResolvedValue({ user: user({ role: 'ADMIN' }) });
+    let res = await callback(cookie, state);
+    expect(res.headers.get('location')).toBe('/login?error=google-admin');
+    expect(setCookies(res)).not.toMatch(/refresh_token=[^;]/);
+
+    ({ cookie, state } = await start());
+    fakeGoogle(info);
+    m('oAuthAccount').findUnique.mockResolvedValue(null);
+    m('user').findUnique.mockResolvedValue(user({ role: 'ADMIN' }));
+    res = await callback(cookie, state);
+    expect(res.headers.get('location')).toBe('/login?error=google-admin');
+    expect(m('oAuthAccount').create).not.toHaveBeenCalled();
+    expect(m('refreshToken').create).not.toHaveBeenCalled();
+  });
+
+  it('takes over an unverified pre-registered account: clears its password and sessions first', async () => {
+    const { cookie, state } = await start();
+    fakeGoogle(info);
+    m('oAuthAccount').findUnique.mockResolvedValue(null);
+    m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
+    m('user').update.mockResolvedValue(user());
+    m('oAuthAccount').create.mockResolvedValue({});
+    m('emailToken').deleteMany.mockResolvedValue({ count: 1 });
+    const res = await callback(cookie, state);
+    expect(res.headers.get('location')).toBe('/welcome');
+    expect(m('user').update.mock.calls[0]![0].data).toEqual({ emailVerifiedAt: expect.any(Date), passwordHash: null });
+    expect(m('emailToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
+    expect(m('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
+  });
+
+  it('refuses an inactive account', async () => {
+    const { cookie, state } = await start();
+    fakeGoogle(info);
+    m('oAuthAccount').findUnique.mockResolvedValue({ user: user({ status: 'INACTIVE' }) });
+    const res = await callback(cookie, state);
+    expect(res.headers.get('location')).toBe('/login?error=google');
+    expect(setCookies(res)).not.toMatch(/refresh_token=[^;]/);
+  });
+
+  it('sends a new user to /signup/google with a pending cookie, then creates a verified account', async () => {
+    const { cookie, state } = await start();
+    fakeGoogle(info);
+    m('oAuthAccount').findUnique.mockResolvedValue(null);
+    m('user').findUnique.mockResolvedValue(null);
+    const res = await callback(cookie, state);
+    expect(res.headers.get('location')).toBe('/signup/google');
+    const pending = cookieValue(res, 'google_pending')!;
+    expect(setCookies(res)).toMatch(/google_pending=[^;]+; Max-Age=1800; Path=\/api\/auth\/google; .*HttpOnly/);
+
+    const view = await call('GET', '/api/auth/google/pending', undefined, [pending]);
+    expect(await view.json()).toEqual({ email: 'nikos@example.com', firstName: 'Nikos', lastName: 'Galis' });
+
+    m('user').create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: 11, ...data }));
+    const { email: _e, password: _p, ...profile } = signup;
+    const done = await call('POST', '/api/auth/google/complete', profile, [pending]);
+    expect(done.status).toBe(201);
+    const data = m('user').create.mock.calls[0]![0].data as Record<string, unknown>;
+    expect(data).toMatchObject({ email: 'nikos@example.com', passwordHash: null, emailVerifiedAt: expect.any(Date), oauthAccounts: { create: { provider: 'google', providerUserId: 'g-1', email: 'nikos@example.com' } } });
+    expect(setCookies(done)).toMatch(/refresh_token=/);
+  });
+
+  it('refuses to finish a Google sign-up without (or with a forged) pending cookie', async () => {
+    const { email: _e, password: _p, ...profile } = signup;
+    expect((await call('POST', '/api/auth/google/complete', profile)).status).toBe(400);
+    const forged = tokens.signCookieValue({ sub: 'x', email: 'a@b.co', firstName: '', lastName: '' }, 'google-state', 60);
+    expect((await call('POST', '/api/auth/google/complete', profile, [`google_pending=${forged}`])).status).toBe(400);
+    expect(m('user').create).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 when the account appeared meanwhile', async () => {
+    const pending = `google_pending=${tokens.signCookieValue({ sub: 'g-1', email: 'nikos@example.com', firstName: 'N', lastName: 'G' }, 'google-pending', 60)}`;
+    m('user').create.mockRejectedValue(knownError('P2002'));
+    const { email: _e, password: _p, ...profile } = signup;
+    expect((await call('POST', '/api/auth/google/complete', profile, [pending])).status).toBe(409);
+  });
+});
+
+describe('/api/account', () => {
+  const me = (over: Record<string, unknown> = {}) => user({ countryCode: 'GR', dateOfBirth: new Date('1990-07-23'), city: 'Athens', favouriteTeamCode: 'PAN', marketingOptIn: false, lastName: 'Galis', oauthAccounts: [], ...over });
+  const signedIn = () => [`access_token=${tokens.signAccessToken({ id: 5, role: 'USER' })}`];
+  const as = (row: object) => m('user').findUnique.mockResolvedValue(row);
+
+  it('needs a signed-in, verified user', async () => {
+    expect((await call('GET', '/api/account')).status).toBe(401);
+    as(me({ emailVerifiedAt: null }));
+    expect((await call('GET', '/api/account', undefined, signedIn())).status).toBe(401);
+  });
+
+  it('returns only the own account, without the password hash', async () => {
+    as(me({ oauthAccounts: [{ email: 'nikos@example.com' }] }));
+    const res = await call('GET', '/api/account', undefined, signedIn());
+    const body = await res.json();
+    expect(body).toMatchObject({ id: 5, dateOfBirth: '1990-07-23', hasPassword: true, google: { email: 'nikos@example.com' } });
+    expect(JSON.stringify(body)).not.toContain('argon2');
+    expect(m('user').findUnique.mock.calls.every(([arg]) => (arg as { where: { id: number } }).where.id === 5)).toBe(true);
+  });
+
+  it('updates the profile, keeps the email and rebuilds the display name', async () => {
+    as(me());
+    m('user').update.mockResolvedValue(me());
+    const res = await call('PATCH', '/api/account', { firstName: 'Nick', email: 'evil@example.com', role: 'ADMIN' }, signedIn());
+    expect(res.status).toBe(200);
+    expect(m('user').update.mock.calls[0]![0]).toEqual({ where: { id: 5 }, data: { firstName: 'Nick', name: 'Nick Galis' } });
+  });
+
+  it('changes the password only with the current one, then revokes other sessions', async () => {
+    as(me());
+    const wrong = await call('POST', '/api/account/password', { currentPassword: 'Nope#1234', newPassword: 'Better#2027' }, signedIn());
+    expect(wrong.status).toBe(400);
+    m('user').update.mockResolvedValue(me());
+    const ok = await call('POST', '/api/account/password', { currentPassword: GOOD_PASSWORD, newPassword: 'Better#2027' }, signedIn());
+    expect(ok.status).toBe(200);
+    expect(m('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
+    expect(setCookies(ok)).toMatch(/refresh_token=/);
+  });
+
+  it('lets a Google-only account set a password without a current one', async () => {
+    as(me({ passwordHash: null }));
+    m('user').update.mockResolvedValue(me());
+    expect((await call('POST', '/api/account/password', { newPassword: 'Better#2027' }, signedIn())).status).toBe(200);
+  });
+
+  it('unlinks Google only when a password exists', async () => {
+    as(me({ passwordHash: null, oauthAccounts: [{ email: 'x' }] }));
+    expect((await call('DELETE', '/api/account/google', undefined, signedIn())).status).toBe(400);
+    expect(m('oAuthAccount').deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('deletes the account with the password, never an admin', async () => {
+    as(me());
+    expect((await call('DELETE', '/api/account', { password: 'wrong' }, signedIn())).status).toBe(400);
+    const res = await call('DELETE', '/api/account', { password: GOOD_PASSWORD }, signedIn());
+    expect(res.status).toBe(204);
+    expect(m('user').delete).toHaveBeenCalledWith({ where: { id: 5 } });
+    as(me({ role: 'ADMIN' }));
+    expect((await call('DELETE', '/api/account', { password: GOOD_PASSWORD }, signedIn())).status).toBe(403);
+  });
+
+  it('deletes a Google-only account after typing DELETE', async () => {
+    as(me({ passwordHash: null }));
+    expect((await call('DELETE', '/api/account', { confirm: 'delete' }, signedIn())).status).toBe(400);
+    expect((await call('DELETE', '/api/account', { confirm: 'DELETE' }, signedIn())).status).toBe(204);
+  });
+});
+
+describe('GET /api/public/teams', () => {
+  it('lists current-season teams without signing in', async () => {
+    const res = await call('GET', '/api/public/teams');
+    expect(await json(res)).toEqual({ items: [{ code: 'PAN', name: 'Panathinaikos' }, { code: 'OLY', name: 'Olympiacos' }] });
+    expect(m('elgTeam').findMany.mock.calls[0]![0].where).toEqual({ rosters: { some: { seasonCode: 'E2026' } } });
+  });
+});
+
+describe('GET /api/public/config', () => {
+  it('offers Google sign-in only when the OAuth client is set', async () => {
+    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_SECRET;
+    expect(await json(await call('GET', '/api/public/config'))).toEqual({ googleSignIn: false });
+    Object.assign(process.env, { GOOGLE_CLIENT_ID: 'client-id', GOOGLE_CLIENT_SECRET: 'client-secret' });
+    try {
+      expect(await json(await call('GET', '/api/public/config'))).toEqual({ googleSignIn: true });
+    } finally {
+      delete process.env.GOOGLE_CLIENT_ID;
+      delete process.env.GOOGLE_CLIENT_SECRET;
+    }
+  });
+});

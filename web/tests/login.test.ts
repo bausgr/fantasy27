@@ -23,6 +23,15 @@ describe('sign-in', () => {
     expect(router.currentRoute.value.query['redirect']).toBe('/players');
   });
 
+  it('treats a player signed in to the game app as signed out here', async () => {
+    signedOut();
+    server.use(http.get(url('/api/auth/me'), () => HttpResponse.json({ user: { ...ADMIN, id: 9, role: 'USER' } })));
+    const { router } = await renderApp('/users');
+
+    expect(await screen.findByRole('heading', { name: 'Fantasy27 Admin' })).toBeTruthy();
+    expect(router.currentRoute.value.name).toBe('login');
+  });
+
   it("shows the server's error when the password is wrong", async () => {
     signedOut();
     server.use(http.post(url('/api/auth/login'), () => HttpResponse.json({ error: 'Incorrect email or password.' }, { status: 401 })));
@@ -56,7 +65,7 @@ describe('sign-in', () => {
 
     await waitFor(() => expect(router.currentRoute.value.path).toBe('/teams'));
     expect(sent?.headers.get('x-csrf-token')).toBe(CSRF);
-    expect(sent?.body).toEqual({ email: 'admin@example.com', password: 'admin123', remember: false });
+    expect(sent?.body).toEqual({ email: 'admin@example.com', password: 'admin123', remember: false, area: 'admin' });
   });
 
   it('ignores a redirect to another site', async () => {
