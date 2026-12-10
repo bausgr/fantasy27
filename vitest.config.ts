@@ -2,13 +2,23 @@ import { fileURLToPath, URL } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vitest/config';
 
+const dir = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+
 export default defineConfig({
   plugins: [vue()],
-  resolve: { alias: { '@': fileURLToPath(new URL('./web/src', import.meta.url)) } },
+  resolve: {
+    alias: {
+      // Admin SPA (web/), the Nuxt player app (app/, as Nuxt's ~ alias) and the schemas both share.
+      '@shared': dir('./src/shared'),
+      '@': dir('./web/src'),
+      '~': dir('./app'),
+    },
+  },
   test: {
     projects: [
       // Server, sync and API tests: no database, no network.
-      { test: { name: 'node', include: ['tests/**/*.test.ts'], environment: 'node' } },
+      // Vitest sets process.env.BASE_URL to Vite's base ('/'), which is not the site origin the server expects.
+      { test: { name: 'node', include: ['tests/**/*.test.ts'], environment: 'node', env: { BASE_URL: 'http://localhost:3000' } } },
       // Vue components with Testing Library; the API is mocked with MSW.
       {
         test: {
@@ -16,6 +26,16 @@ export default defineConfig({
           include: ['web/tests/**/*.test.ts'],
           environment: 'jsdom',
           setupFiles: ['web/tests/setup.ts'],
+        },
+      },
+      // Player app (Nuxt) components and helpers, without the Nuxt runtime: plain components, MSW for the API.
+      {
+        extends: true,
+        test: {
+          name: 'app',
+          include: ['app/tests/**/*.test.ts'],
+          environment: 'jsdom',
+          setupFiles: ['app/tests/setup.ts'],
         },
       },
     ],

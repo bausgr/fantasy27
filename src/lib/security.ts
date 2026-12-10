@@ -17,6 +17,7 @@ import {
   xXssProtection,
 } from 'helmet';
 import { RedisStore, type RedisReply } from 'rate-limit-redis';
+import { baseUrlHost } from './app-url.js';
 import { redisCommand, redisUrl } from './redis.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
@@ -154,7 +155,9 @@ function sameOrigin(req: Request): boolean {
   const origin = req.get('origin');
   if (origin) {
     try {
-      return new URL(origin).host === req.get('host');
+      const host = new URL(origin).host;
+      // Behind the Nuxt proxy the Host header is Express's own address, so the public origin (BASE_URL) counts too.
+      return host === req.get('host') || host === baseUrlHost();
     } catch {
       return false;
     }

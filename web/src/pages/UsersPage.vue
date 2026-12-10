@@ -101,6 +101,8 @@ async function confirmDelete() {
             <th scope="col" class="th hidden sm:table-cell">Email</th>
             <th scope="col" class="th">Role</th>
             <th scope="col" class="th">Status</th>
+            <th scope="col" class="th hidden lg:table-cell">Email verified</th>
+            <th scope="col" class="th hidden lg:table-cell">Google</th>
             <th scope="col" class="th hidden md:table-cell">Added</th>
             <th scope="col" class="th"><span class="sr-only">Actions</span></th>
           </tr>
@@ -116,6 +118,8 @@ async function confirmDelete() {
                 :class="user.status === 'ACTIVE' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-slate-100 text-slate-700 ring-slate-300'"
               >{{ user.status === 'ACTIVE' ? 'Active' : 'Inactive' }}</span>
             </td>
+            <td class="td hidden lg:table-cell">{{ user.emailVerifiedAt ? formatDate(user.emailVerifiedAt) : 'Not yet' }}</td>
+            <td class="td hidden lg:table-cell">{{ user.oauthAccounts.some((a) => a.provider === 'google') ? 'Linked' : '-' }}</td>
             <td class="td hidden md:table-cell">{{ formatDate(user.createdAt) }}</td>
             <td class="td whitespace-nowrap text-right">
               <button type="button" class="icon-btn" :aria-label="`Edit ${user.name}`" @click="openForm(user)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
@@ -128,7 +132,7 @@ async function confirmDelete() {
     </div>
     <PaginationBar v-if="data" v-model="page" :pages="data.pages" :total="data.total" label="users" />
   </section>
-  <p class="text-xs text-slate-600">Only active admins with a password can sign in.</p>
+  <p class="text-xs text-slate-600">Only active admins can sign in to this panel. Game users sign in to the game with a verified email (password or Google).</p>
 
   <ModalDialog v-model:open="formOpen" :title="editing ? `Edit ${editing.name}` : 'Add user'" @submit="submit">
     <FormMessage :message="save.message.value" />
@@ -157,7 +161,7 @@ async function confirmDelete() {
       label="Password"
       type="password"
       autocomplete="new-password"
-      :hint="editing ? 'Leave blank to keep the current password. A new password signs the user out everywhere.' : 'At least 10 characters.'"
+      :hint="editing ? 'Leave blank to keep the current password. A new password signs the user out everywhere.' : 'At least 10 characters, with a number, a capital and a lowercase letter, and a special character.'"
       :error="save.errors.value['password']"
     />
     <template #actions>

@@ -111,6 +111,14 @@ describe('csrf', () => {
     expect(res.status).toBe(400); // reaches the route; empty body fails Zod
   });
 
+  it('accepts the public origin (BASE_URL) behind the Nuxt proxy, where Host is Express’s own address', async () => {
+    // BASE_URL is unset in tests, so the public origin is the development default.
+    // Logout: no login rate limit to run into, and it answers 204 once past the CSRF check.
+    const res = await post('/api/auth/logout', { ...valid, Origin: 'http://localhost:3000', 'Sec-Fetch-Site': 'same-origin' });
+    expect(res.status).toBe(204);
+    expect((await post('/api/auth/logout', { ...valid, Origin: 'http://localhost:3001' })).status).toBe(403);
+  });
+
   it('does not require a token for GET', async () => {
     expect((await fetch(`${base}/api/health`)).status).toBe(200);
   });
@@ -199,17 +207,25 @@ describe('rate-limit store', () => {
 });
 
 describe('vercel deployment', () => {
-  it('trusts one proxy hop only on Vercel', async () => {
+  it('trusts one proxy hop on Vercel, elsewhere only a proxy on the same machine (Nuxt)', async () => {
     const { createApp } = await import('../src/create-app.js');
-    expect(createApp().get('trust proxy')).toBe(false);
-    // On Vercel Redis is required; an unreachable URL is fine because nothing is sent here.
+    expect(createApp().get('trust proxy')).toBe('loopback');
+    // On Vercel Redis, an https BASE_URL and Brevo are required; an unreachable Redis URL is fine because
+    // nothing is sent here.
+    const saved = { BASE_URL: process.env.BASE_URL };
     process.env.VERCEL = '1';
     process.env.REDIS_URL = 'redis://127.0.0.1:1';
+    process.env.BASE_URL = 'https://f27.example';
+    process.env.BREVO_API_KEY = 'test-key';
+    process.env.MAIL_FROM = 'noreply@f27.example';
     try {
       expect(createApp().get('trust proxy')).toBe(1);
     } finally {
       delete process.env.VERCEL;
       delete process.env.REDIS_URL;
+      delete process.env.BREVO_API_KEY;
+      delete process.env.MAIL_FROM;
+      process.env.BASE_URL = saved.BASE_URL;
     }
   });
 

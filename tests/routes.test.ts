@@ -17,13 +17,14 @@ const model = () => ({
   updateMany: vi.fn(),
   upsert: vi.fn(),
   delete: vi.fn(),
+  deleteMany: vi.fn(),
   aggregate: vi.fn(),
 });
 const db = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof model>>);
 
 vi.mock('../src/db.js', () => ({ prisma: db }));
 
-const ME = { id: 1, role: 'ADMIN', status: 'ACTIVE' };
+const ME = { id: 1, role: 'ADMIN', status: 'ACTIVE', emailVerifiedAt: new Date('2026-01-01') };
 const TOKEN = 'a'.repeat(43);
 let server: Server;
 let base: string;
@@ -79,7 +80,7 @@ describe('POST /api/auth/refresh', () => {
     createdAt: new Date(now - 60_000),
     expiresAt: new Date(now + 7 * 86_400_000),
     revokedAt: null,
-    user: { id: 1, name: 'A', email: 'a@example.com', role: 'ADMIN', status: 'ACTIVE' },
+    user: { id: 1, name: 'A', email: 'a@example.com', role: 'ADMIN', status: 'ACTIVE', emailVerifiedAt: new Date(now - 86_400_000) },
     ...overrides,
   });
   const refresh = () => call('POST', '/api/auth/refresh', undefined, [`refresh_token=${raw}`]);
@@ -117,7 +118,7 @@ describe('POST /api/auth/refresh', () => {
     mocked('refreshToken').findUnique.mockResolvedValue(stored({ user: { id: 1, role: 'ADMIN', status: 'INACTIVE' } }));
     const res = await refresh();
     expect(res.status).toBe(401);
-    expect(mocked('refreshToken').update).toHaveBeenCalledWith({ where: { id: 7 }, data: { revokedAt: expect.any(Date) } });
+    expect(mocked('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { id: 7 } });
     expect(mocked('refreshToken').create).not.toHaveBeenCalled();
   });
 
@@ -125,6 +126,23 @@ describe('POST /api/auth/refresh', () => {
     mocked('refreshToken').findUnique.mockResolvedValue(stored({ expiresAt: new Date(now - 1000) }));
     expect((await refresh()).status).toBe(401);
     expect(mocked('refreshToken').create).not.toHaveBeenCalled();
+  });
+
+  it('an old device after "sign out everywhere" only gets a 401: the new session survives', async () => {
+    // revokeAllSessions deleted the old device's row, so its token is unknown, not "revoked".
+    mocked('refreshToken').findUnique.mockResolvedValue(null);
+    const res = await refresh();
+    expect(res.status).toBe(401);
+    expect(mocked('refreshToken').updateMany).not.toHaveBeenCalled();
+    expect(mocked('refreshToken').deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('logout deletes the token row, so reusing a signed-out token never looks like theft', async () => {
+    mocked('refreshToken').deleteMany.mockResolvedValue({ count: 1 });
+    const res = await call('POST', '/api/auth/logout', undefined, [`refresh_token=${raw}`]);
+    expect(res.status).toBe(204);
+    expect(mocked('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { tokenHash: expect.any(String) } });
+    expect(mocked('refreshToken').updateMany).not.toHaveBeenCalled();
   });
 });
 
@@ -153,11 +171,11 @@ describe('users guards', () => {
 
   it("ends a user's sessions when their password changes, and never returns the hash", async () => {
     mocked('user').update.mockResolvedValue({ id: 2, name: 'B', email: 'b@example.com', role: 'ADMIN', status: 'ACTIVE' });
-    const res = await call('PATCH', '/api/users/2', { password: 'a-new-password' });
+    const res = await call('PATCH', '/api/users/2', { password: 'A-new-password-7' });
     expect(res.status).toBe(200);
     expect(lastData(mocked('user').update)['passwordHash']).toMatch(/^\$argon2id\$/);
     expect(JSON.stringify(await res.json())).not.toContain('argon2');
-    expect(mocked('refreshToken').updateMany).toHaveBeenCalledWith({ where: { userId: 2, revokedAt: null }, data: { revokedAt: expect.any(Date) } });
+    expect(mocked('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 2 } });
   });
 
   it('answers an out-of-range id with 404 without querying', async () => {

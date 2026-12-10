@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { Prisma } from '../generated/prisma/client.js';
 import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { revokeAllSessions } from '../auth/session.js';
+import { passwordField } from '../shared/accounts.js';
 import { idParam, isNotFound, isUniqueError, listQuery, pageInfo } from '../lib/http.js';
 
 export const usersRouter = Router();
@@ -16,7 +18,9 @@ const publicFields = {
   email: true,
   role: true,
   status: true,
+  emailVerifiedAt: true,
   createdAt: true,
+  oauthAccounts: { select: { provider: true } },
 } satisfies Prisma.UserSelect;
 
 const roleEnum = z.enum(['ADMIN', 'USER']);
@@ -33,8 +37,8 @@ const userFields = z.object({
   email: z.string().trim().toLowerCase().email('Enter a valid email address.').max(254),
   role: roleEnum,
   status: statusEnum,
-  // Optional on edit; only active admins with a password can sign in.
-  password: z.string().min(10, 'Use at least 10 characters.').max(200).optional(),
+  // Optional on edit; only active admins with a password can sign in. The players' rules, plus 10+ characters.
+  password: z.string().min(10, 'Use at least 10 characters.').pipe(passwordField).optional(),
 });
 const createSchema = userFields.extend({
   role: roleEnum.default('USER'),
@@ -91,7 +95,8 @@ usersRouter.post('/', async (req, res) => {
   const { password, ...data } = body.data;
   try {
     const user = await prisma.user.create({
-      data: { ...data, passwordHash: password ? await hash(password) : null },
+      // Users created by an admin count as verified.
+      data: { ...data, passwordHash: password ? await hash(password) : null, emailVerifiedAt: new Date() },
       select: publicFields,
     });
     res.status(201).json(user);
@@ -133,7 +138,7 @@ usersRouter.patch('/:id', async (req, res) => {
     });
     // A changed password or lost access ends that user's existing sessions.
     if (password || data.status === 'INACTIVE' || (data.role && data.role !== 'ADMIN')) {
-      await prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await revokeAllSessions(user.id);
     }
     res.json(user);
   } catch (err) {

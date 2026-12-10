@@ -18,8 +18,8 @@ async function main() {
   const passwordHash = await hash(password);
   await prisma.user.upsert({
     where: { email: 'admin@example.com' },
-    create: { name: 'John Doe', email: 'admin@example.com', passwordHash, role: 'ADMIN', status: 'ACTIVE' },
-    update: { passwordHash, role: 'ADMIN', status: 'ACTIVE' },
+    create: { name: 'John Doe', email: 'admin@example.com', passwordHash, role: 'ADMIN', status: 'ACTIVE', emailVerifiedAt: new Date() },
+    update: { passwordHash, role: 'ADMIN', status: 'ACTIVE', emailVerifiedAt: new Date() },
   });
   console.log('Seeded admin@example.com. EuroLeague data comes from `npm run sync`.');
 }

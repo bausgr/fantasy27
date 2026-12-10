@@ -1,0 +1,110 @@
+// The player app's one way to call the Express API (proxied by Nuxt, same origin): cookies, the CSRF header and
+// one shared silent refresh on 401. Browser only: pages call it from event handlers and onMounted.
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    /** Field errors from a 400 (`{ fields: { email: ['Enter an email…'] } }`). */
+    readonly fields: Record<string, string[] | undefined> = {},
+    /** Machine-readable reason, e.g. EMAIL_NOT_VERIFIED. */
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+type Json = Record<string, unknown> | unknown[];
+export interface ApiOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  body?: Json;
+}
+
+const CSRF_COOKIE = 'csrf_token';
+/** Answers of these are final: a 401 means wrong credentials or no session, not an expired access token. */
+const NO_REFRESH = ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout'];
+
+function readCookie(name: string): string | undefined {
+  return document.cookie
+    .split('; ')
+    .find((part) => part.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
+}
+
+/** Express sets the CSRF cookie on its responses; pages rendered by Nuxt don't carry it, so fetch one first. */
+async function csrfToken(): Promise<string> {
+  let token = readCookie(CSRF_COOKIE);
+  if (!token) {
+    await fetch(absolute('/api/health'), { credentials: 'same-origin' });
+    token = readCookie(CSRF_COOKIE);
+  }
+  return token ?? '';
+}
+
+/** Same origin, spelled out (fetch outside a browser page, e.g. in tests, needs an absolute URL). */
+const absolute = (path: string) => new URL(path, window.location.origin).toString();
+
+let onUnauthorized: () => void = () => {};
+/** Called once a session can't be refreshed (set by the session plugin). */
+export function setUnauthorizedHandler(handler: () => void) {
+  onUnauthorized = handler;
+}
+
+async function send(path: string, options: ApiOptions): Promise<Response> {
+  const method = options.method ?? 'GET';
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (method !== 'GET') headers['X-CSRF-Token'] = await csrfToken();
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  return fetch(absolute(path), {
+    method,
+    headers,
+    credentials: 'same-origin',
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+}
+
+// One refresh at a time: the refresh token rotates, and a second concurrent refresh with the old token
+// would look like token theft to the server (which then ends every session).
+let refreshing: Promise<boolean> | undefined;
+function refreshSession(): Promise<boolean> {
+  refreshing ??= send('/api/auth/refresh', { method: 'POST' })
+    .then((res) => res.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshing = undefined;
+    });
+  return refreshing;
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  const data = (await res.json().catch(() => ({}))) as { error?: unknown; fields?: unknown; code?: unknown };
+  const message = typeof data.error === 'string' ? data.error : `Something went wrong (${res.status}). Try again.`;
+  const fields = data.fields && typeof data.fields === 'object' ? (data.fields as Record<string, string[]>) : {};
+  return new ApiError(res.status, message, fields, typeof data.code === 'string' ? data.code : undefined);
+}
+
+/** Calls the API and returns the parsed JSON (undefined for 204). Throws ApiError on failure. */
+export async function apiRequest<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await send(path, options);
+    if (res.status === 401 && !NO_REFRESH.includes(path)) {
+      if (await refreshSession()) res = await send(path, options);
+      if (res.status === 401) {
+        onUnauthorized();
+        throw await toError(res);
+      }
+    }
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
+  }
+  if (!res.ok) throw await toError(res);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}
+
+export function useApi() {
+  return apiRequest;
+}

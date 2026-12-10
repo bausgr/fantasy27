@@ -1,21 +1,117 @@
-// Direction A: Courtside. Extra pages (Phase 1, 2026-12-09). Each page gets the shared helpers H from app.js.
+// Direction A: Courtside. Extra pages (Phase 1, 2026-12-09; account pages Phase 3, 2026-12-10).
+// Each page gets the shared helpers H from app.js.
+const CX_COUNTRIES = ['Greece', 'Cyprus', 'Spain', 'Turkey', 'Serbia', 'Lithuania', 'Israel', 'Italy', 'France', 'Germany', 'Monaco', 'United Arab Emirates', 'United Kingdom', 'United States', 'Other'];
+
+/* Account helpers, shared by the sign-up, login and account pages. */
+window.CxAuth = (() => {
+  const RULES_PW = [
+    ['len', 'At least 8 characters', (v) => v.length >= 8],
+    ['num', '1 number', (v) => /\d/.test(v)],
+    ['up', '1 capital letter', (v) => /[A-Z]/.test(v)],
+    ['low', '1 lowercase letter', (v) => /[a-z]/.test(v)],
+    ['sp', '1 special character', (v) => /[^A-Za-z0-9]/.test(v)],
+  ];
+  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const param = (k) => new URLSearchParams(location.search).get(k);
+  const field = (id, label, input, hint = '') => `
+    <div class="grid gap-1.5">
+      <label for="${id}" class="font-semibold">${label}</label>
+      ${input}
+      ${hint ? `<p id="${id}-hint" class="text-sm text-(--muted)">${hint}</p>` : ''}
+      <p id="${id}-err" class="text-sm text-(--bad) font-semibold" hidden></p>
+    </div>`;
+  const password = (id, label, ac, rules = false) => field(id, label, `
+    <div class="relative"><input id="${id}" type="password" class="field !pr-20" autocomplete="${ac}" aria-describedby="${rules ? `${id}-rules ` : ''}${id}-err">
+      <button type="button" data-show="${id}" class="absolute right-1 top-1/2 -translate-y-1/2 h-9 px-3 text-sm font-semibold text-(--muted) hover:text-(--text) cursor-pointer" aria-pressed="false" aria-label="Show password">Show</button></div>
+    ${rules ? `<ul id="${id}-rules" data-rules-for="${id}" class="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-sm mt-1" aria-label="Password must have">${RULES_PW.map(([k, l]) => `<li data-rule="${k}" class="flex items-center gap-2 text-(--muted)"><span class="w-4 text-center" aria-hidden="true">○</span>${l}<span class="sr-only">: not yet</span></li>`).join('')}</ul>` : ''}`);
+  /** Show/hide buttons and the live password checklist. */
+  function wirePasswords(root = document) {
+    root.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => {
+      const input = document.getElementById(b.dataset.show);
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      b.textContent = show ? 'Hide' : 'Show';
+      b.setAttribute('aria-pressed', String(show));
+      b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    }));
+    root.querySelectorAll('[data-rules-for]').forEach((ul) => {
+      const input = document.getElementById(ul.dataset.rulesFor);
+      input.addEventListener('input', () => RULES_PW.forEach(([k, , test]) => {
+        const ok = test(input.value);
+        const li = ul.querySelector(`[data-rule="${k}"]`);
+        li.className = `flex items-center gap-2 ${ok ? 'text-(--good)' : 'text-(--muted)'}`;
+        li.firstElementChild.textContent = ok ? '✓' : '○';
+        li.lastElementChild.textContent = ok ? ': done' : ': not yet';
+      }));
+    });
+  }
+  const passwordError = (v) => {
+    const missing = RULES_PW.filter(([, , t]) => !t(v)).map(([, l]) => l.toLowerCase());
+    return missing.length ? `Your password needs ${missing.join(', ')}.` : '';
+  };
+  /** checks: [id, message or ''] pairs. Shows the errors, focuses the first, returns true when valid. */
+  function validate(form, checks) {
+    form.querySelectorAll('[id$="-err"]').forEach((x) => { x.hidden = true; x.textContent = ''; });
+    form.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
+    const bad = checks.filter(([, msg]) => msg);
+    for (const [id, msg] of bad) {
+      const el = document.getElementById(`${id}-err`);
+      el.textContent = msg;
+      el.hidden = false;
+      document.getElementById(id).setAttribute('aria-invalid', 'true');
+    }
+    if (bad.length) document.getElementById(bad[0][0]).focus();
+    return !bad.length;
+  }
+  const G = '<svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  const google = (href) => `<a href="${href}" class="btn btn-google">${G}Continue with Google</a>`;
+  return { RULES_PW, EMAIL, param, field, password, wirePasswords, passwordError, validate, google, G };
+})();
+
+/* Split court panel for the signed-out account pages. */
+function cxAuthFrame(H, body) {
+  H.$('#main').innerHTML = `
+    <div class="min-h-dvh grid lg:grid-cols-[1fr_1.25fr]">
+      <section class="court relative hidden lg:flex flex-col justify-between p-10 xl:p-14 border-r border-(--line)" aria-label="About Fantasy27">
+        ${H.courtLines()}
+        <a href="../index.html" class="relative flex items-center gap-2" aria-label="Fantasy27 mockups overview">
+          <span class="tag bg-(--orange) text-(--on-orange) display font-extrabold text-2xl leading-none px-3 py-2">F27</span><span class="display font-bold text-2xl">Fantasy27</span></a>
+        <p class="relative display font-extrabold text-6xl xl:text-7xl leading-[0.9]">Back in<br>the <span class="text-(--orange)">game.</span></p>
+        <p class="relative text-sm text-(--muted)">Remembered it? <a href="login.html" class="underline underline-offset-4 text-(--text)">Sign in</a></p>
+      </section>
+      <section class="px-4 py-8 sm:px-10 lg:px-14 flex flex-col lg:justify-center">
+        <a href="../index.html" class="lg:hidden flex items-center gap-2 mb-10" aria-label="Fantasy27 mockups overview">
+          <span class="tag bg-(--orange) text-(--on-orange) display font-extrabold text-xl leading-none px-3 py-1.5">F27</span><span class="display font-bold text-xl">Fantasy27</span></a>
+        <div class="w-full max-w-[440px] mx-auto lg:mx-0">${body}</div>
+      </section>
+    </div>`;
+}
+
+/* Minimal header for signed-in pages until the Phase 4 shell. */
+function cxAccountHeader(H, current) {
+  const link = (href, key, label) => `<a href="${href}" ${key === current ? 'aria-current="page"' : ''} class="min-h-11 flex items-center px-3 font-semibold ${key === current ? 'text-(--orange)' : 'text-(--muted) hover:text-(--text)'}">${label}</a>`;
+  return `
+    <header class="border-b border-(--line) bg-(--ink)">
+      <div class="mx-auto max-w-[900px] px-4 md:px-6 h-16 flex items-center gap-1">
+        <a href="welcome.html" class="flex items-center gap-2 mr-auto" aria-label="Fantasy27 home">
+          <span class="tag bg-(--orange) text-(--on-orange) display font-extrabold text-xl leading-none px-3 py-1.5">F27</span><span class="display font-bold text-xl hidden sm:inline">Fantasy27</span></a>
+        <nav aria-label="Main" class="flex">${link('account.html', 'account', 'Account')}${link('login.html', 'out', 'Sign out')}</nav>
+      </div>
+    </header>`;
+}
+
 window.CxPages = {
-  /* ---------- sign-up: 3 steps + review ---------- */
+  /* ---------- sign-up: 3 steps + review (?mode=google: after Google, no password) ---------- */
   signup(H) {
     const { F, $, esc } = H;
-    const KEY = 'f27-signup-v1';
-    const COUNTRIES = ['Greece', 'Cyprus', 'Spain', 'Turkey', 'Serbia', 'Lithuania', 'Israel', 'Italy', 'France', 'Germany', 'Monaco', 'United Arab Emirates', 'United Kingdom', 'United States', 'Other'];
+    const A = window.CxAuth;
+    const google = A.param('mode') === 'google';
+    const KEY = google ? 'f27-signup-google-v1' : 'f27-signup-v1';
+    const COUNTRIES = CX_COUNTRIES;
     const STEPS = ['Account', 'About you', 'Favourite team', 'Review'];
-    let data = {};
-    try { data = JSON.parse(sessionStorage.getItem(KEY) || '{}'); } catch { /* ignore */ }
+    let data = google ? { first: 'Chris', last: 'Vasdaris', email: 'chris@example.com' } : {};
+    try { Object.assign(data, JSON.parse(sessionStorage.getItem(KEY) || '{}')); } catch { /* ignore */ }
     let step = 0;
-    const RULES_PW = [
-      ['len', 'At least 8 characters', (v) => v.length >= 8],
-      ['num', '1 number', (v) => /\d/.test(v)],
-      ['up', '1 capital letter', (v) => /[A-Z]/.test(v)],
-      ['low', '1 lowercase letter', (v) => /[a-z]/.test(v)],
-      ['sp', '1 special character', (v) => /[^A-Za-z0-9]/.test(v)],
-    ];
     const field = (id, label, input, hint = '') => `
       <div class="grid gap-1.5" data-field="${id}">
         <label for="${id}" class="font-semibold">${label}</label>
@@ -43,12 +139,12 @@ window.CxPages = {
             ${field('first', 'First name', text('first', 'text', 'given-name'))}
             ${field('last', 'Last name', text('last', 'text', 'family-name'))}
           </div>
-          ${field('email', 'Email address', text('email', 'email', 'email'))}
+          ${google
+            ? field('email', 'Email address', text('email', 'email', 'email', 'readonly'), 'From your Google account.')
+            : field('email', 'Email address', text('email', 'email', 'email'))}
           ${field('country', 'Country', `<select id="country" class="field" autocomplete="country-name" aria-describedby="country-err"><option value="">Select your country</option>${COUNTRIES.map((c) => `<option ${data.country === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`)}
-          ${field('password', 'Password', `<div class="relative"><input id="password" type="password" class="field !pr-20" autocomplete="new-password" aria-describedby="pw-rules password-err">
-            <button type="button" id="reveal" class="absolute right-1 top-1/2 -translate-y-1/2 h-9 px-3 text-sm font-semibold text-(--muted) hover:text-(--text) cursor-pointer" aria-pressed="false" aria-label="Show password">Show</button></div>
-            <ul id="pw-rules" class="grid sm:grid-cols-2 gap-x-4 gap-y-1 text-sm mt-1" aria-label="Password must have">${RULES_PW.map(([k, l]) => `<li data-rule="${k}" class="flex items-center gap-2 text-(--muted)"><span class="w-4 text-center" aria-hidden="true">○</span>${l}<span class="sr-only">: not yet</span></li>`).join('')}</ul>`)}
-          ${field('repeat', 'Repeat password', '<input id="repeat" type="password" class="field" autocomplete="new-password" aria-describedby="repeat-err">')}
+          ${google ? '' : `${A.password('password', 'Password', 'new-password', true)}
+          ${field('repeat', 'Repeat password', '<input id="repeat" type="password" class="field" autocomplete="new-password" aria-describedby="repeat-err">')}`}
           <div class="slab px-4 py-3 grid gap-2">
             <label class="flex items-center justify-between gap-4 cursor-pointer"><span class="font-semibold">E-mail notifications</span><input id="optin" type="checkbox" role="switch" class="switch" ${data.optin ? 'checked' : ''}></label>
             <p class="text-sm text-(--muted)">I'd like to receive Round reminders, prize news and offers from Fantasy27. You can turn this off at any time in your account. We use your data as described in the Privacy Policy.</p>
@@ -110,22 +206,24 @@ window.CxPages = {
               ${step < 4 ? stepper() : ''}
               ${step < 4 ? `
                 <p class="text-sm text-(--muted) font-semibold">Step ${step + 1} of 4</p>
-                <h1 id="su-title" tabindex="-1" class="display font-bold text-4xl md:text-5xl leading-none mt-1 mb-6">${['Create your account', 'Tell us about you', 'Choose your favourite team', 'Check your details'][step]}</h1>
+                <h1 id="su-title" tabindex="-1" class="display font-bold text-4xl md:text-5xl leading-none mt-1 mb-6">${[google ? 'Finish your account' : 'Create your account', 'Tell us about you', 'Choose your favourite team', 'Check your details'][step]}</h1>
+                ${step === 0 && !google ? `<div class="grid gap-4 mb-4">${A.google('signup.html?mode=google')}<p class="or">or sign up with email</p></div>` : ''}
                 <form id="su" class="grid gap-4" novalidate aria-labelledby="su-title">
                   <div id="su-error" role="alert" class="bg-[#3a1712] border-l-4 border-(--bad) px-3 py-2 text-sm font-semibold" hidden></div>
                   ${body()}
                   <div class="flex gap-3 mt-2">
                     ${step > 0 ? '<button type="button" id="back" class="btn btn-ghost">Back</button>' : ''}
-                    <button type="submit" id="next" class="btn btn-orange tag !min-h-12 text-xl flex-1">${['Create account', 'Next', 'Finish', 'Continue'][step]}</button>
+                    <button type="submit" id="next" class="btn btn-orange tag !min-h-12 text-xl flex-1">${['Continue', 'Next', 'Review', google ? 'Create account' : 'Finish'][step]}</button>
                   </div>
                 </form>
-                ${step === 0 ? '<p class="text-sm text-(--muted) mt-6">Mockup: nothing is sent anywhere. Google sign-in is planned next to this form.</p>' : ''}` : `
+                ${step === 0 ? '<p class="text-sm text-(--muted) mt-6">Mockup: nothing is sent anywhere.</p>' : ''}` : `
                 <div class="slab p-6 grid gap-4">
                   <span class="w-14 h-14 grid place-items-center bg-(--orange) text-(--on-orange)" aria-hidden="true">${H.svg('M4 6h16v12H4zM4 7l8 6 8-6', 28)}</span>
                   <h1 id="su-title" tabindex="-1" class="display font-bold text-4xl leading-none">Check your email</h1>
-                  <p>We sent a verification link to <strong>${esc(data.email)}</strong>. Open it to activate your account, then create your first team.</p>
+                  <p>We sent a verification link to <strong>${esc(data.email)}</strong>. Open it within 24 hours to activate your account. You can sign in after that.</p>
                   <p class="text-sm text-(--muted)">No email after a few minutes? Check your spam folder or <button type="button" class="underline underline-offset-4 cursor-pointer" id="resend">send it again</button>.</p>
-                  <a href="create-team.html" class="btn btn-orange tag !min-h-12 text-xl">Create your team</a>
+                  <a href="login.html" class="btn btn-orange tag !min-h-12 text-xl">Back to sign in</a>
+                  <p class="text-sm text-(--muted)">Mockup: <a href="verify.html" class="underline underline-offset-4">open the link from the email</a>.</p>
                 </div>`}
             </div>
           </section>
@@ -135,23 +233,7 @@ window.CxPages = {
       if (step >= 4) return;
       $('#back')?.addEventListener('click', () => { step -= 1; render(true); });
       document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => { step = +b.dataset.goto; render(true); }));
-      const pw = $('#password');
-      if (pw) {
-        pw.addEventListener('input', () => RULES_PW.forEach(([k, , test]) => {
-          const ok = test(pw.value);
-          const li = document.querySelector(`[data-rule="${k}"]`);
-          li.className = `flex items-center gap-2 ${ok ? 'text-(--good)' : 'text-(--muted)'}`;
-          li.firstElementChild.textContent = ok ? '✓' : '○';
-          li.lastElementChild.textContent = ok ? ': done' : ': not yet';
-        }));
-        $('#reveal').addEventListener('click', (e) => {
-          const show = pw.type === 'password';
-          pw.type = show ? 'text' : 'password';
-          e.currentTarget.textContent = show ? 'Hide' : 'Show';
-          e.currentTarget.setAttribute('aria-pressed', String(show));
-          e.currentTarget.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-        });
-      }
+      A.wirePasswords($('#su'));
       $('#su').addEventListener('submit', (e) => {
         e.preventDefault();
         document.querySelectorAll('[id$="-err"]').forEach((x) => { x.hidden = true; x.textContent = ''; });
@@ -164,10 +246,12 @@ window.CxPages = {
           if (!v('last')) fail('last', 'Enter your last name.');
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) fail('email', v('email') ? 'Enter an email like name@example.com.' : 'Enter your email address.');
           if (!v('country')) fail('country', 'Select your country.');
-          const missing = RULES_PW.filter(([, , t]) => !t($('#password').value)).map(([, l]) => l.toLowerCase());
-          if (missing.length) fail('password', `Your password needs ${missing.join(', ')}.`);
-          if (!$('#repeat').value) fail('repeat', 'Repeat your password.');
-          else if ($('#repeat').value !== $('#password').value) fail('repeat', 'The passwords do not match.');
+          if (!google) {
+            const pwErr = A.passwordError($('#password').value);
+            if (pwErr) fail('password', pwErr);
+            if (!$('#repeat').value) fail('repeat', 'Repeat your password.');
+            else if ($('#repeat').value !== $('#password').value) fail('repeat', 'The passwords do not match.');
+          }
           if (!$('#terms').checked) fail('terms', 'Accept the Terms and Conditions to create your account.');
           if (!errs.length) Object.assign(data, { first: v('first'), last: v('last'), email: v('email'), country: v('country'), optin: $('#optin').checked, terms: true });
         } else if (step === 1) {
@@ -187,6 +271,7 @@ window.CxPages = {
           return;
         }
         try { sessionStorage.setItem(KEY, JSON.stringify(data)); } catch { /* ignore */ }
+        if (google && step === 3) { location.href = 'welcome.html'; return; }
         step += 1;
         render(true);
       });
@@ -507,5 +592,231 @@ window.CxPages = {
       done.textContent = 'Message sent. We will reply to your email address.';
       done.hidden = false;
     });
+  },
+
+  /* ---------- forgot password ---------- */
+  forgot(H) {
+    const { $, esc } = H;
+    const A = window.CxAuth;
+    cxAuthFrame(H, `
+      <h1 id="fp-h" class="display font-bold text-4xl md:text-5xl leading-none">Forgot your password?</h1>
+      <p class="text-(--muted) mt-2 mb-6">Enter your email and we'll send you a link to set a new one.</p>
+      <form id="fp" class="grid gap-4" novalidate aria-labelledby="fp-h">
+        ${A.field('email', 'Email address', '<input id="email" type="email" class="field" autocomplete="email" aria-describedby="email-err">')}
+        <button class="btn btn-orange tag !min-h-12 text-xl" type="submit">Send reset link</button>
+      </form>
+      <p class="text-sm mt-6"><a href="login.html" class="underline underline-offset-4">Back to sign in</a></p>`);
+    $('#fp').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const email = $('#email').value.trim();
+      if (!A.validate($('#fp'), [['email', A.EMAIL.test(email) ? '' : 'Enter an email like name@example.com.']])) return;
+      cxAuthFrame(H, `
+        <div class="slab p-6 grid gap-4">
+          <h1 id="done-h" tabindex="-1" class="display font-bold text-4xl leading-none">Check your email</h1>
+          <p>If <strong>${esc(email)}</strong> has an account, we sent a reset link. It works once, for 1 hour.</p>
+          <p class="text-sm text-(--muted)">Nothing after a few minutes? Check your spam folder or <button type="button" id="resend" class="underline underline-offset-4 cursor-pointer">send it again</button>.</p>
+          <a href="login.html" class="btn btn-orange tag !min-h-12 text-xl">Back to sign in</a>
+          <p class="text-sm text-(--muted)">Mockup: <a href="reset.html" class="underline underline-offset-4">open the link from the email</a>.</p>
+        </div>`);
+      $('#done-h').focus();
+      $('#resend').addEventListener('click', () => H.announce('If the account exists, the email is on its way.'));
+    });
+  },
+
+  /* ---------- reset password (?state=expired) ---------- */
+  reset(H) {
+    const { $ } = H;
+    const A = window.CxAuth;
+    if (A.param('state') === 'expired') {
+      cxAuthFrame(H, `
+        <div class="slab p-6 grid gap-4">
+          <h1 class="display font-bold text-4xl leading-none">This link no longer works</h1>
+          <p>Reset links work once, for 1 hour. Ask for a new one.</p>
+          <a href="forgot.html" class="btn btn-orange tag !min-h-12 text-xl">Send a new link</a>
+        </div>`);
+      return;
+    }
+    cxAuthFrame(H, `
+      <h1 id="rp-h" class="display font-bold text-4xl md:text-5xl leading-none">Set a new password</h1>
+      <p class="text-(--muted) mt-2 mb-6">You'll be signed out on your other devices.</p>
+      <form id="rp" class="grid gap-4" novalidate aria-labelledby="rp-h">
+        ${A.password('password', 'New password', 'new-password', true)}
+        ${A.password('repeat', 'Repeat new password', 'new-password')}
+        <button class="btn btn-orange tag !min-h-12 text-xl" type="submit">Save and sign in</button>
+      </form>`);
+    A.wirePasswords($('#rp'));
+    $('#rp').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pw = $('#password').value;
+      if (A.validate($('#rp'), [['password', A.passwordError(pw)], ['repeat', $('#repeat').value === pw ? '' : 'The passwords do not match.']])) location.href = 'welcome.html?from=reset';
+    });
+  },
+
+  /* ---------- verify email (?state=verifying|done|expired) ---------- */
+  verify(H) {
+    const { $ } = H;
+    const A = window.CxAuth;
+    const state = A.param('state');
+    const verifying = () => cxAuthFrame(H, `
+      <div class="slab p-6 grid gap-4 justify-items-start" role="status">
+        <span class="spin w-10 h-10 rounded-full border-4 border-(--line) border-t-(--orange)" aria-hidden="true"></span>
+        <h1 class="display font-bold text-4xl leading-none">Verifying your email…</h1>
+        <p class="text-(--muted)">This takes a moment.</p>
+      </div>`);
+    const done = () => {
+      cxAuthFrame(H, `
+        <div class="slab p-6 grid gap-4">
+          <span class="w-14 h-14 grid place-items-center bg-(--orange) text-(--on-orange)" aria-hidden="true">${H.svg('M5 12l5 5 9-10', 30)}</span>
+          <h1 id="v-h" tabindex="-1" class="display font-bold text-4xl leading-none">Email verified</h1>
+          <p>Your account is active and you're signed in.</p>
+          <a href="welcome.html" class="btn btn-orange tag !min-h-12 text-xl">Continue</a>
+        </div>`);
+      $('#v-h').focus();
+    };
+    const expired = () => {
+      cxAuthFrame(H, `
+        <h1 id="x-h" class="display font-bold text-4xl md:text-5xl leading-none">This link no longer works</h1>
+        <p class="text-(--muted) mt-2 mb-6">Verification links work once, for 24 hours. If you already verified, just sign in. Otherwise ask for a new link.</p>
+        <p id="sent" role="status" class="bg-(--panel-2) border-l-4 border-(--good) px-4 py-3 mb-4" hidden></p>
+        <form id="vf" class="grid gap-4" novalidate aria-labelledby="x-h">
+          ${A.field('email', 'Email address', '<input id="email" type="email" class="field" autocomplete="email" aria-describedby="email-err">')}
+          <button class="btn btn-orange tag !min-h-12 text-xl" type="submit">Send a new link</button>
+        </form>
+        <p class="text-sm mt-6"><a href="login.html" class="underline underline-offset-4">Back to sign in</a></p>`);
+      $('#vf').addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!A.validate($('#vf'), [['email', A.EMAIL.test($('#email').value.trim()) ? '' : 'Enter an email like name@example.com.']])) return;
+        $('#sent').textContent = 'If that address still needs verifying, a new link is on its way.';
+        $('#sent').hidden = false;
+      });
+    };
+    if (state === 'expired') return expired();
+    if (state === 'done') return done();
+    verifying();
+    if (!state) setTimeout(done, 1200);
+  },
+
+  /* ---------- welcome (placeholder until Phase 4) ---------- */
+  welcome(H) {
+    const { $ } = H;
+    const reset = window.CxAuth.param('from') === 'reset';
+    $('#main').innerHTML = `
+      ${cxAccountHeader(H, 'welcome')}
+      <section class="court border-b border-(--line)" aria-labelledby="w-h">
+        ${H.courtLines()}
+        <div class="relative mx-auto max-w-[900px] px-4 md:px-6 py-14 md:py-20">
+          ${reset ? '<p role="status" class="bg-(--panel) border-l-4 border-(--good) px-4 py-3 mb-6 max-w-[480px]">Your new password is saved.</p>' : ''}
+          <h1 id="w-h" class="display font-extrabold text-6xl md:text-8xl leading-[0.9]">You're in,<br><span class="text-(--orange)">Chris.</span></h1>
+          <p class="mt-5 text-lg max-w-[48ch]">Your account is ready. Team building opens in an upcoming update; until then, check your details and read the rules.</p>
+          <div class="mt-6 flex flex-wrap gap-3">
+            <a href="account.html" class="btn btn-orange tag">My account</a>
+            <a href="rules.html" class="btn btn-ghost bg-(--ink)/70">Read the rules</a>
+          </div>
+        </div>
+      </section>`;
+  },
+
+  /* ---------- account (?account=linked | google) ---------- */
+  account(H) {
+    const { F, $, esc } = H;
+    const A = window.CxAuth;
+    const variant = A.param('account');
+    const hasPassword = variant !== 'google';
+    const linked = variant === 'google' || variant === 'linked';
+    const opt = (list, sel) => list.map(([v, l]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    const teams = [...F.teams.values()].sort((a, b) => a.short.localeCompare(b.short)).map((t) => [t.code, t.short]);
+    const input = (id, label, type, value, ac) => A.field(id, label, `<input id="${id}" type="${type}" class="field" autocomplete="${ac}" value="${value}" aria-describedby="${id}-err">`);
+    const section = (id, title, body, extra = '') => `
+      <section aria-labelledby="${id}" class="slab p-5 sm:p-6 ${extra}">
+        <h2 id="${id}" class="display font-bold text-2xl mb-4">${title}</h2>${body}
+      </section>`;
+    $('#main').innerHTML = `
+      ${cxAccountHeader(H, 'account')}
+      <div class="mx-auto max-w-[900px] px-4 md:px-6 py-8 grid gap-6">
+        <h1 class="display font-bold text-4xl md:text-5xl">My account</h1>
+        ${section('s-profile', 'Profile', `
+          <form id="profile" class="grid gap-4" novalidate aria-labelledby="s-profile">
+            <div class="grid sm:grid-cols-2 gap-4">
+              ${input('first', 'First name', 'text', 'Chris', 'given-name')}
+              ${input('last', 'Last name', 'text', 'Vasdaris', 'family-name')}
+            </div>
+            ${A.field('email', 'Email address', '<input id="email" type="email" class="field" value="chris@example.com" readonly aria-describedby="email-hint">', 'To change your email, <a href="contact.html" class="underline underline-offset-4 text-(--text)">contact us</a>.')}
+            <div class="grid sm:grid-cols-2 gap-4">
+              ${A.field('country', 'Country', `<select id="country" class="field" autocomplete="country-name" aria-describedby="country-err">${opt(CX_COUNTRIES.map((c) => [c, c]), 'Greece')}</select>`)}
+              ${input('city', 'City', 'text', 'Athens', 'address-level2')}
+              ${input('dob', 'Date of birth', 'date', '1990-05-14', 'bday')}
+              ${A.field('fav', 'Favourite team', `<select id="fav" class="field" aria-describedby="fav-err">${opt(teams, teams[0]?.[0])}</select>`)}
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <button class="btn btn-orange tag" type="submit">Save profile</button>
+              <p id="profile-ok" role="status" class="text-sm font-semibold text-(--good)"></p>
+            </div>
+          </form>`)}
+        ${section('s-mail', 'E-mail notifications', `
+          <label class="flex items-center justify-between gap-4 cursor-pointer min-h-11"><span id="optin-label">Round reminders, prize news and offers</span><input id="optin" type="checkbox" role="switch" class="switch" checked></label>
+          <p class="text-sm text-(--muted) mt-2">Saved as soon as you switch it. Account emails (like password resets) are always sent.</p>`)}
+        ${section('s-pw', hasPassword ? 'Change password' : 'Set a password', `
+          ${hasPassword ? '' : '<p class="text-(--muted) mb-4">You sign in with Google. Set a password to also sign in with your email.</p>'}
+          <form id="pw" class="grid gap-4 max-w-[440px]" novalidate aria-labelledby="s-pw">
+            ${hasPassword ? A.password('current', 'Current password', 'current-password') : ''}
+            ${A.password('password', 'New password', 'new-password', true)}
+            ${A.password('repeat', 'Repeat new password', 'new-password')}
+            <div class="flex flex-wrap items-center gap-3">
+              <button class="btn btn-orange tag" type="submit">${hasPassword ? 'Change password' : 'Set password'}</button>
+              <p id="pw-ok" role="status" class="text-sm font-semibold text-(--good)"></p>
+            </div>
+          </form>`)}
+        ${section('s-google', 'Google sign-in', linked ? `
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <p class="flex items-center gap-3">${A.G}<span>Linked to <strong>chris@example.com</strong></span></p>
+            <button type="button" id="unlink" class="btn btn-ghost" ${hasPassword ? '' : 'disabled aria-describedby="unlink-why"'}>Unlink Google</button>
+          </div>
+          ${hasPassword ? '' : '<p id="unlink-why" class="text-sm text-(--muted) mt-3">Set a password first, so you can still sign in.</p>'}` : `
+          <p class="text-(--muted)">Not linked. To link it, sign out and choose “Continue with Google” with <strong class="text-(--text)">chris@example.com</strong>.</p>`)}
+        ${section('s-del', 'Delete account', `
+          <p class="text-(--muted) mb-4">Removes your account, profile and teams for good.</p>
+          <button type="button" id="del" class="btn btn-ghost">Delete my account</button>`)}
+        <p class="text-sm text-(--muted)">Mockup variants: <a class="underline" href="account.html">password only</a> · <a class="underline" href="account.html?account=linked">password and Google</a> · <a class="underline" href="account.html?account=google">Google only</a></p>
+      </div>
+      <dialog id="del-dlg" aria-labelledby="del-h">
+        <form id="del-form" class="slab p-6 grid gap-4 max-w-[460px] mx-auto" novalidate>
+          <h2 id="del-h" class="display font-bold text-3xl">Delete your account?</h2>
+          <p>This cannot be undone. Your profile and teams are removed.</p>
+          ${hasPassword
+            ? A.password('delpw', 'Your password', 'current-password')
+            : A.field('delpw', 'Type DELETE to confirm', '<input id="delpw" class="field" autocomplete="off" aria-describedby="delpw-err">')}
+          <div class="flex flex-wrap justify-end gap-3"><button type="button" class="btn btn-ghost" data-keep>Keep my account</button><button type="submit" class="btn btn-danger">Delete account</button></div>
+        </form>
+      </dialog>`;
+    A.wirePasswords($('#main'));
+    $('#profile').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = (id) => $(`#${id}`).value.trim();
+      $('#profile-ok').textContent = '';
+      if (A.validate($('#profile'), [['first', v('first') ? '' : 'Enter your first name.'], ['last', v('last') ? '' : 'Enter your last name.'],
+        ['city', v('city') ? '' : 'Enter your city.'], ['dob', v('dob') && v('dob') <= '2010-12-10' ? '' : 'You must be 16 or older to play.']])) $('#profile-ok').textContent = 'Profile saved.';
+    });
+    $('#optin').addEventListener('change', (e) => H.announce(e.target.checked ? 'E-mail notifications on.' : 'E-mail notifications off.'));
+    $('#pw').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pw = $('#password').value;
+      $('#pw-ok').textContent = '';
+      const checks = [['password', A.passwordError(pw)], ['repeat', $('#repeat').value === pw ? '' : 'The passwords do not match.']];
+      if (hasPassword) checks.unshift(['current', $('#current').value ? '' : 'Enter your current password.']);
+      if (!A.validate($('#pw'), checks)) return;
+      $('#pw').reset();
+      $('#pw').querySelector('[id="password"]').dispatchEvent(new Event('input'));
+      $('#pw-ok').textContent = hasPassword ? 'Password changed. Other devices were signed out.' : 'Password set.';
+    });
+    $('#unlink')?.addEventListener('click', () => H.announce('Google unlinked.'));
+    $('#del').addEventListener('click', () => $('#del-dlg').showModal());
+    $('[data-keep]').addEventListener('click', () => $('#del-dlg').close());
+    $('#del-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = $('#delpw').value;
+      const msg = hasPassword ? (v ? '' : 'Enter your password.') : (v === 'DELETE' ? '' : 'Type DELETE in capitals.');
+      if (A.validate($('#del-form'), [['delpw', msg]])) location.href = 'login.html?state=deleted';
+    });
+    if (A.param('dialog') === 'delete') $('#del-dlg').showModal();
   },
 };

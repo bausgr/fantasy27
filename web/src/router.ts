@@ -17,7 +17,7 @@ export function safeRedirect(value: unknown): string {
   return typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : '/';
 }
 
-export function createAppRouter(history: RouterHistory = createWebHistory()): Router {
+export function createAppRouter(history: RouterHistory = createWebHistory(import.meta.env.BASE_URL)): Router {
   const router = createRouter({
     history,
     routes: [
@@ -62,9 +62,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory()): Ro
 
   router.beforeEach(async (to: RouteLocationNormalized) => {
     const session = useSessionStore();
-    const user = await session.load();
-    if (to.meta.public) return user && to.name === 'login' ? safeRedirect(to.query['redirect']) : true;
-    if (!user) return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } };
+    // A player signed in to the game app shares the cookies but is not an admin here.
+    const admin = (await session.load())?.role === 'ADMIN';
+    if (to.meta.public) return admin && to.name === 'login' ? safeRedirect(to.query['redirect']) : true;
+    if (!admin) return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } };
     return true;
   });
 

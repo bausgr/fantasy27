@@ -2,6 +2,20 @@
 
 Approved plan from 2026-12-08, updated with what was built. Status: **Courtside chosen; Phase 1 of the Classic-mode plan built (2026-12-09), waiting for Chris's approval.** The overall plan is `Project_plan_by_claude_upd_09.12.26.md` in the project root.
 
+## Phase 3: account mockups (2026-12-10), approved by Chris 2026-12-10
+
+The account pages for Phase 3 (plan section "Phase 3 detail"). Mock data only; nothing is sent anywhere.
+
+- **Sign-in** (`login.html`): "Continue with Google" under the form, "Forgot password?" opens `forgot.html`. States via `?state=`: `unverified` (verify first, "Send it again"), `google-error`, `deleted`.
+- **Sign-up** (`signup.html`): Google button above the form. The done screen says the link works for 24 hours and points to sign-in (nobody signs in before verifying). `?mode=google`: names and email prefilled from Google (email read-only), no password fields, "Create account" on the review step opens `welcome.html`.
+- **Forgot password** (`forgot.html`): email form, then a "check your email" screen that never says whether the account exists (link valid once, 1 hour).
+- **Reset password** (`reset.html`): new password with the rule checklist, then `welcome.html?from=reset`. `?state=expired`: "This link no longer works" with "Send a new link".
+- **Verify email** (`verify.html`): "Verifying…" then "Email verified" (signed in, Continue). `?state=verifying|done|expired`; expired offers a new link by email with a neutral answer.
+- **Welcome** (`welcome.html`): placeholder home until Phase 4, with a minimal header (logo, Account, Sign out).
+- **My account** (`account.html`): profile (email locked, "contact us" to change it), e-mail notifications switch (saved on change), change password (or set one for Google-only accounts), Google sign-in linked or not (unlink disabled without a password), delete account in a dialog (password, or typing DELETE for Google-only). Variants: `?account=linked`, `?account=google`, `?dialog=delete`.
+- Shared helpers in `pages.js` (`CxAuth`: password checklist, show/hide, validation, Google button); styles for the Google button, the "or" divider, read-only fields and the danger button in `theme.css`. The sidebar user name now links to `account.html`.
+- Previews: `previews/a-{login,login-unverified,signup,signup-google,forgot,reset,reset-expired,verify,verify-done,verify-expired,welcome,account,account-google,account-delete}-{desktop,phone}.png`. Checked: no console errors, no horizontal scroll at 1440 and 390, validation focus, unlink disabled for Google-only accounts.
+
 ## Phase 1: Classic-mode mockups (2026-12-09)
 
 Courtside now shows every player-app screen with the real rules (see the root plan). Built:
@@ -62,7 +76,7 @@ Chris asked to keep the Stat Desk content for users and to add a login page:
 ## Files
 
 - `index.html`: overview of all directions.
-- `a-courtside/{index,team,schedule,stats,login,signup,create-team,lineups,standings,news,rules,prizes,contact}.html`, `a-courtside/{app.js,pages.js,theme.css}`.
+- `a-courtside/{index,team,schedule,stats,login,signup,create-team,lineups,standings,news,rules,prizes,contact,forgot,reset,verify,welcome,account}.html`, `a-courtside/{app.js,pages.js,theme.css}`.
 - `shared/f27-v1.js`: the first placeholder rules, used by B and C only.
 - `b-night/{index,team,schedule}.html`, `b-night/{app.js,theme.css}`.
 - `c-statdesk/{index,team,schedule}.html`, `c-statdesk/{app.js,theme.css}`.

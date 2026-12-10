@@ -3,7 +3,7 @@ import pluginVue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/', 'src/generated/', 'node_modules/', 'coverage/', 'design/', '.scaffold/', '.playwright-mcp/'] },
+  { ignores: ['dist/', 'src/generated/', 'node_modules/', 'coverage/', 'design/', '.scaffold/', '.playwright-mcp/', '.nuxt/', '.output/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],
@@ -14,7 +14,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['web/**/*.{ts,vue}'],
+    files: ['web/**/*.{ts,vue}', 'app/**/*.{ts,vue}', 'server/**/*.ts', 'nuxt.config.ts'],
     languageOptions: { parserOptions: { parser: tseslint.parser } },
     rules: {
       // vue-tsc checks undefined names (and knows the DOM globals).
@@ -25,5 +25,15 @@ export default tseslint.config(
       'vue/html-self-closing': 'off',
       'vue/no-v-html': 'error',
     },
+  },
+  {
+    // Plain Node scripts.
+    files: ['scripts/**/*.mjs'],
+    languageOptions: { globals: { process: 'readonly', console: 'readonly', setTimeout: 'readonly' } },
+  },
+  {
+    // Nuxt names pages and layouts after their route or role (login.vue, default.vue).
+    files: ['app/pages/**/*.vue', 'app/layouts/*.vue', 'app/app.vue', 'app/error.vue'],
+    rules: { 'vue/multi-word-component-names': 'off' },
   },
 );

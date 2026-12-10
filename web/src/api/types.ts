@@ -171,7 +171,10 @@ export interface User {
   email: string;
   role: 'ADMIN' | 'USER';
   status: 'ACTIVE' | 'INACTIVE';
+  emailVerifiedAt: string | null;
   createdAt: string;
+  /** Linked sign-in providers ('google'). */
+  oauthAccounts: Array<{ provider: string }>;
 }
 
 export interface Dashboard {

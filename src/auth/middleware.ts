@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '../db.js';
+import { canSignIn } from './session.js';
 import { ACCESS_COOKIE, verifyAccessToken } from './tokens.js';
 
 export interface AuthUser {
@@ -15,15 +16,15 @@ declare module 'express-serve-static-core' {
 
 /**
  * Rejects the request with 401 unless it carries a valid access token cookie AND the user still
- * exists and is active. The DB check means deactivating a user takes effect immediately,
+ * exists, is active and has a verified email. The DB check means deactivating a user takes effect immediately,
  * not only when their 15-minute access token expires. Role comes from the DB, not the token.
  */
 export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   const payload = verifyAccessToken(req.cookies?.[ACCESS_COOKIE]);
   const user = payload
-    ? await prisma.user.findUnique({ where: { id: Number(payload.sub) }, select: { id: true, role: true, status: true } })
+    ? await prisma.user.findUnique({ where: { id: Number(payload.sub) }, select: { id: true, role: true, status: true, emailVerifiedAt: true } })
     : null;
-  if (!user || user.status !== 'ACTIVE') {
+  if (!user || !canSignIn(user)) {
     res.status(401).json({ error: 'Not signed in.' });
     return;
   }
