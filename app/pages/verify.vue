@@ -1,8 +1,11 @@
 <script setup lang="ts">
 // Email verification link (BASE_URL/verify?token=…). The token is posted from the page, so a mail scanner that
-// only opens the link can't use it up. It is dropped from the address bar once read.
+// only opens the link can't use it up. It is dropped from the address bar once read. The API signs in only the
+// browser that signed up (src/auth/account-flows.ts); anywhere else the email is confirmed, the sign-up password is
+// cleared and the owner chooses a password here (with the one-time reset token in the answer).
 import { nextTick, onMounted, ref, useTemplateRef } from 'vue';
 import { emailOnlySchema, tokenSchema } from '@shared/accounts';
+import SetPasswordForm from '~/components/SetPasswordForm.vue';
 import { ApiError, useApi } from '~/composables/useApi';
 import { useSessionStore } from '~/stores/session';
 import type { SessionUser } from '~/types/api';
@@ -14,11 +17,13 @@ const api = useApi();
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
-const state = ref<'verifying' | 'done' | 'expired' | 'error'>('verifying');
+const state = ref<'verifying' | 'done' | 'confirmed' | 'expired' | 'error'>('verifying');
 // A failure that isn't a dead link (network, rate limit, server error): the token is kept so the visitor can retry.
 const errorMessage = ref('');
 let token = '';
 const doneHeading = useTemplateRef<HTMLHeadingElement>('doneHeading');
+/** Set when the link was opened away from the sign-up browser: the owner chooses a password with it. */
+const resetToken = ref('');
 
 const email = ref('');
 const emailError = ref('');
@@ -38,9 +43,14 @@ onMounted(async () => {
 async function verify() {
   state.value = 'verifying';
   try {
-    const res = await api<{ user: SessionUser }>('/api/auth/verify', { method: 'POST', body: { token } });
-    session.signedIn(res.user);
-    state.value = 'done';
+    const res = await api<{ user?: SessionUser; verified?: true; resetToken?: string }>('/api/auth/verify', { method: 'POST', body: { token } });
+    if (res.user) {
+      session.signedIn(res.user);
+      state.value = 'done';
+    } else {
+      resetToken.value = res.resetToken ?? '';
+      state.value = 'confirmed';
+    }
     await nextTick();
     doneHeading.value?.focus();
   } catch (err) {
@@ -51,6 +61,11 @@ async function verify() {
     errorMessage.value = err instanceof Error ? err.message : 'Something went wrong. Try again.';
     state.value = 'error';
   }
+}
+
+async function onPasswordSaved(user: SessionUser) {
+  session.signedIn(user);
+  await navigateTo('/welcome');
 }
 
 async function resend() {
@@ -84,6 +99,27 @@ async function resend() {
     <h1 ref="doneHeading" tabindex="-1" class="display font-bold text-4xl leading-none">Email verified</h1>
     <p>Your account is active and you're signed in.</p>
     <NuxtLink to="/welcome" class="btn btn-orange tag !min-h-12 text-xl">Continue</NuxtLink>
+  </div>
+  <div v-else-if="state === 'confirmed'" class="slab p-6 grid gap-4">
+    <span class="w-14 h-14 grid place-items-center bg-(--orange) text-(--on-orange)" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10" /></svg>
+    </span>
+    <h1 id="confirmed-title" ref="doneHeading" tabindex="-1" class="display font-bold text-4xl leading-none">Email verified</h1>
+    <template v-if="resetToken">
+      <p>
+        You opened the link in a different browser from the one you signed up in, so choose your password now. This
+        keeps your account safe if someone else signed up with your email.
+      </p>
+      <SetPasswordForm :token="resetToken" labelledby="confirmed-title" password-label="Password" @saved="onPasswordSaved" @expired="resetToken = ''" />
+    </template>
+    <template v-else>
+      <p>Your account is active. Sign in to continue.</p>
+      <NuxtLink to="/login" class="btn btn-orange tag !min-h-12 text-xl">Sign in</NuxtLink>
+      <p class="text-sm text-(--muted)">
+        Forgot your password?
+        <NuxtLink to="/forgot-password" class="underline underline-offset-4 hover:text-(--orange)">Set a new one</NuxtLink>
+      </p>
+    </template>
   </div>
   <div v-else-if="state === 'error'" class="slab p-6 grid gap-4 justify-items-start">
     <h1 class="display font-bold text-4xl leading-none">We couldn't verify your email yet</h1>
