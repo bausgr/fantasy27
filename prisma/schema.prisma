@@ -65,6 +65,7 @@ model User {
   contactMessages ContactMessage[] @relation("ContactSender")
   handledMessages ContactMessage[] @relation("ContactHandler")
   contentEdits    ContentSection[]
+  userteams       Userteam[]
 
   @@map("users")
 }
@@ -145,12 +146,13 @@ model ElgTeam {
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 
-  rosters     ElgSeasonRoster[]
-  homeGames   ElgGame[]           @relation("HomeTeam")
-  awayGames   ElgGame[]           @relation("AwayTeam")
-  stats       ElgPlayerGameStat[]
-  gamePlayers Player[]
-  fans        User[]
+  rosters      ElgSeasonRoster[]
+  homeGames    ElgGame[]           @relation("HomeTeam")
+  awayGames    ElgGame[]           @relation("AwayTeam")
+  stats        ElgPlayerGameStat[]
+  gamePlayers  Player[]
+  fans         User[]
+  userteamFans Userteam[]
 
   @@map("elg_teams")
 }
@@ -380,7 +382,6 @@ model GameSettings {
   currentTurnId        Int?       @map("current_turn_id")
   status               GameStatus @default(TRADES_OPEN)
   statusChangedAt      DateTime?  @map("status_changed_at")
-  subsPerRound         Int        @default(4) @map("subs_per_round")
   tradesPerRound       Int        @default(4) @map("trades_per_round")
   /// Max players from one real team in a userteam (the head coach doesn't count).
   maxPerClub           Int        @default(4) @map("max_per_club")
@@ -412,7 +413,6 @@ model Round {
   name            String
   /// RS / PI / PO / FF (elg_games.round)
   phase           String
-  unlimitedSubs   Boolean     @default(false) @map("unlimited_subs")
   unlimitedTrades Boolean     @default(false) @map("unlimited_trades")
   status          RoundStatus @default(UPCOMING)
   completedAt     DateTime?   @map("completed_at")
@@ -421,8 +421,10 @@ model Round {
   createdAt       DateTime    @default(now()) @map("created_at")
   updatedAt       DateTime    @updatedAt @map("updated_at")
 
-  turns    Turn[]
-  settings GameSettings[]
+  turns          Turn[]
+  settings       GameSettings[]
+  joinedTeams    Userteam[]
+  userteamRounds UserteamRound[]
 
   @@unique([competition, seasonCode, number])
   @@map("rounds")
@@ -489,8 +491,9 @@ model Player {
   createdAt             DateTime           @default(now()) @map("created_at")
   updatedAt             DateTime           @updatedAt @map("updated_at")
 
-  elgPlayer ElgPlayer @relation(fields: [playerCode], references: [code])
-  team      ElgTeam   @relation(fields: [teamCode], references: [code])
+  elgPlayer ElgPlayer      @relation(fields: [playerCode], references: [code])
+  team      ElgTeam        @relation(fields: [teamCode], references: [code])
+  inTeams   UserteamSlot[]
 
   @@unique([competition, seasonCode, playerCode])
   @@index([teamCode])
@@ -616,4 +619,90 @@ model ContentSection {
   @@unique([page, anchor])
   @@index([page, sortOrder])
   @@map("content_sections")
+}
+
+// ---------------------------------------------------------------------------
+// Userteams (Phase 5): a player's fantasy teams, up to 2 per season
+// ---------------------------------------------------------------------------
+
+enum SlotRole {
+  STARTER
+  SIXTH
+  BENCH
+  COACH
+}
+
+/// A player's fantasy team. Credits are a bank: buys take the current price, sales give it back; never below 0
+/// (CHECK constraint in the migration). Rules: src/shared/team-rules.ts.
+model Userteam {
+  id                Int       @id @default(autoincrement())
+  competition       String    @default("E")
+  seasonCode        String    @map("season_code")
+  userId            Int       @map("user_id")
+  /// 1 or 2: at most 2 teams per user and season.
+  teamNumber        Int       @map("team_number")
+  name              String
+  /// Lower-case name, unique per season (names are shown in the Global League).
+  nameKey           String    @map("name_key")
+  favouriteTeamCode String?   @map("favourite_team_code")
+  /// Starting budget including the late-join credits, fixed at creation.
+  budget            Decimal   @db.Decimal(4, 1)
+  bank              Decimal   @db.Decimal(4, 1)
+  formation         String    @default("2-2-1")
+  captainPlayerId   Int?      @map("captain_player_id")
+  /// The Round the team counts from: the current Round at its first save.
+  joinedRoundId     Int?      @map("joined_round_id")
+  firstSavedAt      DateTime? @map("first_saved_at")
+  /// +1 on every save; a draft from an older version is refused (409).
+  version           Int       @default(0)
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  favouriteTeam ElgTeam?        @relation(fields: [favouriteTeamCode], references: [code])
+  joinedRound   Round?          @relation(fields: [joinedRoundId], references: [id], onDelete: SetNull)
+  slots         UserteamSlot[]
+  rounds        UserteamRound[]
+
+  @@unique([userId, competition, seasonCode, teamNumber])
+  @@unique([competition, seasonCode, nameKey])
+  @@map("userteams")
+}
+
+/// One saved slot (1–11). Only complete teams are saved, so every slot holds a player.
+model UserteamSlot {
+  userteamId Int          @map("userteam_id")
+  slot       Int
+  position   GamePosition
+  role       SlotRole
+  playerId   Int          @map("player_id")
+  /// The player's current price, kept equal to players.price (rewritten when his price changes).
+  price      Decimal      @db.Decimal(4, 1)
+
+  userteam Userteam @relation(fields: [userteamId], references: [id], onDelete: Cascade)
+  player   Player   @relation(fields: [playerId], references: [id], onDelete: Restrict)
+
+  @@id([userteamId, slot])
+  @@unique([userteamId, playerId])
+  @@index([playerId])
+  @@map("userteam_slots")
+}
+
+/// A userteam's state in one Round, created at its first save in that Round.
+model UserteamRound {
+  userteamId Int      @map("userteam_id")
+  roundId    Int      @map("round_id")
+  /// The saved team (slots, captain, bank) before the Round's first change: Reset and trade counting.
+  base       Json
+  /// New players bought this Round (sales and buy-backs count nothing).
+  tradesUsed Int      @default(0) @map("trades_used")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  userteam Userteam @relation(fields: [userteamId], references: [id], onDelete: Cascade)
+  round    Round    @relation(fields: [roundId], references: [id], onDelete: Cascade)
+
+  @@id([userteamId, roundId])
+  @@index([roundId])
+  @@map("userteam_rounds")
 }

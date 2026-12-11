@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Home: the countdown to the next lock (or "Games on"), Classic fantasy, Leaders, the Round's games and news.
 // The frame and headings render on the server; the data loads in the browser.
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import CourtLines from '~/components/CourtLines.vue';
 import NewsCardLink from '~/components/NewsCardLink.vue';
 import GameChip from '~/components/home/GameChip.vue';
@@ -10,6 +10,7 @@ import { useCountdown } from '~/composables/useCountdown';
 import { useGameState } from '~/composables/useGameState';
 import { usePublicContent } from '~/composables/usePublicContent';
 import { useSessionStore } from '~/stores/session';
+import { useUserteamsStore } from '~/stores/userteams';
 import type { HomeData } from '~/types/api';
 import { formatDay, formatTime, isHttpUrl } from '~/utils/game';
 
@@ -17,6 +18,13 @@ definePageMeta({ layout: 'app' });
 useHead({ title: 'EuroLeague fantasy basketball' });
 
 const session = useSessionStore();
+const userteams = useUserteamsStore();
+// The Classic card lists the player's teams (the layout loads them too; the store asks once).
+watch(
+  () => session.user?.id,
+  (id) => (id ? void userteams.load() : undefined),
+  { immediate: true },
+);
 const { state, loaded, refresh } = useGameState();
 const { data: home, loading: homeLoading, error: homeError } = usePublicContent<HomeData>(() => '/api/public/home');
 
@@ -73,11 +81,24 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
       <section aria-labelledby="classic-h" class="grid gap-3 min-w-0">
         <h2 id="classic-h" class="display font-bold text-xl uppercase tracking-wide">Classic fantasy</h2>
         <div class="min-h-[9.5rem] grid">
-          <NuxtLink v-if="session.checked && session.user" to="/create-team" class="slab bg-(--ink)/85 border-dashed hover:border-(--orange) px-5 py-5 flex flex-col gap-1">
-            <span class="display font-bold text-2xl">+ Create team</span>
-            <!-- Placeholder until teams exist (Phase 5): the count becomes real then. -->
-            <span class="text-sm text-(--muted)">0 of 2 teams used. Team building opens in the next update.</span>
-          </NuxtLink>
+          <div v-if="session.checked && session.user" class="grid gap-3">
+            <NuxtLink
+              v-for="t in userteams.teams"
+              :key="t.id"
+              :to="`/team/${t.id}`"
+              class="slab bg-(--ink)/85 hover:border-(--orange) px-5 py-4 flex items-center justify-between gap-3"
+            >
+              <span class="min-w-0">
+                <span class="block display font-bold text-2xl truncate">{{ t.name }}</span>
+                <span class="block text-sm text-(--muted)">{{ t.saved ? `Team value ${t.value.toFixed(1)}` : 'Pick your players' }}</span>
+              </span>
+              <span class="num text-2xl text-(--orange)" aria-hidden="true">→</span>
+            </NuxtLink>
+            <NuxtLink v-if="userteams.list ? userteams.canCreate : userteams.error" to="/create-team" class="slab bg-(--ink)/85 border-dashed hover:border-(--orange) px-5 py-5 flex flex-col gap-1">
+              <span class="display font-bold text-2xl">+ Create team</span>
+              <span v-if="userteams.list" class="text-sm text-(--muted)">{{ userteams.teams.length }} of {{ userteams.maxTeams }} teams used.</span>
+            </NuxtLink>
+          </div>
           <div v-else-if="session.checked" class="slab bg-(--ink)/85 px-5 py-5">
             <p class="display font-bold text-2xl">Play Classic fantasy</p>
             <p class="text-sm text-(--muted) mt-1">Build up to 2 teams of EuroLeague players and compete in the Global League.</p>

@@ -51,11 +51,11 @@ function buildFinished(job: Job) {
 // Round edit
 const roundOpen = ref(false);
 const editingRound = ref<Round | null>(null);
-const roundForm = ref({ name: '', phase: 'RS', unlimitedSubs: false, unlimitedTrades: false, status: 'UPCOMING' });
+const roundForm = ref({ name: '', phase: 'RS', unlimitedTrades: false, status: 'UPCOMING' });
 const roundSave = useSubmit();
 function editRound(round: Round) {
   editingRound.value = round;
-  roundForm.value = { name: round.name, phase: round.phase, unlimitedSubs: round.unlimitedSubs, unlimitedTrades: round.unlimitedTrades, status: round.status };
+  roundForm.value = { name: round.name, phase: round.phase, unlimitedTrades: round.unlimitedTrades, status: round.status };
   roundSave.reset();
   roundOpen.value = true;
 }
@@ -187,7 +187,6 @@ const gameLabel = (row: TurnGameRow) => `${teamsOf(row.game)} (${row.gameCode})`
         <span class="font-semibold text-slate-900">{{ round.name }}</span>
         <span class="text-sm text-slate-600">{{ PHASE_LABEL[round.phase] ?? round.phase }} · {{ round.turns.length }} {{ round.turns.length === 1 ? 'Turn' : 'Turns' }}</span>
         <ToneBadge :tone="round.status === 'COMPLETED' ? 'good' : round.status === 'IN_PROGRESS' ? 'warn' : 'neutral'" :label="ROUND_STATUS_LABEL[round.status]" />
-        <ToneBadge v-if="round.unlimitedSubs" tone="neutral" label="Unlimited subs" />
         <ToneBadge v-if="round.unlimitedTrades" tone="neutral" label="Unlimited trades" />
         <LockBadge :locked="round.locked" />
       </summary>
@@ -250,7 +249,6 @@ const gameLabel = (row: TurnGameRow) => `${teamsOf(row.game)} (${row.gameCode})`
     </div>
     <fieldset class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-700">
       <legend class="sr-only">Limits</legend>
-      <label class="flex items-center gap-2"><input v-model="roundForm.unlimitedSubs" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Unlimited substitutions</label>
       <label class="flex items-center gap-2"><input v-model="roundForm.unlimitedTrades" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Unlimited trades</label>
     </fieldset>
     <template #actions>

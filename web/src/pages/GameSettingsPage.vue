@@ -24,7 +24,6 @@ type Form = {
   seasonCode: string;
   currentRoundId: string;
   currentTurnId: string;
-  subsPerRound: string;
   tradesPerRound: string;
   maxPerClub: string;
   budget: string;
@@ -43,7 +42,6 @@ function toForm(s: GameSettings): Form {
     seasonCode: s.exists ? s.seasonCode : season.current,
     currentRoundId: text(s.currentRoundId),
     currentTurnId: text(s.currentTurnId),
-    subsPerRound: text(s.subsPerRound),
     tradesPerRound: text(s.tradesPerRound),
     maxPerClub: text(s.maxPerClub),
     budget: s.budget.toFixed(1),
@@ -201,8 +199,7 @@ const STATUS_HELP: Record<GameStatus, string> = {
         <FormField v-model="form.budget" label="Budget (credits)" inputmode="decimal" :error="save.errors.value['budget']" required />
         <FormField v-model="form.lateJoinPerRound" label="Late join: extra credits per Round played" inputmode="decimal" :error="save.errors.value['lateJoinPerRound']" required />
         <FormField v-model="form.maxPerClub" label="Max players from one real team" type="number" hint="The head coach doesn't count." :error="save.errors.value['maxPerClub']" required />
-        <FormField v-model="form.tradesPerRound" label="Trades (sells) per Round" type="number" hint="The coach counts. Unlimited Rounds ignore it." :error="save.errors.value['tradesPerRound']" required />
-        <FormField v-model="form.subsPerRound" label="Substitutions per Round" type="number" hint="Rounds marked unlimited show “Unlimited”." :error="save.errors.value['subsPerRound']" required />
+        <FormField v-model="form.tradesPerRound" label="Trades per Round" type="number" hint="New players bought (the coach counts); sales are free. New teams and unlimited Rounds ignore it." :error="save.errors.value['tradesPerRound']" required />
       </fieldset>
 
       <fieldset class="grid gap-4 sm:grid-cols-2">

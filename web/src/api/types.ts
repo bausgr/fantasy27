@@ -187,6 +187,7 @@ export interface Dashboard {
     nextLock: { id: number; number: number; lockAt: string; round: { number: number; name: string } } | null;
   };
   newMessages: number;
+  userteams: { total: number; complete: number };
   scoreCheck: {
     count: number;
     games: { gameCode: string; homeScore: number; awayScore: number; summedHome: number; summedAway: number }[];
@@ -231,7 +232,6 @@ export interface GameSettings {
   currentTurn: { id: number; number: number; lockAt: string | null; roundId: number } | null;
   status: GameStatus;
   statusChangedAt: string | null;
-  subsPerRound: number;
   tradesPerRound: number;
   maxPerClub: number;
   budget: number;
@@ -268,7 +268,6 @@ export interface Round {
   number: number;
   name: string;
   phase: 'RS' | 'PI' | 'PO' | 'FF';
-  unlimitedSubs: boolean;
   unlimitedTrades: boolean;
   status: RoundStatus;
   completedAt: string | null;
@@ -397,4 +396,42 @@ export interface ContentSection {
   createdAt: string;
   updatedAt: string;
   editor?: { id: number; name: string } | null;
+}
+
+/** /api/admin-userteams: a player's fantasy team (read-only in the panel). */
+export interface UserteamRow {
+  id: number;
+  name: string;
+  teamNumber: number;
+  user: { id: number; name: string; email: string };
+  complete: boolean;
+  joinedRound: number | null;
+  bank: number;
+  value: number;
+  createdAt: string;
+}
+
+export interface UserteamDetail {
+  id: number;
+  name: string;
+  teamNumber: number;
+  seasonCode: string;
+  user: { id: number; name: string; email: string };
+  favouriteTeam: string | null;
+  complete: boolean;
+  firstSavedAt: string | null;
+  joinedRound: number | null;
+  budget: number;
+  bank: number;
+  value: number;
+  formation: string;
+  captainPlayerId: number | null;
+  version: number;
+  slots: {
+    slot: number;
+    role: 'STARTER' | 'SIXTH' | 'BENCH' | 'COACH';
+    price: number;
+    player: { id: number; code: string; surname: string; firstName: string; position: string; teamCode: string; teamName: string; price: number | null; active: boolean };
+  }[];
+  currentRound: { number: number; tradesUsed: number } | null;
 }

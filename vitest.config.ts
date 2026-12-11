@@ -18,7 +18,16 @@ export default defineConfig({
     projects: [
       // Server, sync and API tests: no database, no network.
       // Vitest sets process.env.BASE_URL to Vite's base ('/'), which is not the site origin the server expects.
-      { test: { name: 'node', include: ['tests/**/*.test.ts'], environment: 'node', env: { BASE_URL: 'http://localhost:3000' } } },
+      // REDIS_URL/KV_URL are blanked so a Redis in .env is never used (dotenv keeps variables that are already set):
+      // rate-limit counters and caches stay in memory, per run.
+      {
+        test: {
+          name: 'node',
+          include: ['tests/**/*.test.ts'],
+          environment: 'node',
+          env: { BASE_URL: 'http://localhost:3000', REDIS_URL: '', KV_URL: '' },
+        },
+      },
       // Vue components with Testing Library; the API is mocked with MSW.
       {
         test: {

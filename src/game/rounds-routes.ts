@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { invalidateOnWrite } from '../lib/cache.js';
+import { invalidate, invalidateOnWrite } from '../lib/cache.js';
 import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
 import { dateOnly, idParam, isNotFound, isUniqueError, optionalDateTime, requiredInt, seasonCode } from '../lib/http.js';
 import { startJob } from '../jobs/runner.js';
@@ -13,11 +13,11 @@ import { DEFAULT_COMPETITION } from './rules.js';
 
 /** /api/rounds: Rounds (matchdays) with their Turns (game days) and games. */
 export const roundsRouter = Router();
-roundsRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'));
+roundsRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'), invalidateOnWrite('market:'));
 
 /** /api/turns: Turns, and moving a game to another Turn. */
 export const turnsRouter = Router();
-turnsRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'));
+turnsRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'), invalidateOnWrite('market:'));
 
 const roundQuery = z.object({ season: seasonCode.optional() });
 
@@ -67,14 +67,12 @@ roundsRouter.get('/:id', async (req, res) => {
 const roundFields = z.object({
   name: z.string().trim().min(1, 'Enter a name.').max(60),
   phase: z.enum(['RS', 'PI', 'PO', 'FF'], { error: 'Choose a phase.' }),
-  unlimitedSubs: z.boolean(),
   unlimitedTrades: z.boolean(),
   status: roundStatus,
 });
 const roundCreate = roundFields.extend({
   seasonCode,
   number: requiredInt(1, 200),
-  unlimitedSubs: z.boolean().default(false),
   unlimitedTrades: z.boolean().default(false),
   status: roundStatus.default('UPCOMING'),
 });
@@ -137,10 +135,11 @@ roundsRouter.delete('/:id', async (req, res) => {
 /** Starts the "Build Rounds and Turns" job; answers 202 with the job to poll. */
 roundsRouter.post('/build', async (req, res) => {
   const { season } = parseOrThrow(buildBody, req.body);
-  const job = await startJob(prisma, 'build-rounds', req.user?.id, async (report) => ({
-    season,
-    ...(await buildRoundsAndTurns(prisma, season, report)),
-  }));
+  const job = await startJob(prisma, 'build-rounds', req.user?.id, async (report) => {
+    const result = await buildRoundsAndTurns(prisma, season, report);
+    await invalidate('market:');
+    return { season, ...result };
+  });
   res.status(202).json(job);
 });
 

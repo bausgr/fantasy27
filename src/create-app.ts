@@ -21,11 +21,14 @@ import { createLimiter, csrfProtection, issueCsrfCookie, securityHeaders } from 
 import { playersRouter } from './players/routes.js';
 import { publicContactRouter } from './public/contact-routes.js';
 import { publicGameRouter } from './public/game-routes.js';
+import { marketRouter } from './public/market-routes.js';
 import { publicRouter } from './public/routes.js';
 import { rostersRouter } from './rosters/routes.js';
 import { statLinesRouter } from './stat-lines/routes.js';
 import { teamsRouter } from './teams/routes.js';
 import { usersRouter } from './users/routes.js';
+import { adminUserteamsRouter } from './userteams/admin-routes.js';
+import { userteamsRouter } from './userteams/routes.js';
 
 export interface AppOptions {
   /** Mounts the Vue app (Vite middleware in development, the built files in production). */
@@ -76,6 +79,13 @@ export function createApp(options: AppOptions = {}) {
     '/api/public/contact',
     createLimiter({ name: 'contact', windowMs: 60 * 60_000, limit: 5, message: 'Too many messages from here. Try again in an hour.' }),
   );
+  // Creating teams (at most 2 per user and season): stops create-and-delete spam.
+  app.post('/api/userteams', createLimiter({ name: 'userteam-create', windowMs: 60 * 60_000, limit: 10, message: 'Too many teams created from here. Try again in an hour.' }));
+  // The market and player cards are public and read the season's stats on a cache miss: 60 a minute per IP
+  // (the builder loads the market once and a card per click).
+  app.use(['/api/public/market', '/api/public/players'], createLimiter({ name: 'market', windowMs: 60_000, limit: 60 }));
+  // Drafts are sent at most once a second while a player edits; saves are rare. One counter for both.
+  app.use(['/api/userteams/:id/draft', '/api/userteams/:id/save'], createLimiter({ name: 'userteam-edit', windowMs: 60_000, limit: 120 }));
   // API responses carry session data: never let a shared cache store them.
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -97,6 +107,8 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/public', publicRouter);
   app.use('/api/public', publicGameRouter);
   app.use('/api/public', publicContactRouter);
+  app.use('/api/public', marketRouter);
+  app.use('/api/userteams', userteamsRouter);
   app.use('/api/users', usersRouter);
   app.use('/api', dashboardRouter);
   app.use('/api/teams', teamsRouter);
@@ -113,6 +125,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/jobs', jobsRouter);
   app.use('/api/contact-messages', contactMessagesRouter);
   app.use('/api/content-sections', contentSectionsRouter);
+  app.use('/api/admin-userteams', adminUserteamsRouter);
 
   // Unknown API routes return JSON, not the static 404 page.
   app.use('/api', (_req, res) => {

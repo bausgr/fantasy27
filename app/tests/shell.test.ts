@@ -1,12 +1,17 @@
 import { render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
 import MainNav from '~/components/shell/MainNav.vue';
 import MoreDrawer from '~/components/shell/MoreDrawer.vue';
 import PhoneNav from '~/components/shell/PhoneNav.vue';
 import StatusStrip from '~/components/shell/StatusStrip.vue';
+import { useUserteamsStore } from '~/stores/userteams';
 import type { GameState } from '~/types/api';
+
+// The nav reads the player's teams from the userteams store.
+beforeEach(() => setActivePinia(createPinia()));
 
 const NOW = new Date('2026-12-15T15:00:00Z');
 
@@ -85,11 +90,22 @@ describe('navigation', () => {
     expect(screen.getByRole('link', { name: 'Create team' }).textContent).not.toContain('0 of 2');
   });
 
-  it('shows the team count to a signed-in player', () => {
-    render(MainNav, { props: { current: '/', signedIn: true } });
+  it('lists a signed-in player\'s teams and the team count', () => {
+    useUserteamsStore().list = {
+      items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true }],
+      maxTeams: 2,
+      newTeamBudget: 104.5,
+      roundsPlayed: 0,
+      joiningRound: null,
+      budget: 100,
+      lateJoinPerRound: 0.3,
+      maxPerClub: 4,
+    };
+    render(MainNav, { props: { current: '/team/7', signedIn: true } });
 
-    expect(screen.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('link', { name: /Create team/ }).textContent).toContain('0 of 2');
+    expect(screen.getByRole('link', { name: 'Galis Fans' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('link', { name: 'Galis Fans' }).getAttribute('href')).toBe('/team/7');
+    expect(screen.getByRole('link', { name: /Create team/ }).textContent).toContain('1 of 2');
   });
 
   it('marks the current page in the phone bar and asks to open the menu', async () => {

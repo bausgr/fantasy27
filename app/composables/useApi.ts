@@ -9,6 +9,8 @@ export class ApiError extends Error {
     readonly fields: Record<string, string[] | undefined> = {},
     /** Machine-readable reason, e.g. EMAIL_NOT_VERIFIED. */
     readonly code?: string,
+    /** Team rule errors from a 400 (`{ rules: [{ code, message }] }`). */
+    readonly rules: { code: string; message: string }[] = [],
   ) {
     super(message);
     this.name = 'ApiError';
@@ -17,7 +19,7 @@ export class ApiError extends Error {
 
 type Json = Record<string, unknown> | unknown[];
 export interface ApiOptions {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: Json;
 }
 
@@ -78,10 +80,11 @@ function refreshSession(): Promise<boolean> {
 }
 
 async function toError(res: Response): Promise<ApiError> {
-  const data = (await res.json().catch(() => ({}))) as { error?: unknown; fields?: unknown; code?: unknown };
+  const data = (await res.json().catch(() => ({}))) as { error?: unknown; fields?: unknown; code?: unknown; rules?: unknown };
   const message = typeof data.error === 'string' ? data.error : `Something went wrong (${res.status}). Try again.`;
   const fields = data.fields && typeof data.fields === 'object' ? (data.fields as Record<string, string[]>) : {};
-  return new ApiError(res.status, message, fields, typeof data.code === 'string' ? data.code : undefined);
+  const rules = Array.isArray(data.rules) ? (data.rules as { code: string; message: string }[]) : [];
+  return new ApiError(res.status, message, fields, typeof data.code === 'string' ? data.code : undefined, rules);
 }
 
 /** Calls the API and returns the parsed JSON (undefined for 204). Throws ApiError on failure. */

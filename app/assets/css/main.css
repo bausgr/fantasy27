@@ -124,3 +124,12 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
   @keyframes live-pulse { 50% { opacity: 0.35; } }
 }
 dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(20rem, 100vw); max-width: none; }
+
+/* Team builder (Phase 5): the player picked for a swap, the slot under a dragged player. */
+.token-picked { outline: 3px solid var(--orange); outline-offset: 3px; }
+.token-target { outline: 3px dashed var(--orange); outline-offset: 3px; }
+.drag-zone [data-slot] { user-select: none; }
+.drag-zone.dragging { cursor: grabbing; }
+.avail-compact { gap: 0.35rem; }
+.avail-compact .avail-track { width: 28px; }
+@media (max-width: 639px) { .avail-compact .avail-track { display: none; } }

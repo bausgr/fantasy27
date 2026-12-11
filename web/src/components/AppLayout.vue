@@ -35,6 +35,7 @@ const NAV = [
     id: 'player-app',
     label: 'Player app',
     items: [
+      { to: '/userteams', label: 'Userteams', icon: 'fa-people-group' },
       { to: '/messages', label: 'Messages', icon: 'fa-envelope' },
       { to: '/rules', label: 'Rules text', icon: 'fa-book' },
     ],

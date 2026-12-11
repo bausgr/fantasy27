@@ -1,7 +1,7 @@
 // Editable page text (content_sections): plain text with {tokens}. Shared by the server and the player app.
 
 /** The tokens a section body may use, filled in from the game settings. */
-export const CONTENT_TOKENS = ['budget', 'maxPerClub', 'subsPerRound', 'tradesPerRound', 'lateJoinPerRound', 'formations'] as const;
+export const CONTENT_TOKENS = ['budget', 'maxPerClub', 'tradesPerRound', 'lateJoinPerRound', 'formations'] as const;
 export type ContentToken = (typeof CONTENT_TOKENS)[number];
 export type TokenValues = Partial<Record<ContentToken, string | number>>;
 

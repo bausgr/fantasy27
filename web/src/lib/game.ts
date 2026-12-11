@@ -112,4 +112,4 @@ export const CONTACT_TOPIC_LABEL: Record<ContactTopic, string> = {
 export const IMAGE_HOSTS_HINT = 'An https link on media-cdn.incrowdsports.com or media-cdn.cortextech.io: the player app shows images from these hosts only.';
 
 /** Tokens a Rules section may use; the player app fills them in from the game settings. */
-export const CONTENT_TOKENS = ['{budget}', '{maxPerClub}', '{subsPerRound}', '{tradesPerRound}', '{lateJoinPerRound}', '{formations}'] as const;
+export const CONTENT_TOKENS = ['{budget}', '{maxPerClub}', '{tradesPerRound}', '{lateJoinPerRound}', '{formations}'] as const;

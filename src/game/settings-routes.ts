@@ -20,7 +20,6 @@ const CACHE_TTL_SECONDS = 60;
 const DEFAULTS = {
   status: 'TRADES_OPEN',
   statusChangedAt: null,
-  subsPerRound: 4,
   tradesPerRound: 4,
   maxPerClub: 4,
   budget: 100,
@@ -73,7 +72,6 @@ const settingsFields = z
     currentRoundId: optionalId,
     currentTurnId: optionalId,
     status: gameStatus,
-    subsPerRound: requiredInt(0, 50),
     tradesPerRound: requiredInt(0, 50),
     maxPerClub: requiredInt(1, 10),
     budget: decimal41(1, 999.9),
@@ -127,6 +125,7 @@ gameSettingsRouter.patch('/', async (req, res) => {
   } finally {
     await invalidate('settings:');
     await invalidate('public:');
+    await invalidate('market:');
   }
   res.json(await loadGameSettings());
 });

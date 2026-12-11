@@ -1,12 +1,15 @@
-<!-- The sidebar and More-drawer navigation: the main pages, Classic fantasy and the Draft placeholder. -->
+<!-- The sidebar and More-drawer navigation: the main pages, Classic fantasy (my teams, Create team) and the Draft placeholder. -->
 <script setup lang="ts">
 import { useId } from 'vue';
 import NavIcon from './NavIcon.vue';
+import { useUserteamsStore } from '~/stores/userteams';
 import { isCurrent, MAIN_NAV } from '~/utils/nav';
 
 defineProps<{ current: string; signedIn: boolean }>();
 // The nav renders twice (sidebar and phone drawer), so the heading id must be unique per copy.
 const classicId = useId();
+/** The player's teams (loaded by the app layout once signed in). */
+const userteams = useUserteamsStore();
 const linkClass = (active: boolean) =>
   `nav-link flex items-center gap-3 px-4 min-h-11 font-semibold ${active ? '' : 'text-(--muted) hover:text-(--text) hover:bg-(--panel)'}`;
 </script>
@@ -21,9 +24,14 @@ const linkClass = (active: boolean) =>
   </ul>
   <p :id="classicId" class="px-4 mt-6 mb-1 text-xs font-bold uppercase tracking-wider text-(--muted)">Classic fantasy</p>
   <ul class="grid gap-0.5" :aria-labelledby="classicId">
+    <li v-for="t in signedIn ? userteams.teams : []" :key="t.id">
+      <NuxtLink :to="`/team/${t.id}`" :class="linkClass(isCurrent(current, `/team/${t.id}`))" :aria-current="isCurrent(current, `/team/${t.id}`) ? 'page' : undefined">
+        <NavIcon name="team" :size="20" />{{ t.name }}
+      </NuxtLink>
+    </li>
     <li>
       <NuxtLink to="/create-team" :class="linkClass(isCurrent(current, '/create-team'))" :aria-current="isCurrent(current, '/create-team') ? 'page' : undefined">
-        <NavIcon name="plus" :size="20" />Create team<!-- Placeholder until teams exist (Phase 5): every player has 0 of 2 teams for now. --><span v-if="signedIn" class="ml-auto text-xs font-normal">0 of 2</span>
+        <NavIcon name="plus" :size="20" />Create team<span v-if="signedIn && userteams.list" class="ml-auto text-xs font-normal">{{ userteams.teams.length }} of {{ userteams.maxTeams }}</span>
       </NuxtLink>
     </li>
   </ul>

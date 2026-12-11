@@ -30,7 +30,7 @@ const progress = computed(() => {
   <h1 class="sr-only">Dashboard</h1>
   <p v-if="error" class="card p-4 text-sm text-rose-800" role="alert">{{ error }}</p>
   <template v-else-if="data">
-    <section aria-labelledby="gameStateTitle" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+    <section aria-labelledby="gameStateTitle" class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
       <div class="card p-5">
         <div class="flex items-start justify-between gap-3">
           <h2 id="gameStateTitle" class="text-sm font-medium text-slate-600">Game status</h2>
@@ -73,6 +73,14 @@ const progress = computed(() => {
         </div>
         <p class="num mt-2 text-3xl font-bold text-slate-900">{{ data.newMessages }}</p>
         <p class="mt-2 text-xs text-slate-600">From the player app's Contact page, not yet handled.</p>
+      </div>
+      <div class="card p-5">
+        <div class="flex items-start justify-between gap-3">
+          <h2 class="text-sm font-medium text-slate-600">Userteams</h2>
+          <RouterLink to="/userteams" class="text-sm font-medium text-brand-700 hover:underline">View userteams</RouterLink>
+        </div>
+        <p class="num mt-2 text-3xl font-bold text-slate-900">{{ data.userteams.complete }}<span class="text-lg font-semibold text-slate-600"> / {{ data.userteams.total }}</span></p>
+        <p class="mt-2 text-xs text-slate-600">Saved (complete) teams out of all teams created this season.</p>
       </div>
     </section>
 

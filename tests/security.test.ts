@@ -160,6 +160,24 @@ describe('rate limiting', () => {
       expect(last).toBe(429);
     }));
 
+  it('throttles the public market and player cards after 60 requests a minute (one counter)', () =>
+    withApp(async (url) => {
+      const statuses: number[] = [];
+      // Bad codes answer 404 before any database read; the market shares the counter.
+      for (let i = 0; i < 60; i++) statuses.push((await fetch(`${url}/api/public/players/bad-${i}/card`)).status);
+      expect(statuses.every((s) => s === 404)).toBe(true);
+      expect((await fetch(`${url}/api/public/market`)).status).toBe(429);
+    }));
+
+  it('throttles team drafts and saves after 120 requests a minute (one counter)', () =>
+    withApp(async (url) => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 120; i++) statuses.push((await send(`${url}/api/userteams/${(i % 3) + 1}/draft`, 'PUT', valid)).status);
+      expect(statuses.every((s) => s === 401)).toBe(true);
+      expect((await send(`${url}/api/userteams/1/save`, 'POST', valid)).status).toBe(429);
+      expect((await send(`${url}/api/userteams`, 'POST', valid)).status).toBe(401); // other team routes keep their own limits
+    }));
+
   it('counts malformed bodies, which are rejected before the route', () =>
     withApp(async (url) => {
       const bad = () =>

@@ -19,7 +19,6 @@ const settings = (extra: Partial<GameSettings> = {}): GameSettings => ({
   currentTurn: null,
   status: 'TRADES_OPEN',
   statusChangedAt: null,
-  subsPerRound: 4,
   tradesPerRound: 4,
   maxPerClub: 4,
   budget: 100,
