@@ -2,7 +2,7 @@
 // Routes that take an email answer 202 the same way whether or not it has an account; the lookups and the
 // email run after the response (runInBackground), so timing doesn't tell either.
 import { hash } from '@node-rs/argon2';
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { prisma } from '../db.js';
 import { baseUrl } from '../lib/app-url.js';
 import { runInBackground } from '../lib/background.js';
@@ -10,14 +10,45 @@ import { sendEmail } from '../lib/email/index.js';
 import { AppError, Validation, parseOrThrow } from '../lib/errors.js';
 import { isUniqueError } from '../lib/http.js';
 import { emailOnlySchema, resetPasswordSchema, signupSchema, tokenSchema } from '../shared/accounts.js';
-import { consumeEmailToken, inCooldown, issueEmailToken } from './email-tokens.js';
+import { EMAIL_TOKEN_TTL_MS, consumeEmailToken, inCooldown, issueEmailToken } from './email-tokens.js';
 import { isSeasonTeam } from './season.js';
 import { revokeAllSessions, startSession } from './session.js';
+import { hashToken, signCookieValue, verifyCookieValue } from './tokens.js';
 
 export const accountFlowsRouter = Router();
 
 const CHECK_EMAIL = { ok: true, message: 'Check your email.' };
 const LINK_INVALID = 'This link no longer works. Ask for a new one.';
+
+/*
+ * The sign-up browser. Someone could sign up with another person's email and pick the password; if the owner
+ * then opened the verify link and was signed straight in, they would be using an account whose password a
+ * stranger knows. So sign-up leaves a signed cookie (a hash of the email, never the email itself) in the
+ * browser that signed up, and the verify link signs in only there. Anywhere else it confirms the email, clears
+ * the password chosen at sign-up (so a stranger who chose it loses access at once) and answers with a one-time
+ * reset token: the verify page asks the owner to choose a password right away (POST /reset).
+ */
+const SIGNUP_COOKIE = 'signup_device';
+const SIGNUP_AUDIENCE = 'signup-device';
+const SIGNUP_TTL_SECONDS = EMAIL_TOKEN_TTL_MS.VERIFY_EMAIL / 1000;
+const signupCookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === 'production',
+  sameSite: 'lax' as const,
+  path: '/api/auth',
+};
+
+function markSignupDevice(res: Response, email: string) {
+  res.cookie(SIGNUP_COOKIE, signCookieValue({ e: hashToken(email) }, SIGNUP_AUDIENCE, SIGNUP_TTL_SECONDS), {
+    ...signupCookieOptions,
+    maxAge: SIGNUP_TTL_SECONDS * 1000,
+  });
+}
+
+function isSignupDevice(req: Request, email: string): boolean {
+  const payload = verifyCookieValue(req.cookies?.[SIGNUP_COOKIE], SIGNUP_AUDIENCE);
+  return typeof payload?.['e'] === 'string' && payload['e'] === hashToken(email);
+}
 
 const link = (path: string, token: string) => `${baseUrl()}${path}?token=${encodeURIComponent(token)}`;
 const firstNameOf = (user: { firstName: string | null; name: string }) => user.firstName ?? user.name.split(' ')[0] ?? '';
@@ -70,6 +101,8 @@ accountFlowsRouter.post('/signup', async (req, res) => {
       if (!isUniqueError(err)) throw err;
     }
   });
+  // Set for every sign-up, new email or not, so the answer still tells nothing.
+  markSignupDevice(res, email);
   res.status(202).json(CHECK_EMAIL);
 });
 
@@ -78,10 +111,25 @@ accountFlowsRouter.post('/verify', async (req, res) => {
   const userId = parsed.success ? await consumeEmailToken(parsed.data.token, 'VERIFY_EMAIL') : null;
   const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
   if (!user || user.status !== 'ACTIVE') throw new AppError(400, LINK_INVALID);
-  const verified = user.emailVerifiedAt
-    ? user
-    : await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
-  res.json({ user: await startSession(res, verified) });
+  const sameDevice = isSignupDevice(req, user.email);
+  res.clearCookie(SIGNUP_COOKIE, signupCookieOptions);
+  if (sameDevice) {
+    const verified = user.emailVerifiedAt
+      ? user
+      : await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+    res.json({ user: await startSession(res, verified) });
+    return;
+  }
+  if (user.emailVerifiedAt) {
+    // Already verified (an old link): nothing to confirm or clear; the owner signs in as usual.
+    res.json({ verified: true });
+    return;
+  }
+  // Another browser: confirm the email, drop the sign-up password and let the owner set one now.
+  await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date(), passwordHash: null } });
+  await revokeAllSessions(user.id);
+  const resetToken = await issueEmailToken(user.id, 'RESET_PASSWORD');
+  res.json({ verified: true, resetToken });
 });
 
 accountFlowsRouter.post('/resend-verification', async (req, res) => {

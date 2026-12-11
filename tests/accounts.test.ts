@@ -1,6 +1,7 @@
 // Phase 3 account flows against a fake Prisma client (vi.mock of src/db.js): sign-up without enumeration,
 // single-use email links, the resend cooldown, unverified sign-in, reset revoking sessions, Google linking
-// (including the pre-registration takeover case), the pending Google cookie, and the /api/account routes.
+// (including the pre-registration takeover case), the sign-up browser cookie that limits the verify link's
+// sign-in, the pending Google cookie, and the /api/account routes.
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { hash } from '@node-rs/argon2';
@@ -63,6 +64,7 @@ beforeEach(() => {
   vi.spyOn(console, 'info').mockImplementation((msg: unknown) => void logged.push(String(msg)));
 });
 afterEach(() => {
+  clientIp = undefined;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -137,6 +139,34 @@ describe('POST /api/auth/signup', () => {
     expect(stored).toMatchObject({ purpose: 'VERIFY_EMAIL', tokenHash: tokens.hashToken(lastLinkToken()!) });
   });
 
+  it('marks the browser that signed up, for a new and a registered email alike', async () => {
+    clientIp = '203.0.113.10'; // its own sign-up rate-limit bucket
+    m('user').findUnique.mockResolvedValue(null);
+    m('user').create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: 9, ...data }));
+    const fresh = await call('POST', '/api/auth/signup', signup);
+    m('user').findUnique.mockResolvedValue(user());
+    const known = await call('POST', '/api/auth/signup', signup);
+
+    for (const res of [fresh, known]) {
+      const cookie = res.headers.getSetCookie().find((c) => c.startsWith('signup_device='))!;
+      expect(cookie).toMatch(/HttpOnly/i);
+      expect(cookie).toMatch(/Path=\/api\/auth(;|$)/);
+      expect(cookie).toMatch(/SameSite=Lax/i);
+      expect(cookie).toMatch(/Max-Age=86400/);
+      // A signed hash of the email, never the address itself.
+      expect(decodeURIComponent(cookie)).not.toMatch(/nikos/i);
+      const payload = tokens.verifyCookieValue(cookie.split(';')[0]!.slice('signup_device='.length), 'signup-device');
+      expect(payload?.['e']).toBe(tokens.hashToken('nikos@example.com'));
+    }
+  });
+
+  it('sets no cookie for a refused sign-up', async () => {
+    clientIp = '203.0.113.11';
+    const res = await call('POST', '/api/auth/signup', { ...signup, terms: false });
+    expect(res.status).toBe(400);
+    expect(setCookies(res)).not.toMatch(/signup_device/);
+  });
+
   it('answers a registered email exactly the same, and emails that address a reset link instead', async () => {
     m('user').findUnique.mockResolvedValue(user());
     const res = await call('POST', '/api/auth/signup', signup);
@@ -179,12 +209,14 @@ describe('email links', () => {
     ...over,
   });
 
-  it('verify: uses the token once, marks the email verified and signs in', async () => {
+  const signupDevice = (email: string) => `signup_device=${tokens.signCookieValue({ e: tokens.hashToken(email) }, 'signup-device', 3600)}`;
+
+  it('verify: uses the token once, marks the email verified and signs in the browser that signed up', async () => {
     m('emailToken').findUnique.mockResolvedValue(row());
     m('emailToken').updateMany.mockResolvedValue({ count: 1 });
     m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
     m('user').update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => user(data));
-    const res = await call('POST', '/api/auth/verify', { token: TOKEN });
+    const res = await call('POST', '/api/auth/verify', { token: TOKEN }, [signupDevice('nikos@example.com')]);
     expect(res.status).toBe(200);
     expect(m('emailToken').updateMany).toHaveBeenCalledWith({
       where: { id: 3, usedAt: null, expiresAt: { gt: expect.any(Date) } },
@@ -192,6 +224,50 @@ describe('email links', () => {
     });
     expect(m('user').update.mock.calls[0]![0].data).toEqual({ emailVerifiedAt: expect.any(Date) });
     expect(setCookies(res)).toMatch(/access_token=.+refresh_token=/s);
+    expect(cookieValue(res, 'signup_device')).toBe('signup_device=');
+    expect((await json(res)).user).toMatchObject({ id: 5 });
+  });
+
+  it.each([
+    ['no sign-up cookie (another browser)', []],
+    ['a cookie for another email', ['other@example.com']],
+    ['a forged cookie', ['forged']],
+  ] as const)(
+    'verify with %s confirms the email, clears the sign-up password and hands out a set-password token, but signs nobody in',
+    async (_label, cookieFor) => {
+      // The case this guards: a stranger signed up with your email and chose the password; you open the link.
+      m('emailToken').findUnique.mockResolvedValue(row());
+      m('emailToken').updateMany.mockResolvedValue({ count: 1 });
+      m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
+      m('user').update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => user(data));
+      const cookies = cookieFor.map((value) => (value === 'forged' ? 'signup_device=forged' : signupDevice(value)));
+      const res = await call('POST', '/api/auth/verify', { token: TOKEN }, cookies);
+      expect(res.status).toBe(200);
+      const body = await json(res);
+      expect(body).toEqual({ verified: true, resetToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+      // The stranger's password stops working at once, and any session is gone.
+      expect(m('user').update.mock.calls[0]![0].data).toEqual({ emailVerifiedAt: expect.any(Date), passwordHash: null });
+      expect(m('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
+      // The token is a normal single-use reset token: only its hash is stored.
+      expect(m('emailToken').create.mock.calls[0]![0].data).toMatchObject({
+        userId: 5,
+        purpose: 'RESET_PASSWORD',
+        tokenHash: tokens.hashToken(body['resetToken'] as string),
+      });
+      expect(setCookies(res)).not.toMatch(/access_token=[^;]|refresh_token=[^;]/);
+      expect(m('refreshToken').create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('verify of an already verified account from another browser changes nothing and hands out no token', async () => {
+    m('emailToken').findUnique.mockResolvedValue(row());
+    m('emailToken').updateMany.mockResolvedValue({ count: 1 });
+    m('user').findUnique.mockResolvedValue(user());
+    const res = await call('POST', '/api/auth/verify', { token: TOKEN });
+    expect(await json(res)).toEqual({ verified: true });
+    expect(m('user').update).not.toHaveBeenCalled();
+    expect(m('emailToken').create).not.toHaveBeenCalled();
+    expect(setCookies(res)).not.toMatch(/access_token=[^;]/);
   });
 
   it.each([
