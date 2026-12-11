@@ -186,6 +186,7 @@ export interface Dashboard {
     statusChangedAt: string | null;
     nextLock: { id: number; number: number; lockAt: string; round: { number: number; name: string } } | null;
   };
+  newMessages: number;
   scoreCheck: {
     count: number;
     games: { gameCode: string; homeScore: number; awayScore: number; summedHome: number; summedAway: number }[];
@@ -361,4 +362,39 @@ export interface Prize {
   imageUrl: string | null;
   sortOrder: number;
   seasonCode: string;
+}
+
+// ---------------------------------------------------------------------------
+// Player app content (Phase 4)
+// ---------------------------------------------------------------------------
+
+export type ContactTopic = 'RULES' | 'ACCOUNT' | 'SCORE_OR_PRICE' | 'PRIZES' | 'OTHER';
+export type ContactStatus = 'NEW' | 'HANDLED';
+
+export interface ContactMessage {
+  id: number;
+  userId: number | null;
+  name: string;
+  email: string;
+  topic: ContactTopic;
+  message: string;
+  status: ContactStatus;
+  handledAt: string | null;
+  handledBy: number | null;
+  createdAt: string;
+  user: { id: number; name: string; email: string } | null;
+  handler: { id: number; name: string } | null;
+}
+
+export interface ContentSection {
+  id: number;
+  page: 'rules';
+  anchor: string;
+  heading: string;
+  body: string;
+  sortOrder: number;
+  updatedBy: number | null;
+  createdAt: string;
+  updatedAt: string;
+  editor?: { id: number; name: string } | null;
 }

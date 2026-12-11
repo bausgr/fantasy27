@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { initials, seasonLabel } from '@/lib/format';
+import { useMessagesStore } from '@/stores/messages';
 import { useSeasonStore } from '@/stores/season';
 import { useSessionStore } from '@/stores/session';
 
@@ -30,6 +31,14 @@ const NAV = [
       { to: '/jobs', label: 'Jobs', icon: 'fa-list-check' },
     ],
   },
+  {
+    id: 'player-app',
+    label: 'Player app',
+    items: [
+      { to: '/messages', label: 'Messages', icon: 'fa-envelope' },
+      { to: '/rules', label: 'Rules text', icon: 'fa-book' },
+    ],
+  },
   { id: 'accounts', label: 'Accounts', items: [{ to: '/users', label: 'Users', icon: 'fa-user-gear' }] },
 ] as const;
 
@@ -37,6 +46,7 @@ const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
 const season = useSeasonStore();
+const messages = useMessagesStore();
 void season.load();
 
 const navOpen = ref(false);
@@ -70,7 +80,9 @@ watch(
   () => {
     navOpen.value = false;
     menuOpen.value = false;
+    void messages.refresh();
   },
+  { immediate: true },
 );
 
 function onKeydown(event: KeyboardEvent) {
@@ -134,6 +146,10 @@ async function signOut() {
                 :aria-current="isActive(item.to) ? 'page' : undefined"
               >
                 <i class="fa-solid w-5 text-center" :class="item.icon" aria-hidden="true"></i>{{ item.label }}
+                <span
+                  v-if="item.to === '/messages' && messages.newCount > 0"
+                  class="num ml-auto rounded-full bg-brand-400 px-2 py-0.5 text-xs font-semibold text-slate-900"
+                >{{ messages.newCount }}<span class="sr-only"> new</span></span>
               </RouterLink>
             </li>
           </ul>

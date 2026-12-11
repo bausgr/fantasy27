@@ -1,3 +1,4 @@
+import type { RequestHandler } from 'express';
 import { redisCommand, redisUrl } from './redis.js';
 
 /** Every cache key starts with this, so Fantasy27 keys never collide with the rate limiter's (rl:…). */
@@ -46,9 +47,10 @@ async function write(key: string, value: string, ttlSeconds: number, store: Back
 /**
  * Returns the cached value for `key`, or runs `load`, stores its result for `ttlSeconds` and returns it.
  * Values go through JSON (Dates come back as ISO strings), so `load` should return plain JSON data.
- * A Redis failure never breaks the request: it is logged and `load` runs.
+ * `keep` decides whether a result is stored (e.g. not a miss). A Redis failure never breaks the request: it is
+ * logged and `load` runs.
  */
-export async function cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
+export async function cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
   const store = backend();
   const fullKey = CACHE_PREFIX + key;
   try {
@@ -58,6 +60,7 @@ export async function cached<T>(key: string, ttlSeconds: number, load: () => Pro
     console.error('Cache read failed:', (err as Error).message);
   }
   const value = await load();
+  if (!keep(value)) return JSON.parse(JSON.stringify(value ?? null)) as T;
   try {
     await write(fullKey, JSON.stringify(value), ttlSeconds, store);
   } catch (err) {
@@ -97,4 +100,19 @@ export async function invalidate(prefix: string): Promise<void> {
 /** Tests only: empties the in-memory cache. */
 export function clearMemoryCache(): void {
   memory.clear();
+}
+
+/**
+ * Router middleware: once a successful write (any method but GET/HEAD) has been answered, drops the cached keys
+ * under `prefix`, e.g. the player app's `public:` data after a news item or a Turn is saved.
+ */
+export function invalidateOnWrite(prefix: string): RequestHandler {
+  return (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.on('finish', () => {
+        if (res.statusCode < 400) void invalidate(prefix);
+      });
+    }
+    next();
+  };
 }

@@ -1,0 +1,80 @@
+// Labels and formatting for the app shell. Times are shown in the browser's time zone.
+import type { GameStatus } from '~/types/api';
+
+export const STATUS_LABEL: Record<GameStatus, string> = {
+  TRADES_OPEN: 'Trades open',
+  GAME_LOCKED: 'Game locked',
+  SUBS_OPEN: 'Substitutions open',
+};
+
+/** Shorter labels for phones (the full label stays for screen readers). */
+export const STATUS_SHORT: Record<GameStatus, string> = {
+  TRADES_OPEN: 'Trades',
+  GAME_LOCKED: 'Locked',
+  SUBS_OPEN: 'Subs open',
+};
+
+/** The strip colours from the mockup: orange, dark red, yellow. */
+export const STATUS_TONE: Record<GameStatus, string> = {
+  TRADES_OPEN: 'bg-(--orange) text-(--on-orange)',
+  GAME_LOCKED: 'bg-[#4a1d16] text-[#ffd2c9]',
+  SUBS_OPEN: 'bg-[#f2d16b] text-(--on-orange)',
+};
+
+export interface CountdownParts {
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+export function countdownParts(ms: number): CountdownParts {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return {
+    days: Math.floor(total / 86_400),
+    hours: Math.floor((total % 86_400) / 3600),
+    minutes: Math.floor((total % 3600) / 60),
+    seconds: total % 60,
+  };
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** "28:13:05" (hours can pass 24, as in the mockup). */
+export function countdownText(p: CountdownParts): string {
+  return `${p.days * 24 + p.hours}:${pad(p.minutes)}:${pad(p.seconds)}`;
+}
+
+const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** For screen readers, to the minute: "1 day 4 hours 13 minutes", "less than a minute". */
+export function countdownWords(p: CountdownParts): string {
+  const words = [p.days && unit(p.days, 'day'), p.hours && unit(p.hours, 'hour'), p.minutes && unit(p.minutes, 'minute')].filter(Boolean);
+  return words.length ? words.join(' ') : 'less than a minute';
+}
+
+/** "Sat 12 Dec" for a YYYY-MM-DD date (no time zone shift) or an instant. */
+export function formatDay(value: string, options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }): string {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : new Date(value);
+  return date.toLocaleDateString('en-GB', options);
+}
+
+/** "19:45" in the browser's time zone. */
+export function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+}
+
+/** 1 → "1st", 2 → "2nd", 11 → "11th". */
+export function ordinal(n: number): string {
+  const tens = n % 100;
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${suffix}`;
+}
+
+/** A prize's place: "1st", or "4th–10th" for a range. */
+export function placeLabel(rankFrom: number, rankTo: number): string {
+  return rankFrom === rankTo ? ordinal(rankFrom) : `${ordinal(rankFrom)}–${ordinal(rankTo)}`;
+}
+
+/** Only http(s) links leave the app (the API checks too). */
+export const isHttpUrl = (url: string | null | undefined): url is string => !!url && /^https?:\/\//i.test(url);

@@ -36,32 +36,35 @@ enum UserStatus {
 
 /// Admin and game accounts. Only ACTIVE ADMIN users can sign in to the admin panel.
 model User {
-  id                Int            @id @default(autoincrement())
+  id                Int        @id @default(autoincrement())
   name              String
-  email             String         @unique
+  email             String     @unique
   /// argon2id hash.
-  passwordHash      String?        @map("password_hash")
-  role              Role           @default(USER)
-  status            UserStatus     @default(ACTIVE)
+  passwordHash      String?    @map("password_hash")
+  role              Role       @default(USER)
+  status            UserStatus @default(ACTIVE)
   // Sign-up data (filled by the Phase 3 sign-up flow).
-  firstName         String?        @map("first_name")
-  lastName          String?        @map("last_name")
-  countryCode       String?        @map("country_code")
-  dateOfBirth       DateTime?      @map("date_of_birth") @db.Date
+  firstName         String?    @map("first_name")
+  lastName          String?    @map("last_name")
+  countryCode       String?    @map("country_code")
+  dateOfBirth       DateTime?  @map("date_of_birth") @db.Date
   city              String?
-  favouriteTeamCode String?        @map("favourite_team_code")
-  marketingOptIn    Boolean        @default(false) @map("marketing_opt_in")
-  termsAcceptedAt   DateTime?      @map("terms_accepted_at")
-  emailVerifiedAt   DateTime?      @map("email_verified_at")
-  createdAt         DateTime       @default(now()) @map("created_at")
-  updatedAt         DateTime       @updatedAt @map("updated_at")
+  favouriteTeamCode String?    @map("favourite_team_code")
+  marketingOptIn    Boolean    @default(false) @map("marketing_opt_in")
+  termsAcceptedAt   DateTime?  @map("terms_accepted_at")
+  emailVerifiedAt   DateTime?  @map("email_verified_at")
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
 
-  favouriteTeam ElgTeam?       @relation(fields: [favouriteTeamCode], references: [code])
-  refreshTokens RefreshToken[]
-  emailTokens   EmailToken[]
-  oauthAccounts OAuthAccount[]
-  news          News[]
-  jobs          Job[]
+  favouriteTeam   ElgTeam?         @relation(fields: [favouriteTeamCode], references: [code])
+  refreshTokens   RefreshToken[]
+  emailTokens     EmailToken[]
+  oauthAccounts   OAuthAccount[]
+  news            News[]
+  jobs            Job[]
+  contactMessages ContactMessage[] @relation("ContactSender")
+  handledMessages ContactMessage[] @relation("ContactHandler")
+  contentEdits    ContentSection[]
 
   @@map("users")
 }
@@ -512,8 +515,8 @@ model Job {
 
   creator User? @relation(fields: [createdBy], references: [id], onDelete: SetNull)
 
-  @@index([type, createdAt])
   @@unique([type], where: raw("status = 'RUNNING'"), map: "jobs_one_running_per_type")
+  @@index([type, createdAt])
   @@map("jobs")
 }
 
@@ -551,4 +554,66 @@ model Prize {
 
   @@index([seasonCode, sortOrder])
   @@map("prizes")
+}
+
+// ---------------------------------------------------------------------------
+// Player app content (Phase 4)
+// ---------------------------------------------------------------------------
+
+enum ContactTopic {
+  RULES
+  ACCOUNT
+  SCORE_OR_PRICE
+  PRIZES
+  OTHER
+}
+
+enum ContactStatus {
+  NEW
+  HANDLED
+}
+
+/// Messages sent from the player app's Contact page. Listed on the admin panel's Messages page.
+model ContactMessage {
+  id        Int           @id @default(autoincrement())
+  /// Set when the sender was signed in (name and email then come from the account).
+  userId    Int?          @map("user_id")
+  name      String
+  email     String
+  topic     ContactTopic
+  /// Plain text, 20–2000 characters.
+  message   String
+  status    ContactStatus @default(NEW)
+  handledAt DateTime?     @map("handled_at")
+  handledBy Int?          @map("handled_by")
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  user    User? @relation("ContactSender", fields: [userId], references: [id], onDelete: SetNull)
+  handler User? @relation("ContactHandler", fields: [handledBy], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@map("contact_messages")
+}
+
+/// Editable page text (the Rules page for now). The body is plain text: blank lines make paragraphs and
+/// lines starting with "- " make a list. Never HTML. {tokens} are filled in from the game settings.
+model ContentSection {
+  id        Int      @id @default(autoincrement())
+  /// Which page: 'rules'.
+  page      String
+  /// The #anchor on the page, unique per page (e.g. 'scoring').
+  anchor    String
+  heading   String
+  body      String
+  sortOrder Int      @default(0) @map("sort_order")
+  /// User id of the admin who saved last.
+  updatedBy Int?     @map("updated_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  editor User? @relation(fields: [updatedBy], references: [id], onDelete: SetNull)
+
+  @@unique([page, anchor])
+  @@index([page, sortOrder])
+  @@map("content_sections")
 }

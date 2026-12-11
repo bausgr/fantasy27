@@ -1,5 +1,6 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ to?: string; size?: 'md' | 'lg' }>(), { to: '/', size: 'md' });
+// `compact`: below sm only the F27 badge shows; the name stays for screen readers.
+withDefaults(defineProps<{ to?: string; size?: 'md' | 'lg'; compact?: boolean }>(), { to: '/', size: 'md', compact: false });
 </script>
 
 <template>
@@ -9,6 +10,6 @@ withDefaults(defineProps<{ to?: string; size?: 'md' | 'lg' }>(), { to: '/', size
       :class="size === 'lg' ? 'text-2xl px-3 py-2' : 'text-xl px-3 py-1.5'"
       aria-hidden="true"
     >F27</span>
-    <span class="display font-bold" :class="size === 'lg' ? 'text-2xl' : 'text-xl'">Fantasy27</span>
+    <span class="display font-bold" :class="[size === 'lg' ? 'text-2xl' : 'text-xl', { 'sr-only sm:not-sr-only': compact }]">Fantasy27</span>
   </NuxtLink>
 </template>

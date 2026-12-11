@@ -116,6 +116,16 @@ describe('auth guard', () => {
     ['DELETE', '/api/prizes/1'],
     ['GET', '/api/jobs'],
     ['GET', '/api/jobs/1'],
+    ['GET', '/api/contact-messages'],
+    ['GET', '/api/contact-messages/new-count'],
+    ['GET', '/api/contact-messages/1'],
+    ['PATCH', '/api/contact-messages/1'],
+    ['DELETE', '/api/contact-messages/1'],
+    ['GET', '/api/content-sections?page=rules'],
+    ['POST', '/api/content-sections'],
+    ['PUT', '/api/content-sections/order'],
+    ['PATCH', '/api/content-sections/1'],
+    ['DELETE', '/api/content-sections/1'],
   ];
 
   it.each(protectedRoutes)('%s %s needs a session', async (method, path) => {

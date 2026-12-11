@@ -103,3 +103,24 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 .prose-f27 p { margin: 0.6rem 0; }
 .prose-f27 ul { margin: 0.6rem 0; padding-left: 1.2rem; list-style: disc; }
 .prose-f27 li { margin: 0.25rem 0; }
+
+/* App shell (Phase 4): fixed sidebar from lg up, live marker, countdown tick, crest fallback, availability bars. */
+.sidebar { width: 16rem; }
+.nav-link[aria-current='page'] { background: var(--panel-2); color: var(--text); box-shadow: inset 3px 0 0 var(--orange); }
+.live { display: inline-flex; align-items: center; gap: 0.35rem; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #ff9b9b; }
+.live-dot { width: 8px; height: 8px; border-radius: 999px; background: #ff5c5c; }
+.crest-fallback {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--panel-2); color: var(--muted); font-family: 'Barlow Condensed'; font-weight: 700; font-size: 0.8rem;
+}
+.avail { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.avail-track { position: relative; width: 64px; height: 6px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+.avail-fill { position: absolute; inset: 0 auto 0 0; }
+.avail-label { font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .tick { animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes tick-in { from { transform: translateY(40%); opacity: 0; } }
+  .live-dot { animation: live-pulse 1.6s ease-in-out infinite; }
+  @keyframes live-pulse { 50% { opacity: 0.35; } }
+}
+dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(20rem, 100vw); max-width: none; }

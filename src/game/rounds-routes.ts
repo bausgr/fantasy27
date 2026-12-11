@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { invalidateOnWrite } from '../lib/cache.js';
 import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
 import { dateOnly, idParam, isNotFound, isUniqueError, optionalDateTime, requiredInt, seasonCode } from '../lib/http.js';
 import { startJob } from '../jobs/runner.js';
@@ -12,11 +13,11 @@ import { DEFAULT_COMPETITION } from './rules.js';
 
 /** /api/rounds: Rounds (matchdays) with their Turns (game days) and games. */
 export const roundsRouter = Router();
-roundsRouter.use(requireAuth, requireAdmin);
+roundsRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'));
 
 /** /api/turns: Turns, and moving a game to another Turn. */
 export const turnsRouter = Router();
-turnsRouter.use(requireAuth, requireAdmin);
+turnsRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'));
 
 const roundQuery = z.object({ season: seasonCode.optional() });
 
