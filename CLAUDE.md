@@ -52,4 +52,4 @@ Read `docs/architecture.md` before changing routes, auth, security middleware or
 
 ## Previews
 
-Screenshots of the running admin panel (seeded admin, synced data) live in `previews/`; player app mockup screenshots are in `design/mockups/previews/`: `<page>-desktop.png` (1440×900) and `<page>-phone.png` (390×844). Regenerate after visual changes (Playwright MCP; delete the `.playwright-mcp/` folder it leaves).
+Screenshots of the running admin panel (seeded admin, synced data) live in `previews/`; the real player app pages in `previews/app/` (made with a throwaway `preview-user@example.com` account, deleted afterwards; `signup-google` is missing until Google is configured); player app mockup screenshots are in `design/mockups/previews/`: `<page>-desktop.png` (1440×900) and `<page>-phone.png` (390×844). Regenerate after visual changes (Playwright MCP; delete the `.playwright-mcp/` folder it leaves).
