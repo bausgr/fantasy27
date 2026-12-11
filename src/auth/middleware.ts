@@ -40,3 +40,17 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction) {
   }
   next();
 }
+
+/**
+ * For public routes that do more for a signed-in player: the user behind a valid access token (active and
+ * verified), else null. Never answers the request itself.
+ */
+export async function optionalUser(req: Request): Promise<{ id: number; name: string; email: string } | null> {
+  const payload = verifyAccessToken(req.cookies?.[ACCESS_COOKIE]);
+  if (!payload) return null;
+  const user = await prisma.user.findUnique({
+    where: { id: Number(payload.sub) },
+    select: { id: true, name: true, email: true, status: true, emailVerifiedAt: true },
+  });
+  return user && canSignIn(user) ? { id: user.id, name: user.name, email: user.email } : null;
+}

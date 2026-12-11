@@ -126,6 +126,7 @@ gameSettingsRouter.patch('/', async (req, res) => {
     throw err;
   } finally {
     await invalidate('settings:');
+    await invalidate('public:');
   }
   res.json(await loadGameSettings());
 });

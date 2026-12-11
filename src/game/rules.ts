@@ -89,3 +89,25 @@ export const AVAILABILITY_LABEL: Readonly<Record<AvailabilityStatus, string>> = 
 
 /** The time zone used to split a Round's games into game days (Turns). */
 export const TURN_TIME_ZONE = 'Europe/Madrid';
+
+/** The PIR actions as shown on the Rules page (the formula itself is pirFromStats in scoring.ts). */
+export const PIR_ACTIONS: readonly { action: string; points: number }[] = [
+  { action: 'Point scored', points: 1 },
+  { action: 'Rebound', points: 1 },
+  { action: 'Assist', points: 1 },
+  { action: 'Steal', points: 1 },
+  { action: 'Block made', points: 1 },
+  { action: 'Foul drawn', points: 1 },
+  { action: 'Turnover', points: -1 },
+  { action: 'Shot blocked by an opponent', points: -1 },
+  { action: 'Foul committed', points: -1 },
+  { action: 'Missed shot', points: -1 },
+  { action: 'Missed free throw', points: -1 },
+];
+
+/** Head coach points by the margin of his team's result (scored from Phase 6; shown on the Rules page now). */
+export const COACH_BANDS: readonly { result: string; win: number; loss: number }[] = [
+  { result: 'By 1 to 10 points, or in overtime', win: 10, loss: -5 },
+  { result: 'By 11 to 20 points', win: 20, loss: -10 },
+  { result: 'By 21 points or more', win: 25, loss: -20 },
+];

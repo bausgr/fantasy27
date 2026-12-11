@@ -3,8 +3,9 @@ import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { invalidateOnWrite } from '../lib/cache.js';
 import { NotFound, parseOrThrow, Validation } from '../lib/errors.js';
-import { idParam, isNotFound, isUniqueError, listQuery, optionalDateTime, optionalHttpUrl, optionalText, pageInfo, requiredInt, seasonCode } from '../lib/http.js';
+import { idParam, isNotFound, isUniqueError, listQuery, optionalDateTime, optionalImageUrl, optionalText, pageInfo, requiredInt, seasonCode } from '../lib/http.js';
 import { defaultSeason } from './fields.js';
 
 // ---------------------------------------------------------------------------
@@ -12,7 +13,7 @@ import { defaultSeason } from './fields.js';
 // ---------------------------------------------------------------------------
 
 export const newsRouter = Router();
-newsRouter.use(requireAuth, requireAdmin);
+newsRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'));
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -70,7 +71,7 @@ const newsFields = z.object({
   ),
   summary: optionalText(300),
   body: z.string().trim().min(1, 'Write the text.').max(20_000),
-  imageUrl: optionalHttpUrl(),
+  imageUrl: optionalImageUrl(),
   publishedAt: optionalDateTime,
 });
 const newsUpdate = newsFields.partial();
@@ -121,7 +122,7 @@ newsRouter.delete('/:id', async (req, res) => {
 // ---------------------------------------------------------------------------
 
 export const prizesRouter = Router();
-prizesRouter.use(requireAuth, requireAdmin);
+prizesRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'));
 
 const prizesQuery = z.object({ season: seasonCode.optional() });
 
@@ -136,7 +137,7 @@ const prizeFields = z.object({
   description: optionalText(2000),
   rankFrom: requiredInt(1, 1_000_000),
   rankTo: requiredInt(1, 1_000_000),
-  imageUrl: optionalHttpUrl(),
+  imageUrl: optionalImageUrl(),
   sortOrder: requiredInt(0, 1000),
   seasonCode,
 });

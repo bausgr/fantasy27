@@ -1,4 +1,4 @@
-import type { AvailabilityStatus, GamePosition, GameStatus, JobStatus, RoundStatus, TurnStatus } from '@/api/types';
+import type { AvailabilityStatus, ContactTopic, GamePosition, GameStatus, JobStatus, RoundStatus, TurnStatus } from '@/api/types';
 
 /** Mirrors src/game/rules.ts (the API also sends `availability` with each game player). */
 export const AVAILABILITY: readonly { value: AvailabilityStatus; label: string; bar: number }[] = [
@@ -98,3 +98,18 @@ const tipOffFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'num
 
 /** Tip-off in the browser's time zone, e.g. "Fri 4 Dec, 21:15". */
 export const formatTipOff = (iso: string | null | undefined) => (iso ? tipOffFmt.format(new Date(iso)) : '—');
+
+/** Contact form topics, as the player app words them. */
+export const CONTACT_TOPIC_LABEL: Record<ContactTopic, string> = {
+  RULES: 'Rules and scoring',
+  ACCOUNT: 'My account',
+  SCORE_OR_PRICE: 'A wrong score or price',
+  PRIZES: 'Prizes',
+  OTHER: 'Something else',
+};
+
+/** Image hosts the player app loads from (same list as src/shared/images.ts; the API checks it). */
+export const IMAGE_HOSTS_HINT = 'An https link on media-cdn.incrowdsports.com or media-cdn.cortextech.io: the player app shows images from these hosts only.';
+
+/** Tokens a Rules section may use; the player app fills them in from the game settings. */
+export const CONTENT_TOKENS = ['{budget}', '{maxPerClub}', '{subsPerRound}', '{tradesPerRound}', '{lateJoinPerRound}', '{formations}'] as const;

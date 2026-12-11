@@ -3,6 +3,7 @@
 // change, CSRF, rate limits and auth. Nuxt has no API routes of its own.
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
+import { IMAGE_HOSTS } from './src/shared/images';
 
 const production = process.env.NODE_ENV === 'production';
 
@@ -73,7 +74,9 @@ export default defineNuxtConfig({
         'font-src': ["'self'", 'data:'],
         'form-action': ["'self'"],
         'frame-ancestors': ["'none'"],
-        'img-src': ["'self'", 'data:'],
+        // Crests, headshots, news and prize images from the EuroLeague image CDNs (approved by Chris 2026-12-11);
+        // the admin image fields accept only these hosts too (src/shared/images.ts).
+        'img-src': ["'self'", 'data:', ...IMAGE_HOSTS.map((host) => `https://${host}`)],
         'object-src': ["'none'"],
         'script-src-attr': ["'none'"],
         'script-src': ["'self'", "'strict-dynamic'", "'nonce-{{nonce}}'"],
