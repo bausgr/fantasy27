@@ -1,0 +1,216 @@
+// The team builder's working copy: the saved team, the draft and every move. Moves run through the shared
+// rules (src/shared/team-rules.ts) at once on the page; the server checks the same rules on every draft it keeps
+// and on Save. Drafts are sent at most once a second; Save sends the whole team. Browser only (onMounted).
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
+import {
+  applyBuy,
+  applyCaptain,
+  applyFormation,
+  applySell,
+  applySwap,
+  evaluate,
+  randomFill,
+  type Draft,
+  type Evaluation,
+  type MoveResult,
+  type TeamContext,
+  type TeamPlayer,
+} from '@shared/team-rules';
+import type { TeamPlayerView, UserteamState } from '@shared/userteams';
+import { ApiError, apiRequest } from '~/composables/useApi';
+
+export const DRAFT_SYNC_MS = 1000;
+
+const ids = (d: Draft | null) => (d ? d.slots.map((s) => s.playerId).filter((id): id is number => id !== null) : []);
+
+/** Same players in the same roles, same captain. */
+export function sameTeam(a: Draft | null, b: Draft | null): boolean {
+  if (!a || !b) return a === b;
+  if (a.captainPlayerId !== b.captainPlayerId || a.slots.length !== b.slots.length) return false;
+  return a.slots.every((s, i) => s.playerId === b.slots[i]!.playerId && s.role === b.slots[i]!.role);
+}
+
+/** The first rule message of a failed request, or its error message. */
+export function errorText(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) return err.rules[0]?.message ?? err.message;
+  return err instanceof Error ? err.message : fallback;
+}
+
+export function useTeamDraft(teamId: () => number) {
+  const state = shallowRef<UserteamState | null>(null);
+  const draft = shallowRef<Draft | null>(null);
+  const players = shallowRef(new Map<number, TeamPlayerView>());
+  const loadError = ref('');
+  /** A problem keeping the draft on the server (shown next to Save). */
+  const syncError = ref('');
+  const saving = ref(false);
+
+  function addPlayers(list: readonly TeamPlayerView[]) {
+    const next = new Map(players.value);
+    for (const p of list) next.set(p.id, p);
+    players.value = next;
+  }
+
+  const ctx = computed<TeamContext | null>(() => {
+    const s = state.value;
+    if (!s) return null;
+    const rules = new Map<number, TeamPlayer>();
+    for (const p of players.value.values()) rules.set(p.id, { id: p.id, position: p.position, teamCode: p.teamCode, price: p.price, active: p.active });
+    return {
+      status: s.status,
+      saved: s.team.saved ? { slots: s.saved.slots, captainPlayerId: s.saved.captainPlayerId } : null,
+      startBank: s.team.saved ? s.team.bank : s.team.budget,
+      roundBasePlayerIds: s.roundBase ? ids(s.roundBase) : null,
+      tradesLimit: s.tradesLimit,
+      maxPerClub: s.maxPerClub,
+      formations: s.formations,
+      players: rules,
+      played: new Set(s.playedPlayerIds),
+    };
+  });
+
+  const evaluation = computed<Evaluation | null>(() => (draft.value && ctx.value ? evaluate(draft.value, ctx.value) : null));
+  const dirty = computed(() => !!state.value && !sameTeam(draft.value, state.value.saved));
+  const status = computed(() => state.value?.status ?? null);
+  const isNewTeam = computed(() => !!state.value && !state.value.team.saved);
+  /** Buying and selling: trades open (a team never saved also only then). */
+  const canTrade = computed(() => status.value === 'TRADES_OPEN');
+  /** Swaps, formation and captain: any open status, once the team exists (a new team picks while trades are open). */
+  const canEdit = computed(() => {
+    if (!state.value || status.value === 'GAME_LOCKED') return false;
+    return state.value.team.saved || status.value === 'TRADES_OPEN';
+  });
+  const played = computed(() => new Set(state.value?.playedPlayerIds ?? []));
+
+  async function load() {
+    loadError.value = '';
+    try {
+      const next = await apiRequest<UserteamState>(`/api/userteams/${teamId()}`);
+      players.value = new Map(next.players.map((p) => [p.id, p]));
+      state.value = next;
+      draft.value = next.draft ?? next.saved;
+      syncError.value = '';
+    } catch (err) {
+      loadError.value = errorText(err, 'Your team could not be loaded.');
+    }
+  }
+
+  // --- Keeping the draft on the server -------------------------------------------------------------
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending = false;
+
+  function schedule() {
+    pending = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => void flush(), DRAFT_SYNC_MS);
+  }
+
+  async function flush() {
+    clearTimeout(timer);
+    if (!pending || !draft.value) return;
+    pending = false;
+    const sent = draft.value;
+    try {
+      if (state.value && sameTeam(sent, state.value.saved)) {
+        await apiRequest<void>(`/api/userteams/${teamId()}/draft`, { method: 'DELETE' });
+      } else {
+        const res = await apiRequest<{ evaluation: Evaluation; players: TeamPlayerView[] }>(`/api/userteams/${teamId()}/draft`, {
+          method: 'PUT',
+          body: sent as unknown as Record<string, unknown>,
+        });
+        addPlayers(res.players);
+      }
+      syncError.value = '';
+    } catch (err) {
+      syncError.value = errorText(err, 'Your changes could not be kept. Try again.');
+      // The window closed or another device saved: start again from the server's team.
+      if (err instanceof ApiError && err.status === 409) await load().then(() => (syncError.value = errorText(err, '')));
+    }
+  }
+
+  onBeforeUnmount(() => {
+    if (pending) void flush();
+  });
+
+  // --- Moves ---------------------------------------------------------------------------------------
+  /** Applies a move; returns the rule's message when it is refused. */
+  function apply(move: (d: Draft, c: TeamContext) => MoveResult): string | null {
+    if (!draft.value || !ctx.value) return 'Your team is still loading.';
+    const result = move(draft.value, ctx.value);
+    if (!result.ok) return result.error.message;
+    draft.value = result.draft;
+    schedule();
+    return null;
+  }
+
+  const buy = (playerId: number, slot?: number) => apply((d, c) => applyBuy(d, playerId, c, slot));
+  const sell = (playerId: number) => apply((d, c) => applySell(d, playerId, c));
+  const swap = (slotA: number, slotB: number) => apply((d, c) => applySwap(d, slotA, slotB, c));
+  const setFormation = (formation: string) => apply((d, c) => applyFormation(d, formation, c));
+  const setCaptain = (playerId: number) => apply((d, c) => applyCaptain(d, playerId, c));
+  const random = () => apply((d, c) => randomFill(d, c));
+
+  /** Trades open: back to the team at the start of the Round. Otherwise: back to the saved team. */
+  const resetTarget = computed<Draft | null>(() => {
+    const s = state.value;
+    if (!s) return null;
+    return s.status === 'TRADES_OPEN' && s.roundBase ? s.roundBase : s.saved;
+  });
+  const canReset = computed(() => canEdit.value && !!resetTarget.value && !sameTeam(draft.value, resetTarget.value));
+
+  function reset() {
+    if (!resetTarget.value) return;
+    draft.value = { ...resetTarget.value, baseVersion: state.value!.team.version };
+    schedule();
+  }
+
+  /** Saves the whole team; returns null on success or the message to show. */
+  async function save(): Promise<string | null> {
+    if (!draft.value) return 'Your team is still loading.';
+    clearTimeout(timer);
+    pending = false;
+    saving.value = true;
+    try {
+      await apiRequest<{ version: number }>(`/api/userteams/${teamId()}/save`, {
+        method: 'POST',
+        body: draft.value as unknown as Record<string, unknown>,
+      });
+      await load();
+      return null;
+    } catch (err) {
+      const message = errorText(err, 'Your team was not saved. Try again.');
+      if (err instanceof ApiError && err.status === 409) await load();
+      return message;
+    } finally {
+      saving.value = false;
+    }
+  }
+
+  return {
+    state,
+    draft,
+    players,
+    evaluation,
+    dirty,
+    status,
+    isNewTeam,
+    canTrade,
+    canEdit,
+    canReset,
+    played,
+    loadError,
+    syncError,
+    saving,
+    load,
+    addPlayers,
+    buy,
+    sell,
+    swap,
+    setFormation,
+    setCaptain,
+    random,
+    reset,
+    save,
+    flush,
+  };
+}

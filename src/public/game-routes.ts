@@ -302,7 +302,6 @@ export async function rulesData() {
       values: {
         budget: plain(settings.budget),
         maxPerClub: String(settings.maxPerClub),
-        subsPerRound: String(settings.subsPerRound),
         tradesPerRound: String(settings.tradesPerRound),
         lateJoinPerRound: plain(settings.lateJoinPerRound),
         formations: EUROLEAGUE.formations.join(', '),

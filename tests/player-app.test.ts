@@ -52,7 +52,6 @@ const settingsRow = (over: Record<string, unknown> = {}) => ({
   currentTurnId: 7,
   status: 'TRADES_OPEN',
   statusChangedAt: new Date('2026-12-10T10:00:00Z'),
-  subsPerRound: 4,
   tradesPerRound: 5,
   maxPerClub: 3,
   budget: new Prisma.Decimal(100),
@@ -286,7 +285,7 @@ describe('public news, prizes and rules', () => {
       await call('GET', '/api/public/rules'),
     );
     expect(body.sections).toEqual([{ anchor: 'play', heading: 'How to play', body: 'Each team has {budget} credits.' }]);
-    expect(body.values).toEqual({ budget: '100', maxPerClub: '3', subsPerRound: '4', tradesPerRound: '5', lateJoinPerRound: '0.3', formations: '2-2-1, 1-2-2, 2-1-2, 1-3-1, 3-1-1' });
+    expect(body.values).toEqual({ budget: '100', maxPerClub: '3', tradesPerRound: '5', lateJoinPerRound: '0.3', formations: '2-2-1, 1-2-2, 2-1-2, 1-3-1, 3-1-1' });
     expect(body.tables.pir).toHaveLength(11);
     expect(body.tables.coach).toHaveLength(3);
     expect(body.tables.availability.at(-1)).toEqual({ status: 'OUT', label: 'Out', value: 0 });

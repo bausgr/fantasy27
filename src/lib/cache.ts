@@ -47,10 +47,11 @@ async function write(key: string, value: string, ttlSeconds: number, store: Back
 /**
  * Returns the cached value for `key`, or runs `load`, stores its result for `ttlSeconds` and returns it.
  * Values go through JSON (Dates come back as ISO strings), so `load` should return plain JSON data.
- * `keep` decides whether a result is stored (e.g. not a miss). A Redis failure never breaks the request: it is
+ * `keep` decides whether a result is stored (e.g. not a miss), or returns the TTL in seconds for that value
+ * (e.g. a short one for a miss). A Redis failure never breaks the request: it is
  * logged and `load` runs.
  */
-export async function cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>, keep: (value: T) => boolean = () => true): Promise<T> {
+export async function cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>, keep: (value: T) => boolean | number = () => true): Promise<T> {
   const store = backend();
   const fullKey = CACHE_PREFIX + key;
   try {
@@ -60,9 +61,10 @@ export async function cached<T>(key: string, ttlSeconds: number, load: () => Pro
     console.error('Cache read failed:', (err as Error).message);
   }
   const value = await load();
-  if (!keep(value)) return JSON.parse(JSON.stringify(value ?? null)) as T;
+  const decision = keep(value);
+  if (decision === false) return JSON.parse(JSON.stringify(value ?? null)) as T;
   try {
-    await write(fullKey, JSON.stringify(value), ttlSeconds, store);
+    await write(fullKey, JSON.stringify(value), typeof decision === 'number' ? decision : ttlSeconds, store);
   } catch (err) {
     console.error('Cache write failed:', (err as Error).message);
   }
@@ -96,6 +98,23 @@ export async function invalidate(prefix: string): Promise<void> {
     console.error('Cache invalidation failed:', (err as Error).message);
   }
 }
+
+/**
+ * Plain key-value access on the same store (Redis, memory in development and tests, nothing in production
+ * without Redis), for data that is not a cache, e.g. team drafts. Keys get the f27: prefix. Errors are thrown:
+ * the caller decides whether a failure matters.
+ */
+export const kv = {
+  /** Whether values are kept at all (false in production without Redis). */
+  enabled: () => backend().kind !== 'none',
+  get: (key: string) => read(CACHE_PREFIX + key, backend()),
+  set: (key: string, value: string, ttlSeconds: number) => write(CACHE_PREFIX + key, value, ttlSeconds, backend()),
+  async delete(key: string): Promise<void> {
+    const store = backend();
+    if (store.kind === 'redis') await redisCommand(store.url, ['DEL', CACHE_PREFIX + key]);
+    else if (store.kind === 'memory') memory.delete(CACHE_PREFIX + key);
+  },
+};
 
 /** Tests only: empties the in-memory cache. */
 export function clearMemoryCache(): void {

@@ -71,16 +71,19 @@ dashboardRouter.get('/dashboard', async (req, res) => {
   const score = (gameCode: string, isHome: boolean) =>
     sums.find((s) => s.gameCode === gameCode && s.isHome === isHome)?._sum.points ?? null;
   const [teams, players, rosters, games, statLines] = lockedCounts;
-  const [game, scoreCheck, newMessages] = await Promise.all([
+  const [game, scoreCheck, newMessages, userteamsTotal, userteamsComplete] = await Promise.all([
     gameState(season),
     scoreMismatches(season),
     prisma.contactMessage.count({ where: { status: 'NEW' } }),
+    prisma.userteam.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: season } }),
+    prisma.userteam.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null } } }),
   ]);
 
   res.json({
     game,
     scoreCheck,
     newMessages,
+    userteams: { total: userteamsTotal, complete: userteamsComplete },
     season,
     games: { played, remaining, total: played + remaining, next: nextGame },
     lastSyncAt: lastSync._max.statsSyncedAt,

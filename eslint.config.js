@@ -3,7 +3,7 @@ import pluginVue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/', 'src/generated/', 'node_modules/', 'coverage/', 'design/', '.scaffold/', '.playwright-mcp/', '.nuxt/', '.output/'] },
+  { ignores: ['dist/', 'src/generated/', 'node_modules/', 'coverage/', 'design/', '.scaffold/', '.playwright-mcp/', '.nuxt/', '.output/', '.claude/'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   ...pluginVue.configs['flat/recommended'],

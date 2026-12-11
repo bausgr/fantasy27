@@ -15,7 +15,6 @@ const rounds: RoundsResponse = {
       number: 16,
       name: 'Round 16',
       phase: 'RS',
-      unlimitedSubs: false,
       unlimitedTrades: false,
       status: 'UPCOMING',
       completedAt: null,

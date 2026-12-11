@@ -1,9 +1,10 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import type { Player, Prisma } from '../generated/prisma/client.js';
-import { NotFound, parseOrThrow, Validation } from '../lib/errors.js';
+import { invalidate, invalidateOnWrite } from '../lib/cache.js';
+import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
 import { idParam, isForeignKeyError, isNotFound, isUniqueError, listQuery, pageInfo, queryBool, seasonCode } from '../lib/http.js';
 import { startJob } from '../jobs/runner.js';
 import { buildGamePlayers } from './builders.js';
@@ -22,7 +23,30 @@ import { AVAILABILITY_LABEL, AVAILABILITY_VALUE, DEFAULT_COMPETITION } from './r
 
 /** /api/game-players: the game's players (price, position, availability) per season. */
 export const gamePlayersRouter = Router();
-gamePlayersRouter.use(requireAuth, requireAdmin);
+gamePlayersRouter.use(requireAuth, requireAdmin, invalidateOnWrite('market:'), afterWrite(syncSlotPrices));
+
+/** Runs `task` once a successful write has been answered (errors are logged, never sent). */
+function afterWrite(task: () => Promise<unknown>): RequestHandler {
+  return (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.on('finish', () => {
+        if (res.statusCode < 400) task().catch((err: unknown) => console.error('Slot price sync failed:', (err as Error).message));
+      });
+    }
+    next();
+  };
+}
+
+/**
+ * Keeps userteam_slots.price equal to the player's current price (Chris, 2026-12-11). One statement with no
+ * input, run after any admin write to game players (price edit, CSV import, build).
+ */
+export async function syncSlotPrices(): Promise<number> {
+  return prisma.$executeRaw`
+    UPDATE "userteam_slots" AS s SET "price" = p."price"
+    FROM "players" AS p
+    WHERE s."player_id" = p."id" AND p."price" IS NOT NULL AND s."price" <> p."price"`;
+}
 
 const include = {
   elgPlayer: { select: { name: true } },
@@ -170,6 +194,7 @@ gamePlayersRouter.delete('/:id', async (req, res) => {
     await prisma.player.delete({ where: { id: id.data } });
   } catch (err) {
     if (isNotFound(err)) throw new NotFound('Game player not found.');
+    if (isForeignKeyError(err)) throw new Conflict('This player is in players\' teams. Set him inactive instead.');
     throw err;
   }
   res.status(204).end();
@@ -180,6 +205,8 @@ gamePlayersRouter.post('/build', async (req, res) => {
   const { season } = parseOrThrow(buildBody, req.body);
   const job = await startJob(prisma, 'build-game-players', req.user?.id, async (report) => {
     const result = await buildGamePlayers(prisma, season, report);
+    await syncSlotPrices();
+    await invalidate('market:');
     return { season, ...result, missingPosition: result.missingPosition.map((m) => ({ ...m })) };
   });
   res.status(202).json(job);

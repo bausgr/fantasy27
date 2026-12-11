@@ -80,12 +80,46 @@ describe('home hero', () => {
     expect(screen.getByText(/The game is locked/)).toBeTruthy();
   });
 
-  it('shows the intro before a Round is set, and My team and Create team to a player', async () => {
+  it('never shows Create team to a player who already has 2 teams, not even while the teams load', async () => {
+    let answer!: () => void;
+    const loaded = new Promise<void>((resolve) => (answer = resolve));
+    const team = (id: number, teamNumber: number) => ({ id, teamNumber, name: `Team ${id}`, favouriteTeamCode: 'OLY', bank: 0, value: 100, saved: true });
+    server.use(
+      http.get(url('/api/userteams'), async () => {
+        await loaded;
+        return HttpResponse.json({ items: [team(7, 1), team(8, 2)], maxTeams: 2, newTeamBudget: 100, roundsPlayed: 0, joiningRound: null, budget: 100, lateJoinPerRound: 0.3, maxPerClub: 4 });
+      }),
+    );
+    show(gameState(), { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' });
+
+    expect(await screen.findByRole('link', { name: 'My team' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Create team/ })).toBeNull();
+    answer();
+    expect(await screen.findByRole('link', { name: /Team 8/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Create team/ })).toBeNull();
+  });
+
+  it('shows the intro before a Round is set, and My team, the player\'s teams and Create team to a player', async () => {
+    server.use(
+      http.get(url('/api/userteams'), () =>
+        HttpResponse.json({
+          items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true }],
+          maxTeams: 2,
+          newTeamBudget: 104.5,
+          roundsPlayed: 0,
+          joiningRound: null,
+          budget: 100,
+          lateJoinPerRound: 0.3,
+          maxPerClub: 4,
+        }),
+      ),
+    );
     show(gameState({ round: null, turn: null, firstGame: null }), { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' });
 
     expect(await screen.findByRole('heading', { level: 1, name: /Your team\.\s*Every game counts\./ })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'My team' }).getAttribute('href')).toBe('/team');
-    expect(screen.getByRole('link', { name: /Create team/ }).textContent).toContain('0 of 2 teams used');
+    expect((await screen.findByRole('link', { name: /Galis Fans/ })).getAttribute('href')).toBe('/team/7');
+    expect(screen.getByRole('link', { name: /Create team/ }).textContent).toContain('1 of 2 teams used');
     expect(screen.queryByRole('link', { name: 'Create account' })).toBeNull();
   });
 });
