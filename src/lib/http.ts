@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Prisma } from '../generated/prisma/client.js';
+import { IMAGE_HOSTS, isAllowedImageUrl } from '../shared/images.js';
 
 /** Prisma: unique constraint violated (e.g. duplicate email or SKU). */
 export function isUniqueError(err: unknown) {
@@ -59,6 +60,10 @@ export const optionalUrl = (max = 500) =>
 /** Optional link that must be a full http(s) URL with a host (for links shown to game users). */
 export const optionalHttpUrl = (max = 500) =>
   optionalText(max).refine((v) => v == null || /^https?:\/\/[^/\\\s]+/i.test(v), 'Use a full link starting with https://.');
+
+/** Optional image link: https on one of the hosts the player app's CSP allows (src/shared/images.ts). */
+export const optionalImageUrl = (max = 500) =>
+  optionalText(max).refine((v) => v == null || isAllowedImageUrl(v), `Use an https link on ${IMAGE_HOSTS.join(' or ')}.`);
 
 /** Required count: '' or null is an error, never a silent 0. */
 export const requiredInt = (min: number, max: number) =>

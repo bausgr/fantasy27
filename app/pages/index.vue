@@ -1,28 +1,144 @@
 <script setup lang="ts">
-// Placeholder start page until the Phase 4 app shell.
+// Home: the countdown to the next lock (or "Games on"), Classic fantasy, Leaders, the Round's games and news.
+// The frame and headings render on the server; the data loads in the browser.
+import { computed } from 'vue';
+import CourtLines from '~/components/CourtLines.vue';
+import NewsCardLink from '~/components/NewsCardLink.vue';
+import GameChip from '~/components/home/GameChip.vue';
+import LeadersTable from '~/components/home/LeadersTable.vue';
+import { useCountdown } from '~/composables/useCountdown';
+import { useGameState } from '~/composables/useGameState';
+import { usePublicContent } from '~/composables/usePublicContent';
 import { useSessionStore } from '~/stores/session';
+import type { HomeData } from '~/types/api';
+import { formatDay, formatTime, isHttpUrl } from '~/utils/game';
 
+definePageMeta({ layout: 'app' });
 useHead({ title: 'EuroLeague fantasy basketball' });
+
 const session = useSessionStore();
+const { state, loaded, refresh } = useGameState();
+const { data: home, loading: homeLoading, error: homeError } = usePublicContent<HomeData>(() => '/api/public/home');
+
+const locked = computed(() => state.value?.status === 'GAME_LOCKED');
+const current = computed(() => (state.value?.round && state.value.turn ? { round: state.value.round, turn: state.value.turn } : null));
+const confirmed = computed(() => !!current.value?.turn.confirmed && !!current.value.turn.lockAt);
+const { parts } = useCountdown(() => (current.value && !locked.value && confirmed.value ? current.value.turn.lockAt : null), refresh);
+const pad = (n: number) => String(n).padStart(2, '0');
+const lockAtText = computed(() => {
+  const at = current.value?.turn.lockAt;
+  return at ? `${formatDay(at, { weekday: 'long', day: 'numeric', month: 'long' })} at ${formatTime(at)}` : '';
+});
+const firstGame = computed(() => state.value?.firstGame ?? null);
+const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make your substitutions before then.' : 'Make your trades before then.'));
 </script>
 
 <template>
-  <section class="court border-b border-(--line)" aria-labelledby="home-title">
+  <section class="court border-b border-(--line)" aria-labelledby="hero-title">
     <CourtLines />
-    <div class="relative mx-auto max-w-[900px] px-4 md:px-6 py-14 md:py-20">
-      <h1 id="home-title" class="display font-extrabold text-6xl md:text-8xl leading-[0.9]">Your team.<br />Every game <span class="text-(--orange)">counts.</span></h1>
-      <p class="mt-5 text-lg max-w-[48ch]">
-        Pick five EuroLeague players, a 6th man, a bench and a coach. Every point they score in a real game counts for your team.
-      </p>
-      <div class="mt-6 flex flex-wrap gap-3">
-        <template v-if="session.user">
-          <NuxtLink to="/welcome" class="btn btn-orange tag">Continue</NuxtLink>
+    <div class="relative mx-auto max-w-[1360px] px-4 md:px-6 py-10 md:py-14 grid gap-10 xl:grid-cols-[1.25fr_1fr] items-end">
+      <div class="min-w-0 min-h-[15rem]">
+        <template v-if="current && locked">
+          <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
+          <p class="display font-extrabold text-6xl md:text-8xl leading-[0.9] mt-2">
+            <span class="live text-[0.5em] align-middle mr-3"><span class="live-dot !w-4 !h-4" aria-hidden="true"></span>Live</span>Games on
+          </p>
+          <p class="mt-4 text-lg max-w-[60ch]">The game is locked: no trades, substitutions or captain changes until this Turn's scores are verified.</p>
         </template>
-        <template v-else>
-          <NuxtLink to="/signup" class="btn btn-orange tag">Create account</NuxtLink>
-          <NuxtLink to="/login" class="btn btn-ghost bg-(--ink)/70">Sign in</NuxtLink>
+        <template v-else-if="current">
+          <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }} locks in</h1>
+          <template v-if="confirmed && parts">
+            <p class="num text-[3.4rem] sm:text-[5.5rem] 2xl:text-[7rem] leading-[0.9] whitespace-nowrap tick" aria-hidden="true">
+              {{ parts.days * 24 + parts.hours }}<span class="text-(--orange)">h</span> {{ pad(parts.minutes) }}<span class="text-(--orange)">m</span> {{ pad(parts.seconds) }}<span class="text-(--orange)">s</span>
+            </p>
+            <p class="sr-only">Turn {{ current.turn.number }} locks on {{ lockAtText }}, at the first tip-off.</p>
+          </template>
+          <p v-else class="num text-[3.4rem] sm:text-[5.5rem] leading-[0.9]">TBC<span class="sr-only">: the lock time is not confirmed yet.</span></p>
+          <p v-if="firstGame" class="mt-4 text-lg">
+            First tip-off: <strong>{{ firstGame.home.name }}</strong> against <strong>{{ firstGame.away.name }}</strong><template v-if="confirmed && firstGame.tipOffAt">, {{ formatDay(firstGame.tipOffAt) }} at {{ formatTime(firstGame.tipOffAt) }}</template><template v-else>, time to be confirmed</template>. {{ beforeLock }}
+          </p>
         </template>
+        <template v-else-if="loaded">
+          <h1 id="hero-title" class="display font-extrabold text-6xl md:text-8xl leading-[0.9]">Your team.<br />Every game <span class="text-(--orange)">counts.</span></h1>
+          <p class="mt-5 text-lg max-w-[48ch]">Pick five EuroLeague players, a 6th man, a bench and a coach. Every point they score in a real game counts for your team.</p>
+        </template>
+        <h1 v-else id="hero-title" class="sr-only">EuroLeague fantasy basketball</h1>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <NuxtLink v-if="session.user" to="/team" class="btn btn-orange tag">My team</NuxtLink>
+          <NuxtLink v-else to="/rules" class="btn btn-orange tag">How to play</NuxtLink>
+          <a v-if="home?.round" href="#round-games" class="btn btn-ghost bg-(--ink)/70">Round {{ home.round.number }} games</a>
+        </div>
       </div>
+
+      <section aria-labelledby="classic-h" class="grid gap-3 min-w-0">
+        <h2 id="classic-h" class="display font-bold text-xl uppercase tracking-wide">Classic fantasy</h2>
+        <div class="min-h-[9.5rem] grid">
+          <NuxtLink v-if="session.checked && session.user" to="/create-team" class="slab bg-(--ink)/85 border-dashed hover:border-(--orange) px-5 py-5 flex flex-col gap-1">
+            <span class="display font-bold text-2xl">+ Create team</span>
+            <!-- Placeholder until teams exist (Phase 5): the count becomes real then. -->
+            <span class="text-sm text-(--muted)">0 of 2 teams used. Team building opens in the next update.</span>
+          </NuxtLink>
+          <div v-else-if="session.checked" class="slab bg-(--ink)/85 px-5 py-5">
+            <p class="display font-bold text-2xl">Play Classic fantasy</p>
+            <p class="text-sm text-(--muted) mt-1">Build up to 2 teams of EuroLeague players and compete in the Global League.</p>
+            <div class="mt-4 flex flex-wrap gap-3">
+              <NuxtLink to="/signup" class="btn btn-orange tag">Create account</NuxtLink>
+              <NuxtLink to="/login" class="btn btn-ghost">Sign in</NuxtLink>
+            </div>
+          </div>
+        </div>
+        <div class="slab bg-(--ink)/85 px-4 py-4 flex flex-col gap-1">
+          <span class="display font-bold text-xl text-(--muted)">Draft leagues</span>
+          <span class="text-sm text-(--muted)">Create or join: coming later</span>
+        </div>
+      </section>
     </div>
   </section>
+
+  <div class="mx-auto max-w-[1360px] px-4 md:px-6 py-10 grid gap-10 xl:grid-cols-[1.25fr_1fr]">
+    <div class="grid gap-10 min-w-0 content-start">
+      <p v-if="homeError" class="slab px-4 py-3" role="alert">{{ homeError }}</p>
+      <section aria-labelledby="leaders">
+        <h2 id="leaders" class="display font-bold text-3xl mb-4">Leaders</h2>
+        <div v-if="home" class="grid gap-4 md:grid-cols-2">
+          <LeadersTable title="Of the night" :subtitle="home.leaders.night ? formatDay(home.leaders.night.date) : undefined" :items="home.leaders.night?.items ?? []" />
+          <LeadersTable :title="home.leaders.round ? `Round ${home.leaders.round.number}` : 'Last Round'" :items="home.leaders.round?.items ?? []" />
+        </div>
+        <p v-else-if="homeLoading" class="text-(--muted)">Loading…</p>
+        <p class="text-sm text-(--muted) mt-3">Fantasy score: PIR plus 10% when the player's team wins.</p>
+      </section>
+
+      <section v-if="home?.round" id="round-games" aria-labelledby="round-games-h" class="scroll-mt-20">
+        <h2 id="round-games-h" class="display font-bold text-3xl mb-4">Round {{ home.round.number }} games</h2>
+        <template v-for="turn in home.round.turns" :key="turn.number">
+          <h3 class="flex items-baseline gap-3 mb-2 mt-4">
+            <span class="display font-bold text-xl">Turn {{ turn.number }}</span>
+            <span class="text-sm text-(--muted)">{{ formatDay(turn.gameDate, { weekday: 'long', day: 'numeric', month: 'long' }) }}</span>
+          </h3>
+          <ul class="grid gap-2">
+            <GameChip v-for="game in turn.games" :key="game.gameCode" :game="game" />
+          </ul>
+        </template>
+        <p class="text-sm text-(--muted) mt-3">Times are in your time zone.</p>
+      </section>
+    </div>
+
+    <section aria-labelledby="news-h" class="min-w-0">
+      <div class="flex items-baseline justify-between mb-4">
+        <h2 id="news-h" class="display font-bold text-3xl">Latest news</h2>
+        <NuxtLink to="/news" class="text-sm font-semibold underline underline-offset-4 hover:text-(--orange)">All news</NuxtLink>
+      </div>
+      <ul v-if="home?.news.length" class="grid gap-3">
+        <li v-for="item in home.news" :key="item.slug"><NewsCardLink :item="item" compact /></li>
+      </ul>
+      <p v-else-if="home" class="text-(--muted)">No news yet.</p>
+      <aside v-if="state?.sponsor" class="mt-6 border border-(--line) px-4 py-6 text-center" aria-label="Sponsor">
+        <p class="text-xs text-(--muted)">Presented by</p>
+        <a v-if="isHttpUrl(state.sponsor.url)" :href="state.sponsor.url" target="_blank" rel="noopener noreferrer sponsored" class="display font-bold text-2xl hover:text-(--orange)">
+          {{ state.sponsor.text }}<span class="sr-only"> (opens in a new tab)</span>
+        </a>
+        <p v-else class="display font-bold text-2xl">{{ state.sponsor.text }}</p>
+      </aside>
+    </section>
+  </div>
 </template>

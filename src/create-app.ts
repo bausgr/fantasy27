@@ -5,6 +5,8 @@ import { accountRouter } from './account/routes.js';
 import { accountFlowsRouter } from './auth/account-flows.js';
 import { googleRouter } from './auth/google.js';
 import { authRouter } from './auth/routes.js';
+import { contactMessagesRouter } from './content/messages-routes.js';
+import { contentSectionsRouter } from './content/sections-routes.js';
 import { dashboardRouter } from './dashboard/routes.js';
 import { newsRouter, prizesRouter } from './game/content-routes.js';
 import { gamePlayersRouter } from './game/players-routes.js';
@@ -17,6 +19,8 @@ import { assertEmailConfig } from './lib/email/index.js';
 import { AppError } from './lib/errors.js';
 import { createLimiter, csrfProtection, issueCsrfCookie, securityHeaders } from './lib/security.js';
 import { playersRouter } from './players/routes.js';
+import { publicContactRouter } from './public/contact-routes.js';
+import { publicGameRouter } from './public/game-routes.js';
 import { publicRouter } from './public/routes.js';
 import { rostersRouter } from './rosters/routes.js';
 import { statLinesRouter } from './stat-lines/routes.js';
@@ -68,6 +72,10 @@ export function createApp(options: AppOptions = {}) {
   app.use(['/api/auth/verify', '/api/auth/reset'], createLimiter({ name: 'links', windowMs: QUARTER, limit: 20 }));
   // Prefix match: also covers /google/callback, /google/pending and /google/complete.
   app.use('/api/auth/google', createLimiter({ name: 'google', windowMs: QUARTER, limit: 20 }));
+  app.use(
+    '/api/public/contact',
+    createLimiter({ name: 'contact', windowMs: 60 * 60_000, limit: 5, message: 'Too many messages from here. Try again in an hour.' }),
+  );
   // API responses carry session data: never let a shared cache store them.
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
@@ -87,6 +95,8 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/auth', googleRouter);
   app.use('/api/account', accountRouter);
   app.use('/api/public', publicRouter);
+  app.use('/api/public', publicGameRouter);
+  app.use('/api/public', publicContactRouter);
   app.use('/api/users', usersRouter);
   app.use('/api', dashboardRouter);
   app.use('/api/teams', teamsRouter);
@@ -101,6 +111,8 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/news', newsRouter);
   app.use('/api/prizes', prizesRouter);
   app.use('/api/jobs', jobsRouter);
+  app.use('/api/contact-messages', contactMessagesRouter);
+  app.use('/api/content-sections', contentSectionsRouter);
 
   // Unknown API routes return JSON, not the static 404 page.
   app.use('/api', (_req, res) => {

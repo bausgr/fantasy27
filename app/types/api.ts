@@ -12,3 +12,90 @@ export interface PublicTeam {
   code: string;
   name: string;
 }
+
+// ---------------------------------------------------------------------------
+// Public game data for the app shell (/api/public)
+// ---------------------------------------------------------------------------
+
+export type GameStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'SUBS_OPEN';
+
+export interface PublicGameTeam {
+  code: string;
+  name: string;
+  shortName: string;
+  crestUrl: string | null;
+}
+
+export interface GameState {
+  status: GameStatus;
+  statusChangedAt: string | null;
+  round: { number: number; name: string; turnCount: number } | null;
+  /** `confirmed: false` = the first game's time isn't confirmed or there is no lock time: show TBC. */
+  turn: { number: number; lockAt: string | null; confirmed: boolean } | null;
+  firstGame: { home: PublicGameTeam; away: PublicGameTeam; tipOffAt: string | null } | null;
+  sponsor: { text: string; url: string | null } | null;
+}
+
+export interface PublicGame {
+  gameCode: string;
+  home: PublicGameTeam;
+  away: PublicGameTeam;
+  tipOffAt: string | null;
+  confirmed: boolean;
+  played: boolean;
+  homeScore: number | null;
+  awayScore: number | null;
+}
+
+export interface Leader {
+  playerCode: string;
+  surname: string;
+  firstName: string;
+  teamCode: string;
+  score: number;
+}
+
+export interface NewsCard {
+  slug: string;
+  title: string;
+  summary: string;
+  imageUrl: string | null;
+  publishedAt: string;
+}
+
+export interface NewsItem extends NewsCard {
+  body: string;
+}
+
+export interface HomeData {
+  round: { number: number; name: string; turns: { number: number; gameDate: string; games: PublicGame[] }[] } | null;
+  leaders: { night: { date: string; items: Leader[] } | null; round: { number: number; items: Leader[] } | null };
+  news: NewsCard[];
+}
+
+export interface NewsPage {
+  items: NewsCard[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pages: number;
+}
+
+export interface PublicPrize {
+  id: number;
+  title: string;
+  description: string | null;
+  rankFrom: number;
+  rankTo: number;
+  imageUrl: string | null;
+}
+
+export interface RulesData {
+  sections: { anchor: string; heading: string; body: string }[];
+  values: Record<string, string>;
+  tables: {
+    pir: { action: string; points: number }[];
+    coach: { result: string; win: number; loss: number }[];
+    availability: { status: string; label: string; value: number }[];
+  };
+}

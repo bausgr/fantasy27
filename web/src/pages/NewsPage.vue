@@ -13,7 +13,7 @@ import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
 import { formatDateTime } from '@/lib/format';
-import { browserTimeZone, fromDateTimeLocal, toDateTimeLocal } from '@/lib/game';
+import { browserTimeZone, fromDateTimeLocal, IMAGE_HOSTS_HINT, toDateTimeLocal } from '@/lib/game';
 import { useToastStore } from '@/stores/toast';
 
 const toast = useToastStore();
@@ -155,7 +155,7 @@ const isScheduled = (item: News) => item.publishedAt !== null && new Date(item.p
           </template>
         </FormField>
       </div>
-      <FormField v-model="form.imageUrl" label="Image URL" type="url" placeholder="https://" :error="save.errors.value['imageUrl']" />
+      <FormField v-model="form.imageUrl" label="Image URL" type="url" placeholder="https://" :hint="IMAGE_HOSTS_HINT" :error="save.errors.value['imageUrl']" />
       <div>
         <FormField v-model="form.publishedAt" label="Publish at" type="datetime-local" :hint="`Your time zone: ${timeZone}.`" :error="save.errors.value['publishedAt']" />
         <button type="button" class="mt-1 text-sm font-medium text-brand-700 hover:underline" @click="publishNow">Now</button>

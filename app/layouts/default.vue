@@ -16,7 +16,7 @@ async function signOut() {
 <template>
   <header class="border-b border-(--line) bg-(--ink)">
     <div class="mx-auto max-w-[900px] px-4 md:px-6 h-16 flex items-center gap-1">
-      <AppLogo :to="session.user ? '/welcome' : '/'" class="mr-auto" />
+      <AppLogo to="/" class="mr-auto" />
       <nav v-if="session.checked" aria-label="Main" class="flex">
         <template v-if="session.user">
           <NuxtLink

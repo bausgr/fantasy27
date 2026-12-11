@@ -8,6 +8,7 @@ import FormMessage from '@/components/FormMessage.vue';
 import LoadState from '@/components/LoadState.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import { useSubmit } from '@/composables/useSubmit';
+import { IMAGE_HOSTS_HINT } from '@/lib/game';
 import { seasonLabel } from '@/lib/format';
 import { textForm } from '@/lib/forms';
 import { useSeasonStore } from '@/stores/season';
@@ -131,7 +132,7 @@ const ranks = (p: Prize) => (p.rankFrom === p.rankTo ? `#${p.rankFrom}` : `#${p.
         </FormField>
       </div>
       <div class="sm:col-span-3">
-        <FormField v-model="form.imageUrl" label="Image URL" type="url" placeholder="https://" :error="save.errors.value['imageUrl']" />
+        <FormField v-model="form.imageUrl" label="Image URL" type="url" placeholder="https://" :hint="IMAGE_HOSTS_HINT" :error="save.errors.value['imageUrl']" />
       </div>
     </div>
     <template #actions>

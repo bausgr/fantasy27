@@ -18,6 +18,7 @@ export function signedIn() {
   server.use(
     http.get(url('/api/auth/me'), () => HttpResponse.json({ user: ADMIN })),
     http.get(url('/api/seasons'), () => HttpResponse.json(['E2026'])),
+    http.get(url('/api/contact-messages/new-count'), () => HttpResponse.json({ count: 0 })),
   );
 }
 

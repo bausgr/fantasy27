@@ -30,7 +30,7 @@ const progress = computed(() => {
   <h1 class="sr-only">Dashboard</h1>
   <p v-if="error" class="card p-4 text-sm text-rose-800" role="alert">{{ error }}</p>
   <template v-else-if="data">
-    <section aria-labelledby="gameStateTitle" class="grid gap-4 md:grid-cols-2">
+    <section aria-labelledby="gameStateTitle" class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
       <div class="card p-5">
         <div class="flex items-start justify-between gap-3">
           <h2 id="gameStateTitle" class="text-sm font-medium text-slate-600">Game status</h2>
@@ -65,6 +65,14 @@ const progress = computed(() => {
           </li>
         </ul>
         <p v-else class="mt-2 text-xs text-slate-600">Every played game with stats matches its stored score.</p>
+      </div>
+      <div class="card p-5">
+        <div class="flex items-start justify-between gap-3">
+          <h2 class="text-sm font-medium text-slate-600">New messages</h2>
+          <RouterLink to="/messages" class="text-sm font-medium text-brand-700 hover:underline">Messages</RouterLink>
+        </div>
+        <p class="num mt-2 text-3xl font-bold text-slate-900">{{ data.newMessages }}</p>
+        <p class="mt-2 text-xs text-slate-600">From the player app's Contact page, not yet handled.</p>
       </div>
     </section>
 

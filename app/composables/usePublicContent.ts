@@ -1,0 +1,36 @@
+// Loads public content (/api/public/…) in the browser, never during SSR (see CLAUDE.md: one rate-limit bucket).
+import { onMounted, ref, shallowRef, watch, type Ref } from 'vue';
+import { ApiError, apiRequest } from '~/composables/useApi';
+
+export function usePublicContent<T>(path: () => string) {
+  const data = shallowRef<T | null>(null);
+  const loading = ref(true);
+  const error = ref('');
+  const notFound = ref(false);
+  let latest = 0;
+
+  async function load() {
+    const request = ++latest;
+    loading.value = true;
+    error.value = '';
+    notFound.value = false;
+    try {
+      const result = await apiRequest<T>(path());
+      if (request === latest) data.value = result;
+    } catch (err) {
+      if (request !== latest) return;
+      data.value = null;
+      if (err instanceof ApiError && err.status === 404) notFound.value = true;
+      else error.value = 'This could not be loaded. Check your connection and reload the page.';
+    } finally {
+      if (request === latest) loading.value = false;
+    }
+  }
+
+  onMounted(() => {
+    void load();
+    watch(path, () => void load());
+  });
+
+  return { data: data as Ref<T | null>, loading, error, notFound, reload: load };
+}

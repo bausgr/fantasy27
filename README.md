@@ -1,6 +1,6 @@
 # Fantasy27
 
-Syncs EuroLeague data from the unofficial `https://api-live.euroleague.net` API into a local PostgreSQL database (`fantasy27`): teams, players and head coaches, season rosters, games (with tip-off times, scores and overtimes) and per-game player stats, into `elg_*` tables. An admin panel shows and edits all of it and runs the fantasy game's setup: game settings, Rounds and Turns, game players with prices and availability, news and prizes. A Nuxt player app in front handles player accounts: sign-up (email or Google), email verification, sign-in, password reset and the account page.
+Syncs EuroLeague data from the unofficial `https://api-live.euroleague.net` API into a local PostgreSQL database (`fantasy27`): teams, players and head coaches, season rosters, games (with tip-off times, scores and overtimes) and per-game player stats, into `elg_*` tables. An admin panel shows and edits all of it and runs the fantasy game's setup: game settings, Rounds and Turns, game players with prices and availability, news and prizes. A Nuxt player app in front has the game shell (home with the lock countdown, Leaders, the Round's games and news; news, rules, prizes and contact pages; a status strip and navigation on every page) and player accounts: sign-up (email or Google), email verification, sign-in, password reset and the account page.
 
 Stack: TypeScript (strict), Node 22, Prisma 7 (PostgreSQL driver adapter), Zod, fast-xml-parser; API and admin panel: Express 5 + Vue 3 / Vite / Pinia / vue-router / Tailwind 4; player app: Nuxt 4 / Pinia / Tailwind 4 / nuxt-security; email: Brevo; Vitest (+ Testing Library and MSW), ESLint.
 
@@ -54,6 +54,17 @@ This starts two servers (`scripts/run-both.mjs`, output prefixed `[nuxt]` and `[
 
 `npm run build` builds all three parts (admin SPA → `dist/web`, server → `dist`, Nuxt → `.output`); `npm start` runs the built Express and Nuxt servers the same way. `npm run dev:api` and `npm run dev:app` start one server each.
 
+## Player app
+
+Pages at http://localhost:3000, open to visitors and players: `/` (home), `/news` and `/news/<slug>`, `/rules`, `/prizes`, `/contact`. `/team`, `/create-team`, `/stats`, `/lineups`, `/schedule` and `/standings` are "Coming soon" placeholders for later phases.
+
+- **Status strip** (every page): Round, Turn, the game status (trades open / game locked / substitutions open) and the time left until the Turn locks; LIVE while locked, TBC while the first tip-off time is not confirmed. It reads `GET /api/public/game-state` every minute while the tab is visible. The status, current Round and Turn and the sponsor come from the admin game settings.
+- **Home**: the countdown (or "Games on" while locked), Classic fantasy (create account / sign in, or "Create team" for players), Leaders of the last played night and of the last played Round, the current Round's games by Turn, the 3 latest news and the sponsor. Leaders use the base score: PIR plus 10% of |PIR| when the player's team won, rounded to one decimal (`src/game/scoring.ts`).
+- **Rules**: sections edited in the admin panel (Rules text). `{budget}`, `{formations}`, `{maxPerClub}`, `{subsPerRound}`, `{tradesPerRound}` and `{lateJoinPerRound}` are filled in from the game settings; the PIR, coach and availability tables come from `src/game/rules.ts`.
+- **Contact**: visitors give a name and email; a signed-in player's come from the account. Messages land in the admin panel's Messages page. 5 messages per hour per address; a hidden honeypot field (`leaveEmpty`) drops bot posts, answered the same way and logged.
+- Public data is cached for 60 seconds; saving game settings, Rounds, Turns, news, prizes or Rules text clears that cache right after the save is answered, so the app shows the change at once (at worst within a minute).
+- **Images** (crests, headshots, news and prize images) load only from `media-cdn.incrowdsports.com` and `media-cdn.cortextech.io` (the app's CSP); the panel's image fields refuse other hosts (`src/shared/images.ts`).
+
 ## Player accounts
 
 Pages at http://localhost:3000: `/signup` (four steps: account, about you, favourite team, review; the draft is kept in `sessionStorage` without the password), `/signup/google` (finishes a Google sign-up), `/verify`, `/login`, `/forgot-password`, `/reset-password`, `/welcome`, `/account` (profile, e-mail notifications, password, delete account), `/terms`, `/privacy`.
@@ -67,7 +78,7 @@ Pages at http://localhost:3000: `/signup` (four steps: account, about you, favou
 
 ## Admin panel
 
-Open http://localhost:3000/admin/ and sign in as an admin. Pages: dashboard (season progress, last sync, top 5 by average PIR, latest games, locked rows, game status, next lock, score check), teams, players (profile, roster stints, game log), rosters, games (tip-off, schedule details and editable box score), player stats; game: settings (status, budget and limits), Rounds and Turns, game players (prices, availability, CSV import of initial values), news, prizes, jobs; and users. The season picker in the top bar filters every page.
+Open http://localhost:3000/admin/ and sign in as an admin. Pages: dashboard (season progress, last sync, top 5 by average PIR, latest games, locked rows, game status, next lock, score check), teams, players (profile, roster stints, game log), rosters, games (tip-off, schedule details and editable box score), player stats; game: settings (status, budget and limits), Rounds and Turns, game players (prices, availability, CSV import of initial values), news, prizes, jobs; player app: Messages (contact messages, with a badge for new ones; reply by email, mark handled, delete) and Rules text (the Rules page sections: edit, add, reorder, delete); and users. The season picker in the top bar filters every page.
 
 **Build jobs.** "Build Rounds and Turns" groups the season's games into Rounds (one per gameday) and Turns (one per Europe/Madrid game day; each Turn locks at its day's first tip-off). "Build game players" makes one game player per active roster stint (position 1/2/3 → G/F/C, head coaches → HC). Both run in the background (`jobs` table, polled every 2 s on the page). Only one job of each type runs at a time, and a job with no result after 10 minutes is marked failed. Locked Rounds, Turns, moved games and game players are kept as they are.
 
@@ -98,6 +109,13 @@ Game tables (edited in the panel or built by the jobs):
 | `players` | `id`; unique `(competition, season_code, player_code)` | Game players: team, position (G/F/C/HC), `initial_value` and `price` (credits, one decimal), availability status |
 | `jobs` | `id` | Background jobs: type, status, progress, result or error; one RUNNING job per type (partial unique index) |
 | `news`, `prizes` | `id` | Site content (news slug is unique; prizes per season and rank range) |
+
+Player app content:
+
+| Table | Key | Notes |
+|---|---|---|
+| `contact_messages` | `id` | Contact form messages: sender (`user_id` when signed in), name, email, topic, message, status `NEW`/`HANDLED`, who handled it and when |
+| `content_sections` | `id`; unique `(page, anchor)` | Editable page text (only `rules` so far): heading, plain-text body with `{tokens}`, sort order, last editor |
 
 Accounts:
 
