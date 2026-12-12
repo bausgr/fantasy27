@@ -1,4 +1,4 @@
-import type { AvailabilityStatus, ContactTopic, GamePosition, GameStatus, JobStatus, RoundStatus, TurnStatus } from '@/api/types';
+import type { AvailabilityStatus, ContactTopic, GameOutcome, GamePosition, GameStatus, JobStatus, RoundStatus, TurnStatus } from '@/api/types';
 
 /** Mirrors src/game/rules.ts (the API also sends `availability` with each game player). */
 export const AVAILABILITY: readonly { value: AvailabilityStatus; label: string; bar: number }[] = [
@@ -21,7 +21,14 @@ export const POSITIONS: readonly { value: GamePosition; label: string }[] = [
 export const GAME_STATUS_LABEL: Record<GameStatus, string> = {
   TRADES_OPEN: 'Trades open',
   GAME_LOCKED: 'Game locked',
+  CHECK_LIVE_SCORES: 'Check live scores',
   SUBS_OPEN: 'Substitutions open',
+};
+
+export const OUTCOME_LABEL: Record<GameOutcome, string> = {
+  PLAYED: 'Played',
+  POSTPONED: 'Postponed',
+  CANCELLED: 'Cancelled',
 };
 
 export const ROUND_STATUS_LABEL: Record<RoundStatus, string> = {
@@ -61,6 +68,7 @@ export const TONE = {
 export const GAME_STATUS_TONE: Record<GameStatus, keyof typeof TONE> = {
   TRADES_OPEN: 'good',
   GAME_LOCKED: 'bad',
+  CHECK_LIVE_SCORES: 'warn',
   SUBS_OPEN: 'warn',
 };
 

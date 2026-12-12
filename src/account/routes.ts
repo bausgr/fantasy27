@@ -34,6 +34,7 @@ function view(user: Awaited<ReturnType<typeof loadUser>>): AccountView {
     city: user.city,
     favouriteTeamCode: user.favouriteTeamCode,
     marketingOptIn: user.marketingOptIn,
+    roundReminders: user.roundReminders,
     hasPassword: user.passwordHash !== null,
     google: google ? { email: google.email } : null,
   };

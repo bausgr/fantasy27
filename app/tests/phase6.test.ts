@@ -1,0 +1,329 @@
+// Phase 6 in the player app: the live and check banners, Create team outside trades, rankings, another team's view,
+// the home hero and Classic card while scores are checked, and the Round reminders switch.
+import { cleanup, render, screen, waitFor, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Rankings, TeamPlayerView, TeamView, UserteamList } from '@shared/userteams';
+import CreateTeamLink from '~/components/CreateTeamLink.vue';
+import StatusStrip from '~/components/shell/StatusStrip.vue';
+import { resetGameState } from '~/composables/useGameState';
+import AccountPage from '~/pages/account.vue';
+import HomePage from '~/pages/index.vue';
+import RankingsPage from '~/pages/rankings.vue';
+import TeamViewPage from '~/pages/teams/[teamId].vue';
+import { useSessionStore } from '~/stores/session';
+import type { AccountView, GameState } from '~/types/api';
+import { CSRF, server, url } from './setup';
+
+const NOW = Date.now();
+function gameState(over: Partial<GameState> = {}): GameState {
+  return {
+    status: 'TRADES_OPEN',
+    statusChangedAt: null,
+    round: { number: 16, name: 'Round 16', turnCount: 2 },
+    turn: { number: 1, lockAt: new Date(NOW + 3_600_000).toISOString(), confirmed: true },
+    liveGames: 0,
+    firstGame: null,
+    sponsor: null,
+    ...over,
+  };
+}
+
+const USER = { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' as const };
+const LIST: UserteamList = {
+  items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 103.4, saved: true, seasonScore: 1284.5, globalRank: 61594, roundScore: 96.4, roundRank: 4212 }],
+  maxTeams: 2,
+  newTeamBudget: 100,
+  roundsPlayed: 0,
+  joiningRound: null,
+  budget: 100,
+  lateJoinPerRound: 0.3,
+  maxPerClub: 4,
+};
+
+beforeAll(() => {
+  vi.stubGlobal('definePageMeta', () => {});
+  vi.stubGlobal('useHead', () => {});
+  vi.stubGlobal('navigateTo', vi.fn(async () => {}));
+  vi.stubGlobal('useRoute', () => ({ params: { teamId: '42' } }));
+});
+afterAll(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  setActivePinia(createPinia());
+  document.cookie = `csrf_token=${CSRF}; path=/`;
+});
+afterEach(() => {
+  cleanup(); // unmount before the shared game state is reset
+  resetGameState();
+});
+
+function signedIn() {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  useSessionStore().signedIn(USER);
+  return pinia;
+}
+
+describe('status strip, Phase 6', () => {
+  it('shows a pulsing live banner with the games on, and no countdown, while the game is locked', () => {
+    render(StatusStrip, { props: { state: gameState({ status: 'GAME_LOCKED', liveGames: 3 }) } });
+
+    const banner = screen.getByTestId('live-banner');
+    expect(banner.textContent).toContain('Live');
+    expect(banner.textContent).toContain('3 games on');
+    expect(banner.querySelector('.live-dot.pulse')).toBeTruthy();
+    expect(screen.queryByRole('timer')).toBeNull();
+  });
+
+  it('shows a steady amber banner while the final scores are checked', () => {
+    render(StatusStrip, { props: { state: gameState({ status: 'CHECK_LIVE_SCORES' }) } });
+
+    expect(screen.getByTestId('status-label').textContent).toContain('Check live scores');
+    const banner = screen.getByTestId('check-banner');
+    expect(banner.textContent).toContain('All games over');
+    expect(banner.querySelector('.pulse')).toBeNull();
+    expect(screen.queryByTestId('live-banner')).toBeNull();
+    expect(screen.queryByRole('timer')).toBeNull();
+  });
+});
+
+describe('Create team outside trades', () => {
+  it('links to Create team while trades are open', async () => {
+    server.use(http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState())));
+    render(CreateTeamLink, { slots: { default: '+ Create team' } });
+
+    await waitFor(() => expect(screen.getByRole('link', { name: '+ Create team' }).getAttribute('href')).toBe('/create-team'));
+  });
+
+  it('opens the "Team creation is closed" dialog in any other status', async () => {
+    server.use(http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'SUBS_OPEN' }))));
+    render(CreateTeamLink, { slots: { default: '+ Create team' } });
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: '+ Create team' }));
+    const dialog = screen.getByRole('dialog', { name: 'Team creation is closed' });
+    expect(within(dialog).getByText('Substitutions open now.')).toBeTruthy();
+    expect(within(dialog).getByText(/after Round 16 is completed/)).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Got it' }));
+    expect(dialog.hasAttribute('open')).toBe(false);
+    expect(screen.queryByRole('link', { name: '+ Create team' })).toBeNull();
+  });
+});
+
+describe('rankings', () => {
+  const rankings = (over: Partial<Rankings> = {}): Rankings => ({
+    scope: 'season',
+    round: null,
+    rounds: [
+      { number: 16, name: 'Round 16' },
+      { number: 15, name: 'Round 15' },
+    ],
+    items: [
+      { rank: 1, teamId: 42, name: 'Downtown Kings', ownerName: 'Maria Georgiou', favouriteTeamCode: 'OLY', crestUrl: null, score: 2048.6 },
+      { rank: 2, teamId: 43, name: 'Paint Wolves', ownerName: 'Luka Petrovic', favouriteTeamCode: null, crestUrl: null, score: 2040.1 },
+    ],
+    total: 128431,
+    page: 1,
+    pageSize: 50,
+    pages: 2569,
+    ...over,
+  });
+
+  it('lists the Global League with full names, pins your team, switches to a Round and searches', async () => {
+    const queries: URLSearchParams[] = [];
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'SUBS_OPEN', turn: { number: 2, lockAt: null, confirmed: false } }))),
+      http.get(url('/api/userteams'), () => HttpResponse.json(LIST)),
+      http.get(url('/api/public/rankings'), ({ request }) => {
+        const q = new URL(request.url).searchParams;
+        queries.push(q);
+        return HttpResponse.json(
+          q.get('scope') === 'round' ? rankings({ scope: 'round', round: { number: 16, name: 'Round 16', provisional: true } }) : rankings(),
+        );
+      }),
+    );
+    render(RankingsPage, { global: { plugins: [signedIn()] } });
+    const user = userEvent.setup();
+
+    const link = await screen.findByRole('link', { name: /Downtown Kings/ });
+    expect(link.getAttribute('href')).toBe('/teams/42');
+    expect(within(link).getByText('Maria Georgiou')).toBeTruthy();
+    expect(screen.getByText('2,048.6')).toBeTruthy();
+    expect(screen.getByText('Season ranking · 128,431 teams')).toBeTruthy();
+    expect(screen.getByText('1–50 of 128,431')).toBeTruthy();
+    const mine = await screen.findByRole('region', { name: 'Your teams' });
+    expect(within(mine).getByText('61,594')).toBeTruthy();
+    expect(within(mine).getByText('1,284.5')).toBeTruthy();
+
+    await user.click(screen.getByRole('tab', { name: 'Round' }));
+    expect(await screen.findByText(/Round 16 · provisional · 128,431 teams/)).toBeTruthy();
+    expect(queries.at(-1)?.get('scope')).toBe('round');
+    expect(within(screen.getByRole('region', { name: 'Your teams' })).getByText('4,212')).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Round 16 (provisional)' })).toBeTruthy();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Round' }), '15');
+    await waitFor(() => expect(queries.at(-1)?.get('round')).toBe('15'));
+
+    await user.type(screen.getByLabelText('Search teams or managers'), 'maria');
+    await waitFor(() => expect(queries.at(-1)?.get('q')).toBe('maria'));
+    expect(queries.at(-1)?.get('page')).toBe('1');
+  });
+
+  it('pages through 50 teams at a time and says ranks wait for the Turn while games are on', async () => {
+    const pages: string[] = [];
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'GAME_LOCKED' }))),
+      http.get(url('/api/public/rankings'), ({ request }) => {
+        pages.push(new URL(request.url).searchParams.get('page') ?? '');
+        return HttpResponse.json(rankings({ page: Number(pages.at(-1)) }));
+      }),
+    );
+    render(RankingsPage, { global: { plugins: [createPinia()] } });
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('Games are on. Ranks update when Turn 1 is completed.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Your teams' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Next 50 teams' }));
+    await waitFor(() => expect(pages.at(-1)).toBe('2'));
+    expect(await screen.findByText('51–100 of 128,431')).toBeTruthy();
+  });
+});
+
+describe('another team, read-only', () => {
+  const p = (id: number, position: TeamPlayerView['position'], surname: string, over: Partial<TeamPlayerView> = {}): TeamPlayerView => ({
+    id,
+    code: `P${id}`,
+    surname,
+    firstName: 'TEST',
+    position,
+    teamCode: 'OLY',
+    teamName: 'Olympiacos',
+    crestUrl: null,
+    headshotUrl: null,
+    price: 10,
+    active: true,
+    availabilityStatus: 'READY',
+    availability: 'Ready',
+    ...over,
+  });
+  const VIEW: TeamView = {
+    team: { id: 42, name: 'Downtown Kings', ownerName: 'Maria Georgiou', favouriteTeamCode: 'OLY', crestUrl: null, seasonScore: 2048.6, globalRank: 1 },
+    turn: { roundNumber: 16, roundName: 'Round 16', number: 1, live: true },
+    slots: [
+      { slot: 1, position: 'G', role: 'STARTER', player: p(1, 'G', 'WALKUP', { hot: true }), base: 15, points: 30, dnp: false, earlier: null, roundPoints: 30, roundDnp: false },
+      { slot: 5, position: 'F', role: 'STARTER', player: p(5, 'F', 'VEZENKOV'), base: null, points: 0, dnp: true, earlier: null, roundPoints: 0, roundDnp: true },
+      { slot: 9, position: 'C', role: 'STARTER', player: p(9, 'C', 'MILUTINOV', { teamCode: 'PAN' }), base: null, points: null, dnp: false, earlier: null, roundPoints: null, roundDnp: false },
+      { slot: 3, position: 'G', role: 'SIXTH', player: p(3, 'G', 'DORSEY'), base: 8, points: 8, dnp: false, earlier: null, roundPoints: 8, roundDnp: false },
+      { slot: 4, position: 'G', role: 'BENCH', player: p(4, 'G', 'LARENTZAKIS'), base: 4, points: 2, dnp: false, earlier: null, roundPoints: 2, roundDnp: false },
+      { slot: 11, position: 'HC', role: 'COACH', player: p(11, 'HC', 'BARTZOKAS'), base: 10, points: 10, dnp: false, earlier: null, roundPoints: 10, roundDnp: false },
+    ],
+    captainPlayerId: 1,
+    formation: '1-1-1',
+    turnScore: 50,
+    roundScore: 50,
+    roundRank: null,
+    final: false,
+  };
+
+  it('shows the team at the latest lock with its owner, Round points, DNP and the price of players still to play', async () => {
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'GAME_LOCKED' }))),
+      http.get(url('/api/userteam-views/42'), () => HttpResponse.json(VIEW)),
+      http.get(url('/api/public/market'), () =>
+        HttpResponse.json({ season: 'E2026', round: null, fixtures: { OLY: [{ turn: 1, opponentCode: 'PAN', home: true }] }, players: [] }),
+      ),
+    );
+    render(TeamViewPage, { global: { plugins: [signedIn()] } });
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Downtown Kings' })).toBeTruthy();
+    expect(screen.getByText('Maria Georgiou')).toBeTruthy();
+    expect(screen.getByText('Read-only')).toBeTruthy();
+    expect(screen.getByTestId('view-when').textContent).toBe('Lineup at the Turn 1 lock of Round 16. Points are live.');
+    expect(screen.getByText('2,048.6')).toBeTruthy();
+    const points = screen.getAllByTestId('token-points').map((t) => t.textContent?.replace(/\s+/g, ' ').trim());
+    // Points sit in the name plate; a player who hasn't played yet shows his price and Turn instead.
+    expect(points).toEqual(['Round points: 30.0FPT', 'Round points: DNP']);
+    const milutinov = screen.getByRole('button', { name: 'Open Test Milutinov player card' }).closest('[data-slot]')!;
+    expect(milutinov.textContent).toContain('10.0');
+    expect(screen.getByRole('button', { name: 'Open Test Walkup player card' }).closest('[data-slot]')!.querySelector('[title^="Hot"]')).toBeTruthy();
+    expect(screen.getByLabelText('Captain')).toBeTruthy();
+    expect(await screen.findAllByText('home against')).toBeTruthy();
+    // Nothing to change: no sell, swap or captain buttons.
+    expect(screen.queryByRole('button', { name: /^Sell |^Swap / })).toBeNull();
+  });
+
+  it('says when the team was not found', async () => {
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState())),
+      http.get(url('/api/userteam-views/42'), () => HttpResponse.json({ error: 'Team not found.' }, { status: 404 })),
+    );
+    render(TeamViewPage, { global: { plugins: [signedIn()] } });
+
+    expect(await screen.findByText('Team not found.')).toBeTruthy();
+  });
+});
+
+describe('home while the final scores are checked', () => {
+  it('shows the check hero and the team scores in the Classic card', async () => {
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'CHECK_LIVE_SCORES' }))),
+      http.get(url('/api/public/home'), () => HttpResponse.json({ round: null, leaders: { night: null, round: null }, news: [] })),
+      http.get(url('/api/userteams'), () => HttpResponse.json(LIST)),
+    );
+    render(HomePage, { global: { plugins: [signedIn()] } });
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('being checked')).toBeTruthy();
+    expect(screen.getByText(/then points and rankings are updated and substitutions open/)).toBeTruthy();
+    const scores = await screen.findByTestId('team-scores');
+    expect(scores.textContent).toContain('Round so far');
+    expect(scores.textContent).toContain('96.4');
+    expect(scores.textContent).toContain('1,284.5');
+    expect(scores.textContent).toContain('61,594');
+    // Team creation waits for trades to open.
+    await user.click(screen.getByRole('button', { name: /Create team/ }));
+    expect(screen.getByRole('dialog', { name: 'Team creation is closed' })).toBeTruthy();
+  });
+});
+
+describe('account: Round reminders', () => {
+  it('switches the Round reminders on and says so', async () => {
+    const account: AccountView = {
+      id: 5,
+      email: 'nikos@example.com',
+      role: 'USER',
+      firstName: 'Nikos',
+      lastName: 'Galis',
+      countryCode: 'GR',
+      dateOfBirth: '1990-05-14',
+      city: 'Athens',
+      favouriteTeamCode: 'OLY',
+      marketingOptIn: false,
+      roundReminders: false,
+      hasPassword: true,
+      google: null,
+    };
+    const patches: unknown[] = [];
+    server.use(
+      http.get(url('/api/account'), () => HttpResponse.json(account)),
+      http.get(url('/api/public/teams'), () => HttpResponse.json({ items: [] })),
+      http.get(url('/api/public/config'), () => HttpResponse.json({ googleSignIn: false })),
+      http.patch(url('/api/account'), async ({ request }) => {
+        const body = (await request.json()) as Partial<AccountView>;
+        patches.push(body);
+        return HttpResponse.json({ ...account, ...body });
+      }),
+    );
+    render(AccountPage, { global: { plugins: [signedIn()] } });
+    const user = userEvent.setup();
+
+    const reminders = await screen.findByRole('switch', { name: /Email me before each Round's deadline/ });
+    expect((reminders as HTMLInputElement).checked).toBe(false);
+    await user.click(reminders);
+    await waitFor(() => expect(patches).toEqual([{ roundReminders: true }]));
+    expect(await screen.findByText('Round reminders on.')).toBeTruthy();
+    expect((screen.getByRole('switch', { name: 'Prize news and offers' }) as HTMLInputElement).checked).toBe(false);
+  });
+});

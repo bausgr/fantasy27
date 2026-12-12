@@ -1,0 +1,442 @@
+// Phase 6 routes against a fake Prisma client (vi.mock of src/db.js): the admin Turn control (/api/engine), the
+// EuroLeague API page (/api/euroleague-sync), the cron tick and its secret, the game outcome, the public
+// rankings and the account's Round reminders switch. No database, no network.
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Prisma } from '../src/generated/prisma/client.js';
+import { clearMemoryCache } from '../src/lib/cache.js';
+import { stubFrontend } from './helpers.js';
+
+type Fn = ReturnType<typeof vi.fn>;
+const model = () => ({
+  findUnique: vi.fn(),
+  findFirst: vi.fn(),
+  findMany: vi.fn(),
+  count: vi.fn(),
+  create: vi.fn(),
+  update: vi.fn(),
+  updateMany: vi.fn(),
+  delete: vi.fn(),
+  createMany: vi.fn(),
+  groupBy: vi.fn(),
+});
+const db = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof model>> & { $transaction?: Fn; $queryRaw?: Fn; $executeRaw?: Fn });
+vi.mock('../src/db.js', () => ({ prisma: db }));
+
+const D = (n: number) => new Prisma.Decimal(n);
+const ADMIN = { id: 1, role: 'ADMIN', status: 'ACTIVE', emailVerifiedAt: new Date('2026-01-01') };
+const ME = { id: 5, role: 'USER', status: 'ACTIVE', emailVerifiedAt: new Date('2026-01-01') };
+const TOKEN = 'a'.repeat(43);
+const SECRET = 'cron-secret-0123456789';
+let server: Server;
+let base: string;
+const cookie: Record<string, string> = {};
+
+beforeAll(async () => {
+  vi.stubEnv('REDIS_URL', '');
+  vi.stubEnv('KV_URL', '');
+  process.env.JWT_SECRET ??= 'test-secret-for-vitest-only-0123456789abcdef';
+  process.env.DATABASE_URL ??= 'postgresql://unused:unused@127.0.0.1:1/unused';
+  const tokens = await import('../src/auth/tokens.js');
+  cookie.admin = `access_token=${tokens.signAccessToken(ADMIN)}`;
+  cookie.me = `access_token=${tokens.signAccessToken(ME)}`;
+  const { createApp } = await import('../src/create-app.js');
+  server = createApp({ frontend: stubFrontend }).listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+});
+afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+function call(method: string, path: string, body?: unknown, who?: 'admin' | 'me', headers: Record<string, string> = {}) {
+  return fetch(base + path, {
+    method,
+    headers: {
+      cookie: [`csrf_token=${TOKEN}`, ...(who ? [cookie[who]] : [])].join('; '),
+      'X-CSRF-Token': TOKEN,
+      ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...headers,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+const m = (name: string) => db[name]!;
+const json = async <T = Record<string, unknown>>(res: Response) => (await res.json()) as T;
+const sqlText = () => (db.$queryRaw as Fn).mock.calls.map((c) => (c[0] as TemplateStringsArray).join('?'));
+
+let settings: Record<string, unknown>;
+const settingsRow = (over: Record<string, unknown> = {}) => ({
+  id: 1,
+  competition: 'E',
+  seasonCode: 'E2026',
+  currentRoundId: 3,
+  currentTurnId: 7,
+  status: 'CHECK_LIVE_SCORES',
+  statusChangedAt: new Date('2026-12-17T22:00:00Z'),
+  tradesPerRound: 4,
+  maxPerClub: 4,
+  budget: D(100),
+  lateJoinPerRound: D(0.3),
+  liveEnabled: true,
+  livePollMinutes: 5,
+  liveGraceMinutes: 30,
+  lastLivePollAt: null,
+  liveError: null,
+  currentRound: { id: 3, number: 16, name: 'Round 16' },
+  currentTurn: { id: 7, number: 1, status: 'LOCKED', roundId: 3, lockAt: new Date('2026-12-17T19:30:00Z') },
+  ...over,
+});
+
+const turnGames = (stats: (Date | null)[]) =>
+  stats.map((syncedAt, i) => ({
+    gameCode: `E2026_${i + 1}`,
+    outcome: 'PLAYED',
+    finalAt: new Date('2026-12-17T21:30:00Z'),
+    statsFinalAt: syncedAt,
+    locked: false,
+    game: {
+      game: i + 1,
+      tipOffAt: new Date('2026-12-17T19:30:00Z'),
+      homeScore: 80,
+      awayScore: 75,
+      overtimes: 0,
+      gameStatus: 'Result',
+      played: true,
+      statsSyncedAt: syncedAt,
+      locked: false,
+      home: { code: 'AAA', name: 'AAA Club' },
+      away: { code: 'BBB', name: 'BBB Club' },
+    },
+  }));
+
+beforeEach(() => {
+  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgLiveGame', 'job', 'userteam', 'userteamRound', 'elgTeam', 'elgGame']) {
+    db[name] = model();
+  }
+  clearMemoryCache();
+  settings = settingsRow();
+  m('user').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => {
+    const u = [ADMIN, ME].find((x) => x.id === where.id);
+    return u ? { ...u, email: 'me@example.com', name: 'Me', firstName: 'Me', lastName: null, countryCode: null, dateOfBirth: null, city: null, favouriteTeamCode: null, marketingOptIn: false, roundReminders: false, passwordHash: 'x', oauthAccounts: [] } : null;
+  });
+  m('gameSettings').findUnique.mockImplementation(async () => settings);
+  m('turnGame').findMany.mockResolvedValue(turnGames([new Date(), new Date()]));
+  m('elgLiveGame').groupBy.mockResolvedValue([]);
+  m('turn').count.mockResolvedValue(1);
+  m('job').findFirst.mockResolvedValue(null);
+  m('job').updateMany.mockResolvedValue({ count: 0 });
+  m('job').create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: 42, ...data }));
+  m('job').update.mockResolvedValue({});
+  db.$transaction = vi.fn(async (arg: unknown) => (typeof arg === 'function' ? (arg as (tx: unknown) => unknown)(db) : Promise.all(arg as unknown[])));
+  db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => {
+    const text = sql.join('?');
+    if (text.includes('f27_complete_turn')) return [{ s: 'SUBS_OPEN' }];
+    if (text.includes('pg_try_advisory_xact_lock')) return [{ locked: true }];
+    return [];
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('/api/engine (Turn control)', () => {
+  it('is for admins only', async () => {
+    expect((await call('GET', '/api/engine/turn')).status).toBe(401);
+    expect((await call('GET', '/api/engine/turn', undefined, 'me')).status).toBe(403);
+    expect((await call('POST', '/api/engine/complete-turn', { turnId: 7 }, 'me')).status).toBe(403);
+    expect((await call('POST', '/api/engine/live-fetch', undefined, 'me')).status).toBe(403);
+  });
+
+  it('GET /turn: status, games with their final stats state, and whether completion can start', async () => {
+    (db.$queryRaw as Fn).mockImplementation(async () => [{ game_code: 'E2026_2', n: 1 }]);
+    const body = await json<{ status: string; canComplete: boolean; lastRound: boolean; games: { gameCode: string; pirMismatches: number }[] }>(
+      await call('GET', '/api/engine/turn', undefined, 'admin'),
+    );
+    expect(body).toMatchObject({ status: 'CHECK_LIVE_SCORES', canComplete: true, lastRound: false, blockers: [] });
+    expect(body.games.map((g) => [g.gameCode, g.pirMismatches])).toEqual([['E2026_1', 0], ['E2026_2', 1]]);
+  });
+
+  it('GET /turn: warns about a played game with no tip-off time', async () => {
+    const games = turnGames([new Date(), new Date()]);
+    games[1]!.game.tipOffAt = null as unknown as Date;
+    m('turnGame').findMany.mockResolvedValue(games);
+    const body = await json<{ warnings: string[] }>(await call('GET', '/api/engine/turn', undefined, 'admin'));
+    expect(body.warnings).toEqual([expect.stringMatching(/^E2026_2: no tip-off time/)]);
+  });
+
+  it('GET /turn: blockers while a played game has no final stats', async () => {
+    m('turnGame').findMany.mockResolvedValue(turnGames([new Date(), null]));
+    expect(await json(await call('GET', '/api/engine/turn', undefined, 'admin'))).toMatchObject({ canComplete: false, blockers: ['E2026_2: no final stats yet.'] });
+  });
+
+  it('POST /complete-turn: 409 unless Check live scores', async () => {
+    settings = settingsRow({ status: 'GAME_LOCKED' });
+    const res = await call('POST', '/api/engine/complete-turn', { turnId: 7 }, 'admin');
+    expect(res.status).toBe(409);
+    expect(m('job').create).not.toHaveBeenCalled();
+  });
+
+  it('POST /complete-turn: 409 while a game lacks final stats, or for another Turn', async () => {
+    m('turnGame').findMany.mockResolvedValue(turnGames([null]));
+    const missing = await call('POST', '/api/engine/complete-turn', { turnId: 7 }, 'admin');
+    expect(missing.status).toBe(409);
+    expect(await json(missing)).toMatchObject({ error: expect.stringContaining('E2026_1') });
+    m('turnGame').findMany.mockResolvedValue(turnGames([new Date()]));
+    expect((await call('POST', '/api/engine/complete-turn', { turnId: 8 }, 'admin')).status).toBe(409);
+    expect((await call('POST', '/api/engine/complete-turn', { turnId: 'x' }, 'admin')).status).toBe(400);
+    expect(m('job').create).not.toHaveBeenCalled();
+  });
+
+  it('POST /complete-turn: starts the job, which runs f27_complete_turn for that Turn', async () => {
+    const res = await call('POST', '/api/engine/complete-turn', { turnId: 7 }, 'admin');
+    expect(res.status).toBe(202);
+    expect(m('job').create.mock.calls[0]![0].data).toMatchObject({ type: 'complete-turn', createdBy: 1 });
+    await vi.waitFor(() => expect(m('job').update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUCCEEDED' }) })));
+    const i = sqlText().findIndex((s) => s.includes('f27_complete_turn'));
+    expect((db.$queryRaw as Fn).mock.calls[i]![1]).toBe(7);
+    const done = m('job').update.mock.calls.find((c) => c[0].data.status === 'SUCCEEDED')![0].data.result;
+    expect(done).toMatchObject({ turnId: 7, status: 'SUBS_OPEN' });
+    // The job's last line says what happened, not "Completing Turn 1…".
+    expect(m('job').update.mock.calls.map((c) => c[0].data.message).filter(Boolean).at(-1)).toBe('Turn 1 completed. Substitutions open for Turn 2.');
+  });
+
+  it('completionMessage names the result for each outcome', async () => {
+    const { completionMessage } = await import('../src/engine/admin-routes.js');
+    expect(completionMessage(1, 15, false, 'SUBS_OPEN')).toBe('Turn 1 completed. Substitutions open for Turn 2.');
+    expect(completionMessage(1, 15, false, 'GAME_LOCKED')).toBe('Turn 1 completed. Turn 2 locked at once: its lock time has passed.');
+    expect(completionMessage(2, 15, true, 'TRADES_OPEN')).toBe('Turn 2 and Round 15 completed. Trades open for Round 16.');
+    expect(completionMessage(2, 15, true, 'GAME_LOCKED')).toBe('Turn 2 and Round 15 completed. Round 16, Turn 1 locked at once: its lock time has passed.');
+    expect(completionMessage(2, 38, true, 'SEASON_OVER')).toBe('Turn 2 and Round 38 completed. The season is over.');
+  });
+
+  it('POST /refetch-final: 409 once the game\'s Turn is completed (its scores were made from the stats it has)', async () => {
+    m('turnGame').findUnique.mockResolvedValue({ gameCode: 'E2026_1', turn: { status: 'COMPLETED' }, game: { game: 1, seasonCode: 'E2026', homeCode: 'AAA', awayCode: 'BBB' } });
+    expect((await call('POST', '/api/engine/refetch-final/E2026_1', undefined, 'admin')).status).toBe(409);
+  });
+
+  it('POST /refetch-final: 404 for a game in no Turn', async () => {
+    m('turnGame').findUnique.mockResolvedValue(null);
+    expect((await call('POST', '/api/engine/refetch-final/E2026_99', undefined, 'admin')).status).toBe(404);
+    expect((await call('POST', '/api/engine/refetch-final/DROP', undefined, 'admin')).status).toBe(404);
+  });
+});
+
+describe('/api/euroleague-sync', () => {
+  it('is for admins only', async () => {
+    expect((await call('POST', '/api/euroleague-sync/teams', undefined, 'me')).status).toBe(403);
+    expect((await call('GET', '/api/euroleague-sync/runs', undefined, 'me')).status).toBe(403);
+  });
+
+  it('answers 404 for an unknown part', async () => {
+    expect((await call('POST', '/api/euroleague-sync/everything', undefined, 'admin')).status).toBe(404);
+    expect(m('job').create).not.toHaveBeenCalled();
+  });
+
+  it('starts each part as its own job type', async () => {
+    for (const [part, type] of [['teams', 'sync-teams'], ['rosters', 'sync-rosters'], ['games', 'sync-games'], ['stats', 'sync-stats']]) {
+      m('job').create.mockClear();
+      const res = await call('POST', `/api/euroleague-sync/${part}`, undefined, 'admin');
+      expect(res.status, part).toBe(202);
+      expect(m('job').create.mock.calls[0]![0].data.type).toBe(type);
+    }
+  });
+
+  it('GET /runs: the last run of each part', async () => {
+    m('job').findFirst.mockImplementation(async ({ where }: { where: { type: string } }) => (where.type === 'sync-stats' ? { id: 3, type: 'sync-stats', status: 'SUCCEEDED' } : null));
+    const body = await json<{ parts: string[]; runs: Record<string, unknown> }>(await call('GET', '/api/euroleague-sync/runs', undefined, 'admin'));
+    expect(body.parts).toEqual(['teams', 'rosters', 'games', 'stats']);
+    expect(body.runs['sync-stats']).toMatchObject({ id: 3 });
+    expect(body.runs['sync-teams']).toBeNull();
+    expect(Object.keys(body.runs)).toContain('live-fetch');
+  });
+});
+
+describe('GET /api/cron/tick', () => {
+  beforeEach(() => {
+    settings = settingsRow({ status: 'TRADES_OPEN', currentTurn: { id: 7, number: 1, status: 'UPCOMING', roundId: 3, lockAt: new Date(Date.now() + 7 * 86_400_000) } });
+    m('turn').findFirst.mockResolvedValue({ number: 1 });
+  });
+  afterEach(() => {
+    delete process.env.CRON_SECRET;
+  });
+
+  it('answers 401 without a configured secret, whatever the header', async () => {
+    process.env.CRON_SECRET = '';
+    expect((await call('GET', '/api/cron/tick', undefined, undefined, { authorization: 'Bearer ' })).status).toBe(401);
+    expect(db.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('answers 401 for a wrong secret, and ticks with the right one', async () => {
+    process.env.CRON_SECRET = SECRET;
+    expect((await call('GET', '/api/cron/tick', undefined, undefined, { authorization: 'Bearer nope' })).status).toBe(401);
+    const res = await call('GET', '/api/cron/tick', undefined, undefined, { authorization: `Bearer ${SECRET}` });
+    expect(res.status).toBe(200);
+    expect(await json(res)).toEqual({ skipped: null, locked: null, live: null, checkLiveScores: false, reminders: 0, errors: 0 });
+    expect(sqlText()[0]).toContain('pg_try_advisory_xact_lock');
+  });
+
+  it('is not a POST route (Vercel Cron calls GET)', async () => {
+    process.env.CRON_SECRET = SECRET;
+    expect((await call('POST', '/api/cron/tick', undefined, undefined, { authorization: `Bearer ${SECRET}` })).status).toBe(404);
+  });
+});
+
+describe('PATCH /api/turns/games/:gameCode (outcome)', () => {
+  it('sets Played, Postponed or Cancelled and locks the assignment', async () => {
+    m('turnGame').findUnique.mockResolvedValue({ turn: { status: 'LOCKED' } });
+    m('turnGame').update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ gameCode: 'E2026_5', ...data }));
+    const res = await call('PATCH', '/api/turns/games/E2026_5', { outcome: 'POSTPONED' }, 'admin');
+    expect(res.status).toBe(200);
+    expect(m('turnGame').update).toHaveBeenCalledWith({ where: { gameCode: 'E2026_5' }, data: { outcome: 'POSTPONED', locked: true }, select: expect.anything() });
+  });
+
+  it('refuses a bad outcome, a completed Turn and non-admins', async () => {
+    m('turnGame').findUnique.mockResolvedValue({ turn: { status: 'COMPLETED' } });
+    expect((await call('PATCH', '/api/turns/games/E2026_5', { outcome: 'ABANDONED' }, 'admin')).status).toBe(400);
+    expect((await call('PATCH', '/api/turns/games/E2026_5', { outcome: 'CANCELLED' }, 'admin')).status).toBe(409);
+    expect((await call('PATCH', '/api/turns/games/E2026_5', { outcome: 'CANCELLED' }, 'me')).status).toBe(403);
+    expect(m('turnGame').update).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/public/rankings', () => {
+  const team = (id: number, over: Record<string, unknown> = {}) => ({
+    id,
+    name: `Team ${id}`,
+    user: { firstName: 'Nikos', lastName: `Galis${id}`, name: 'ng' },
+    favouriteTeam: { code: 'AAA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png' },
+    ...over,
+  });
+  beforeEach(() => {
+    m('round').findMany.mockResolvedValue([{ id: 2, number: 15, name: 'Round 15', status: 'COMPLETED' }, { id: 3, number: 16, name: 'Round 16', status: 'IN_PROGRESS' }]);
+    m('userteam').count.mockResolvedValue(2);
+    m('userteam').findMany.mockResolvedValue([
+      { ...team(4), globalRank: 1, seasonScore: D(410.5) },
+      { ...team(9, { favouriteTeam: { code: 'BBB', crestUrl: 'https://evil.example.com/x.png' } }), globalRank: 2, seasonScore: D(398) },
+    ]);
+  });
+
+  it('lists the Global League without a session: rank, team, owner\'s full name, crest, score', async () => {
+    const body = await json<Record<string, unknown>>(await call('GET', '/api/public/rankings'));
+    expect(body).toMatchObject({ scope: 'season', round: null, total: 2, page: 1, pageSize: 50, rounds: [{ number: 15 }, { number: 16 }] });
+    expect(body.items).toEqual([
+      { rank: 1, teamId: 4, name: 'Team 4', ownerName: 'Nikos Galis4', favouriteTeamCode: 'AAA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png', score: 410.5 },
+      { rank: 2, teamId: 9, name: 'Team 9', ownerName: 'Nikos Galis9', favouriteTeamCode: 'BBB', crestUrl: null, score: 398 },
+    ]);
+    const args = m('userteam').findMany.mock.calls[0]![0];
+    expect(args).toMatchObject({ where: { seasonCode: 'E2026', globalRank: { not: null } }, orderBy: { globalRank: 'asc' }, take: 50, skip: 0 });
+    expect(JSON.stringify(args.select)).not.toMatch(/email/);
+  });
+
+  it('is cached, except searches', async () => {
+    await call('GET', '/api/public/rankings');
+    await call('GET', '/api/public/rankings');
+    expect(m('userteam').findMany).toHaveBeenCalledTimes(1);
+    await call('GET', '/api/public/rankings?q=galis');
+    await call('GET', '/api/public/rankings?q=galis');
+    expect(m('userteam').findMany).toHaveBeenCalledTimes(3);
+    expect(m('userteam').findMany.mock.calls[2]![0].where.OR).toHaveLength(3);
+  });
+
+  it('drops LIKE wildcards from the search; a search of wildcards only is no search', async () => {
+    await call('GET', `/api/public/rankings?q=${encodeURIComponent('ga%li_s\\')}`);
+    const where = m('userteam').findMany.mock.calls[0]![0].where;
+    expect(where.OR[0]).toEqual({ name: { contains: 'galis', mode: 'insensitive' } });
+    m('userteam').findMany.mockClear();
+    await call('GET', `/api/public/rankings?q=${encodeURIComponent('%_%')}`);
+    expect(m('userteam').findMany.mock.calls[0]![0].where.OR).toBeUndefined();
+  });
+
+  it('refuses a search over 24 characters and bad pages', async () => {
+    expect((await call('GET', `/api/public/rankings?q=${'x'.repeat(25)}`)).status).toBe(400);
+    expect((await call('GET', '/api/public/rankings?page=0')).status).toBe(400);
+    expect((await call('GET', '/api/public/rankings?scope=league')).status).toBe(400);
+  });
+
+  it('shows the latest ranked Round by default, marked provisional until it is completed', async () => {
+    m('userteamRound').count.mockResolvedValue(1);
+    m('userteamRound').findMany.mockResolvedValue([{ rank: 1, score: D(88.1), userteam: team(4) }]);
+    const body = await json<Record<string, unknown>>(await call('GET', '/api/public/rankings?scope=round'));
+    expect(body).toMatchObject({ scope: 'round', round: { number: 16, provisional: true }, items: [{ rank: 1, score: 88.1, ownerName: 'Nikos Galis4' }] });
+    expect(m('userteamRound').findMany.mock.calls[0]![0].where).toMatchObject({ roundId: 3, rank: { not: null } });
+    const r15 = await json<Record<string, unknown>>(await call('GET', '/api/public/rankings?scope=round&round=15'));
+    expect(r15).toMatchObject({ round: { number: 15, provisional: false } });
+  });
+});
+
+describe('account: Round reminders switch', () => {
+  it('shows it and turns it on', async () => {
+    expect(await json(await call('GET', '/api/account', undefined, 'me'))).toMatchObject({ roundReminders: false });
+    m('user').update.mockResolvedValue({});
+    expect((await call('PATCH', '/api/account', { roundReminders: true }, 'me')).status).toBe(200);
+    expect(m('user').update.mock.calls[0]![0]).toMatchObject({ where: { id: 5 }, data: { roundReminders: true } });
+    expect((await call('PATCH', '/api/account', { roundReminders: 'yes' }, 'me')).status).toBe(400);
+  });
+});
+
+describe('/api/engine/reset (testing only)', () => {
+  const executed = () => (db.$executeRaw as Fn).mock.calls.map((c) => (c[0] as TemplateStringsArray).join('?'));
+  beforeEach(() => {
+    db.$executeRaw = vi.fn(async () => 3);
+    m('round').findFirst.mockResolvedValue({ id: 1, number: 1, turns: [{ id: 1, number: 1 }] });
+    m('userteam').count.mockResolvedValue(9);
+    m('gameSettings').update.mockResolvedValue({});
+    vi.stubEnv('ALLOW_GAME_RESET', 'true');
+  });
+  afterEach(() => {
+    vi.stubEnv('VERCEL_ENV', '');
+    vi.stubEnv('ALLOW_GAME_RESET', '');
+  });
+
+  it('is allowed in development, on a flagged Preview, never in Production', async () => {
+    const { resetAllowed } = await import('../src/engine/reset.js');
+    const on = { ALLOW_GAME_RESET: 'true' };
+    // Opt-in only: nothing without the flag, development included.
+    expect(resetAllowed({ NODE_ENV: 'development' })).toBe(false);
+    expect(resetAllowed({ NODE_ENV: 'development', ...on })).toBe(true);
+    expect(resetAllowed({ NODE_ENV: 'production', VERCEL: '1', VERCEL_ENV: 'preview' })).toBe(false);
+    expect(resetAllowed({ NODE_ENV: 'production', VERCEL: '1', VERCEL_ENV: 'preview', ...on })).toBe(true);
+    // Never in Production, nor on a production server off Vercel, whatever the flag says.
+    expect(resetAllowed({ NODE_ENV: 'production', VERCEL: '1', VERCEL_ENV: 'production', ...on })).toBe(false);
+    expect(resetAllowed({ NODE_ENV: 'development', VERCEL_ENV: 'production', ...on })).toBe(false);
+    expect(resetAllowed({ NODE_ENV: 'production', ...on })).toBe(false);
+  });
+
+  it('is for admins, needs the typed RESET, and answers 404 where it is not allowed', async () => {
+    expect((await call('POST', '/api/engine/reset', { confirm: 'RESET' }, 'me')).status).toBe(403);
+    expect((await call('POST', '/api/engine/reset', { confirm: 'reset' }, 'admin')).status).toBe(400);
+    expect((await call('POST', '/api/engine/reset', {}, 'admin')).status).toBe(400);
+    vi.stubEnv('ALLOW_GAME_RESET', '');
+    expect((await call('POST', '/api/engine/reset', { confirm: 'RESET' }, 'admin')).status).toBe(404);
+    vi.stubEnv('ALLOW_GAME_RESET', 'true');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect((await call('POST', '/api/engine/reset', { confirm: 'RESET' }, 'admin')).status).toBe(404);
+    expect(await json(await call('GET', '/api/engine/turn', undefined, 'admin'))).toMatchObject({ resetAllowed: false });
+    expect(m('job').create).not.toHaveBeenCalled();
+  });
+
+  it('keeps the teams by default: clears results, prices back, game on Round 1 Turn 1, Trades open', async () => {
+    expect(await json(await call('GET', '/api/engine/turn', undefined, 'admin'))).toMatchObject({ resetAllowed: true });
+    const res = await call('POST', '/api/engine/reset', { confirm: 'RESET' }, 'admin');
+    expect(res.status).toBe(202);
+    expect(m('job').create.mock.calls[0]![0].data).toMatchObject({ type: 'reset-season' });
+    await vi.waitFor(() => expect(m('job').update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUCCEEDED' }) })));
+    const sql = executed();
+    for (const table of ['userteam_turns', 'userteam_rounds', 'round_reminders_log', 'players_performance', 'players_statistics', 'elg_live_stats', 'elg_live_games']) {
+      expect(sql.some((q) => q.includes(`DELETE FROM ${table}`))).toBe(true);
+    }
+    expect(sql.some((q) => q.includes('SET price = initial_value'))).toBe(true);
+    expect(sql.some((q) => q.includes('DELETE FROM userteams'))).toBe(false);
+    expect(sql.some((q) => q.includes('UPDATE userteams SET season_score = 0'))).toBe(true);
+    // Every statement is scoped to the season, passed as a parameter.
+    expect((db.$executeRaw as Fn).mock.calls.every((c) => c.slice(1).includes('E2026'))).toBe(true);
+    expect(m('gameSettings').update.mock.calls[0]![0].data).toMatchObject({ currentRoundId: 1, currentTurnId: 1, status: 'TRADES_OPEN', lastLivePollAt: null, liveError: null });
+    expect(m('job').update.mock.calls.map((c) => c[0].data.message).filter(Boolean).at(-1)).toMatch(/^Back to Round 1, Turn 1, Trades open\. 3 price/);
+  });
+
+  it('deletes the season\'s teams when asked', async () => {
+    expect((await call('POST', '/api/engine/reset', { confirm: 'RESET', deleteTeams: true }, 'admin')).status).toBe(202);
+    await vi.waitFor(() => expect(m('job').update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUCCEEDED' }) })));
+    expect(executed().some((q) => q.includes('DELETE FROM userteams'))).toBe(true);
+    expect(executed().some((q) => q.includes('UPDATE userteams'))).toBe(false);
+  });
+});

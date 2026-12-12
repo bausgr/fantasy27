@@ -79,7 +79,11 @@ export const googleCompleteSchema = profileFields.extend({
   marketingOptIn: z.boolean().default(false),
 });
 
-export const profileUpdateSchema = profileFields.partial().extend({ marketingOptIn: z.boolean().optional() });
+export const profileUpdateSchema = profileFields.partial().extend({
+  marketingOptIn: z.boolean().optional(),
+  /** Phase 6: an email 24 h before each Round's first lock (off by default). */
+  roundReminders: z.boolean().optional(),
+});
 
 export const emailOnlySchema = z.object({ email: emailField });
 
@@ -113,6 +117,7 @@ export interface AccountView {
   city: string | null;
   favouriteTeamCode: string | null;
   marketingOptIn: boolean;
+  roundReminders: boolean;
   hasPassword: boolean;
   google: { email: string } | null;
 }

@@ -352,9 +352,19 @@ describe('applySwap', () => {
     expect(applySwap(fullDraft(), 2, 4, c)).toMatchObject({ ok: false, error: { code: 'PLAYED_MOVED' } });
   });
 
-  it('refuses while the game is locked, and two slots with the same role', () => {
+  it('lets two starters of one position trade places on the court (roles and captain unchanged)', () => {
+    const d = ok(applySwap(fullDraft(), 1, 2, savedCtx({ status: 'SUBS_OPEN' }))).draft; // G1 starter <-> G2 starter
+    expect(slotOf(d, 1)).toMatchObject({ slot: 2, role: 'STARTER' });
+    expect(slotOf(d, 2)).toMatchObject({ slot: 1, role: 'STARTER' });
+    expect(d.captainPlayerId).toBe(fullDraft().captainPlayerId);
+  });
+
+  it('refuses the same role across positions', () => {
+    expect(applySwap(fullDraft(), 1, 5, savedCtx())).toMatchObject({ ok: false, error: { code: 'SWAP_POSITION' } }); // G1 <-> F11 starters
+  });
+
+  it('refuses while the game is locked, and the coach', () => {
     expect(applySwap(fullDraft(), 2, 4, savedCtx({ status: 'GAME_LOCKED' })).ok).toBe(false);
-    expect(applySwap(fullDraft(), 1, 2, savedCtx()).ok).toBe(false);
     expect(applySwap(fullDraft(), 1, 11, savedCtx()).ok).toBe(false); // the coach slot never swaps
   });
 });

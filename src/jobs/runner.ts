@@ -14,12 +14,33 @@ export type JobReport = (progress: number, message?: string) => Promise<void>;
 export type JobRun = (report: JobReport) => Promise<Prisma.InputJsonValue | undefined>;
 
 /** Job types the admin can start. */
-export const JOB_TYPES = ['build-rounds', 'build-game-players'] as const;
+export const JOB_TYPES = [
+  'build-rounds',
+  'build-game-players',
+  // Phase 6: the Turn engine and the EuroLeague API page.
+  'complete-turn',
+  'live-fetch',
+  'refetch-final',
+  'sync-teams',
+  'sync-rosters',
+  'sync-games',
+  'sync-stats',
+  // Testing only (src/engine/reset.ts).
+  'reset-season',
+] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
 export const JOB_LABELS: Record<JobType, string> = {
   'build-rounds': 'Build Rounds and Turns',
   'build-game-players': 'Build game players',
+  'complete-turn': 'Complete Turn',
+  'live-fetch': 'Fetch live scores',
+  'refetch-final': 'Re-fetch final stats',
+  'sync-teams': 'Teams, players and coaches',
+  'sync-rosters': 'Rosters',
+  'sync-games': 'Schedule and games',
+  'sync-stats': 'Stats of played games',
+  'reset-season': 'Reset the game to Round 1 (testing)',
 };
 
 function clamp(progress: number): number {

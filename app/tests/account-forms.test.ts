@@ -19,6 +19,7 @@ const ACCOUNT: AccountView = {
   city: 'Athens',
   favouriteTeamCode: 'PAN',
   marketingOptIn: false,
+  roundReminders: false,
   hasPassword: true,
   google: null,
 };

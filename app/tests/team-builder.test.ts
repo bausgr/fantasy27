@@ -1,10 +1,11 @@
-import { render, screen, within } from '@testing-library/vue';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Evaluation, type Position, type Role } from '@shared/team-rules';
-import type { Market, MarketPlayer, UserteamState } from '@shared/userteams';
+import type { Market, MarketPlayer, TeamScores, UserteamState } from '@shared/userteams';
+import { resetGameState } from '~/composables/useGameState';
 import TeamPage from '~/pages/team/[teamId].vue';
 import { server, url } from './setup';
 
@@ -17,6 +18,11 @@ beforeAll(() => {
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => setActivePinia(createPinia()));
+// The status strip's game state is shared by the whole page: unmount first, then forget it.
+afterEach(() => {
+  cleanup();
+  resetGameState();
+});
 
 const CLUBS = ['OLY', 'PAN', 'RMB', 'BAR', 'FBB', 'MAC'];
 let nextId = 1;
@@ -49,7 +55,7 @@ const G = Array.from({ length: 6 }, () => player('G', 8));
 const F = Array.from({ length: 6 }, () => player('F', 8));
 const C = Array.from({ length: 3 }, () => player('C', 8));
 const HC = Array.from({ length: 2 }, () => player('HC', 8));
-const MARKET: Market = { season: 'E2026', round: { number: 5, name: 'Round 5' }, fixtures: { OLY: [{ turn: 1, opponentCode: 'PAN', home: true }] }, players: [...G, ...F, ...C, ...HC] };
+const MARKET: Market = { season: 'E2026', round: { number: 5, name: 'Round 5' }, fixtures: { OLY: [{ turn: 1, opponentCode: 'PAN', home: true }], PAN: [{ turn: 1, opponentCode: 'OLY', home: false }] }, players: [...G, ...F, ...C, ...HC] };
 
 /** A full team in 2-2-1: G[0..3], F[0..3], C[0..1], HC[0]; slot 3 (a guard) is the 6th man. */
 function fullDraft(version: number): Draft {
@@ -67,7 +73,7 @@ const evaluation = (over: Partial<Evaluation> = {}): Evaluation => ({ bank: 100,
 
 function state(over: Partial<UserteamState> = {}): UserteamState {
   return {
-    team: { id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 100, value: 100, saved: false, budget: 100, version: 0, joinedRoundNumber: null },
+    team: { id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 100, value: 100, saved: false, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, budget: 100, version: 0, joinedRoundNumber: null },
     saved: emptyDraft(0),
     roundBase: null,
     status: 'TRADES_OPEN',
@@ -88,7 +94,7 @@ function state(over: Partial<UserteamState> = {}): UserteamState {
 function savedState(over: Partial<UserteamState> = {}): UserteamState {
   const saved = fullDraft(3);
   return state({
-    team: { id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 12, value: 100, saved: true, budget: 100, version: 3, joinedRoundNumber: 4 },
+    team: { id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 12, value: 100, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, budget: 100, version: 3, joinedRoundNumber: 4 },
     saved,
     roundBase: saved,
     tradesLimit: 4,
@@ -98,13 +104,17 @@ function savedState(over: Partial<UserteamState> = {}): UserteamState {
   });
 }
 
-function show(teamState: UserteamState) {
+const NO_SCORES: TeamScores = { round: null, turns: [], current: null, roundScore: null, roundRank: null, final: false, seasonScore: 0, globalRank: null };
+
+function show(teamState: UserteamState, scores: TeamScores = NO_SCORES) {
   const drafts: Draft[] = [];
   const saves: Draft[] = [];
   server.use(
     http.get(url('/api/userteams'), () => HttpResponse.json({ items: [], maxTeams: 2, newTeamBudget: 100, roundsPlayed: 0, joiningRound: null, budget: 100, lateJoinPerRound: 0.3, maxPerClub: 4 })),
     http.get(url('/api/userteams/7'), () => HttpResponse.json(teamState)),
     http.get(url('/api/public/market'), () => HttpResponse.json(MARKET)),
+    http.get(url('/api/userteams/7/scores'), () => HttpResponse.json(scores)),
+    http.get(url('/api/public/game-state'), () => HttpResponse.json({ status: teamState.status, statusChangedAt: null, round: null, turn: null, liveGames: 0, firstGame: null, sponsor: null })),
     http.put(url('/api/userteams/7/draft'), async ({ request }) => {
       drafts.push((await request.json()) as Draft);
       return HttpResponse.json({ evaluation: evaluation(), players: [] });
@@ -170,14 +180,23 @@ describe('team builder', () => {
     expect(screen.queryByRole('button', { name: 'Random team' })).toBeNull();
     expect((await screen.findByRole('button', { name: `Buy Player${G[5]!.id} for 8.0 credits` })).hasAttribute('disabled')).toBe(true);
     expect(screen.getAllByRole('button', { name: /^Sell / }).every((b) => b.hasAttribute('disabled'))).toBe(true);
-    expect(screen.queryByRole('button', { name: `Swap Player${played}` })).toBeNull();
+    // A player who has played can't be picked up, and his card offers no move.
+    const playedCard = screen.getAllByRole('button', { name: `Open Test Player${played} player card` })[0]!;
+    expect(playedCard.closest('[data-slot]')!.classList.contains('token-grab')).toBe(false);
+    await user.click(playedCard);
+    expect(screen.queryByRole('heading', { name: 'Move to' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
 
-    // A starting guard for a bench guard: fine. A starting guard for a bench forward: refused.
-    await user.click(screen.getByRole('button', { name: `Swap Player${G[0]!.id}` }));
-    await user.click(screen.getByRole('button', { name: `Swap Player${F[3]!.id}` }));
-    expect(screen.getAllByText(/A starter can only swap with a player of the same position/).length).toBeGreaterThan(0);
-    await user.click(screen.getByRole('button', { name: `Swap Player${G[0]!.id}` }));
-    await user.click(screen.getByRole('button', { name: `Swap Player${G[3]!.id}` }));
+    // The card's Move to lists only the allowed places: other guards, the 6th man; never a forward's place.
+    await user.click(screen.getAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` })[0]!);
+    expect(await screen.findByRole('heading', { name: 'Move to' })).toBeTruthy();
+    const moves = screen.getAllByRole('button', { name: /swap with/ }).map((b) => b.textContent);
+    expect(moves).toContain(`Bench G: swap with Player${G[3]!.id}`);
+    expect(moves.some((m) => m?.startsWith('6th man'))).toBe(true);
+    expect(moves.some((m) => / F: | C: /.test(m ?? ''))).toBe(false);
+    // The played guard is not offered either.
+    expect(moves).not.toContain(`Starter G: swap with Player${played}`);
+    await user.click(screen.getByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
     expect(screen.getAllByText('Players swapped.').length).toBeGreaterThan(0);
     await vi.waitFor(() => expect(drafts).toHaveLength(1), { timeout: 3000 });
     const sent = drafts[0]!;
@@ -191,7 +210,7 @@ describe('team builder', () => {
 
     expect(await screen.findByText(/Game locked\./)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Swap / })).toBeNull();
+    expect(document.querySelector('.token-grab')).toBeNull();
     expect(screen.getByRole('button', { name: 'CAP' }).hasAttribute('disabled')).toBe(true);
   });
 
@@ -201,5 +220,140 @@ describe('team builder', () => {
     expect(await screen.findByText('You can pick your players when trades open.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Random team' })).toBeNull();
+  });
+});
+
+describe('team builder, Phase 6', () => {
+  /** The saved team locked at Turn 1: the captain scored 30.0, F[0] didn't play, C[0] plays in a later Turn, the rest 2.0. */
+  function lockedScores(): TeamScores {
+    const draft = fullDraft(3);
+    return {
+      round: { number: 5, name: 'Round 5' },
+      turns: [{ number: 1, status: 'LOCKED', score: 46, live: true }],
+      current: {
+        turnNumber: 1,
+        live: true,
+        total: 46,
+        captainPlayerId: G[0]!.id,
+        slots: draft.slots.map((s) => {
+          const p = MARKET.players.find((x) => x.id === s.playerId)!;
+          if (p.id === G[0]!.id) return { slot: s.slot, position: s.position, role: s.role, player: p, base: 15, points: 30, dnp: false, earlier: null, roundPoints: 30, roundDnp: false };
+          if (p.id === F[0]!.id) return { slot: s.slot, position: s.position, role: s.role, player: p, base: null, points: 0, dnp: true, earlier: null, roundPoints: 0, roundDnp: true };
+          if (p.id === C[0]!.id) return { slot: s.slot, position: s.position, role: s.role, player: p, base: null, points: null, dnp: false, earlier: null, roundPoints: null, roundDnp: false };
+          return { slot: s.slot, position: s.position, role: s.role, player: p, base: 2, points: 2, dnp: false, earlier: null, roundPoints: 2, roundDnp: false };
+        }),
+      },
+      roundScore: 46,
+      roundRank: null,
+      final: false,
+      seasonScore: 312.4,
+      globalRank: 61594,
+    };
+  }
+
+  it('shows live points on the court and in the score table while the game is locked', async () => {
+    show(savedState({ status: 'GAME_LOCKED' }), lockedScores());
+
+    expect(await screen.findByRole('heading', { name: /Turn 1 live score/ })).toBeTruthy();
+    expect(screen.getByTestId('turn-total').textContent).toBe('46.0');
+    const table = screen.getByRole('table', { name: /Turn 1 live score/ });
+    // The sideways-scrolling wrapper can take keyboard focus.
+    const scroller = screen.getByRole('region', { name: 'Turn 1 live score, points per player' });
+    expect(scroller.getAttribute('tabindex')).toBe('0');
+    const captainRow = within(table).getByRole('rowheader', { name: `G Player${G[0]!.id}` }).closest('tr')!;
+    expect(within(captainRow).getByText('Captain')).toBeTruthy();
+    expect(within(captainRow).getByText('30.0')).toBeTruthy();
+    const dnpRow = within(table).getByRole('rowheader', { name: `F Player${F[0]!.id}` }).closest('tr')!;
+    expect(within(dnpRow).getAllByText('DNP').length).toBe(2);
+    expect(screen.getAllByTestId('token-points').some((t) => t.textContent?.includes('30.0'))).toBe(true);
+    expect(screen.getAllByText('(not played yet)', { exact: false }).length).toBeGreaterThan(0);
+    // The status cards: the global rank links to the rankings, with the season total.
+    const status = screen.getByRole('region', { name: 'Team status' });
+    expect(within(status).getByRole('link', { name: '61,594' }).getAttribute('href')).toBe('/rankings');
+    expect(within(status).getByText('Season total 312.4')).toBeTruthy();
+  });
+
+  it('keeps a Turn 1 player\'s Round points on the court during Substitutions open; the others show their price', async () => {
+    const scored = lockedScores();
+    const turnOne = { ...scored, turns: [{ number: 1, status: 'COMPLETED' as const, score: 46, live: false }], current: { ...scored.current!, live: false } };
+    show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [G[0]!.id] }), turnOne);
+
+    const captain = (await screen.findByRole('button', { name: `Open Test Player${G[0]!.id} player card` })).closest('[data-slot]')!;
+    await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('30.0'));
+    // Only the player who has played shows points; the rest keep the price row.
+    expect(screen.getAllByTestId('token-points')).toHaveLength(1);
+  });
+
+  it('shows Turn 1 points with a T1 tag in the Turn 2 score table', async () => {
+    const scored = lockedScores();
+    const slots = scored.current!.slots.map((x) =>
+      x.player?.id === C[0]!.id ? { ...x, earlier: { turns: [1], base: 12, points: 12, dnp: false }, roundPoints: 12 } : x,
+    );
+    show(savedState({ status: 'GAME_LOCKED' }), { ...scored, current: { ...scored.current!, turnNumber: 2, slots } });
+
+    const table = await screen.findByRole('table', { name: /Turn 2 live score/ });
+    const tr = within(table).getByRole('rowheader', { name: `C Player${C[0]!.id}` }).closest('tr')!;
+    expect(tr.textContent).toContain('T1');
+    expect(within(tr).getByText('(in Turn 1)')).toBeTruthy();
+    expect(screen.getByText(/T1: points from an earlier Turn/)).toBeTruthy();
+  });
+
+  it('stays read-only while the final scores are checked', async () => {
+    show(savedState({ status: 'CHECK_LIVE_SCORES' }), lockedScores());
+
+    expect(await screen.findByText(/Final scores being checked\./)).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Turn 1 score, being checked' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull();
+    expect(document.querySelector('.token-grab')).toBeNull();
+    // The market keeps its Sell buttons, disabled; the court and bench show none.
+    expect(screen.getAllByRole('button', { name: /^Sell / }).every((b) => b.hasAttribute('disabled'))).toBe(true);
+  });
+
+  it('follows the game status: a completed Turn opens substitutions without a reload', async () => {
+    show(savedState({ status: 'CHECK_LIVE_SCORES' }), lockedScores());
+    expect(await screen.findByText(/Final scores being checked\./)).toBeTruthy();
+    expect(document.querySelector('.token-grab')).toBeNull();
+
+    // Chris completes the Turn; the shared game state is read again (here: the tab comes back into view).
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json({ status: 'SUBS_OPEN', statusChangedAt: null, round: null, turn: null, liveGames: 0, firstGame: null, sponsor: null })),
+      http.get(url('/api/userteams/7'), () => HttpResponse.json(savedState({ status: 'SUBS_OPEN' }))),
+    );
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await waitFor(() => expect(document.querySelector('.token-grab')).not.toBeNull());
+    expect(screen.queryByText(/Final scores being checked\./)).toBeNull();
+  });
+
+  it('turns read-only at the lock second without a reload', async () => {
+    // Fake clock (still ticking, so requests resolve): the lock is a minute away, then the test jumps past it.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const lockAt = new Date(Date.now() + 60_000).toISOString();
+      show(savedState({ turn: { number: 1, lockAt } }));
+
+      expect(await screen.findByRole('button', { name: 'Save team' })).toBeTruthy();
+      expect(screen.getAllByRole('button', { name: /^Sell / }).length).toBeGreaterThan(0);
+      await vi.advanceTimersByTimeAsync(61_000);
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull());
+      expect(screen.getAllByRole('button', { name: /^Sell / }).every((b) => b.hasAttribute('disabled'))).toBe(true);
+      expect(screen.getByText(/Game locked\./)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('marks hot players and shows the Turn with home or away', async () => {
+    const hot = { ...G[0]!, hot: true };
+    const team = savedState();
+    show({ ...team, players: team.players.map((p) => (p.id === hot.id ? hot : p)) });
+
+    const token = (await screen.findByRole('button', { name: new RegExp(`Open Test Player${hot.id} player card`) })).closest('[data-slot]')!;
+    expect(within(token as HTMLElement).getByTitle('Hot: beat his price 3 Rounds in a row')).toBeTruthy();
+    // His club (PAN) plays away at OLY in Turn 1 (the market's fixtures).
+    expect(hot.teamCode).toBe('PAN');
+    expect(await within(token as HTMLElement).findByText('away at')).toBeTruthy();
+    expect(within(token as HTMLElement).getByText('T1')).toBeTruthy();
+    expect(within(token as HTMLElement).getByText('OLY')).toBeTruthy();
   });
 });

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
-import type { Job, Round, RoundsResponse, Turn, TurnGameRow } from '@/api/types';
+import type { GameOutcome, Job, Round, RoundsResponse, Turn, TurnGameRow } from '@/api/types';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import FormField from '@/components/FormField.vue';
 import FormMessage from '@/components/FormMessage.vue';
@@ -11,7 +11,7 @@ import ModalDialog from '@/components/ModalDialog.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useSubmit } from '@/composables/useSubmit';
 import { formatDate, seasonLabel, toDateInput } from '@/lib/format';
-import { browserTimeZone, formatTipOff, fromDateTimeLocal, PHASE_LABEL, ROUND_STATUS_LABEL, toDateTimeLocal, TURN_STATUS_LABEL } from '@/lib/game';
+import { browserTimeZone, formatTipOff, fromDateTimeLocal, OUTCOME_LABEL, PHASE_LABEL, ROUND_STATUS_LABEL, toDateTimeLocal, TURN_STATUS_LABEL } from '@/lib/game';
 import { useSeasonStore } from '@/stores/season';
 import { useToastStore } from '@/stores/toast';
 
@@ -146,6 +146,22 @@ async function confirmDelete() {
 }
 
 const gameLabel = (row: TurnGameRow) => `${teamsOf(row.game)} (${row.gameCode})`;
+
+// How a game counts (Phase 6): postponed and cancelled games give both clubs' players their season average.
+const OUTCOMES = Object.keys(OUTCOME_LABEL) as GameOutcome[];
+async function setOutcome(row: TurnGameRow, event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const outcome = select.value as GameOutcome;
+  try {
+    await api(`/api/turns/games/${encodeURIComponent(row.gameCode)}`, { method: 'PATCH', body: { outcome } });
+    row.outcome = outcome;
+    row.locked = true;
+    toast.show(`${gameLabel(row)}: ${OUTCOME_LABEL[outcome].toLowerCase()}.`);
+  } catch (err) {
+    select.value = row.outcome;
+    toast.show(err instanceof Error ? err.message : 'Could not change the outcome.', 'error');
+  }
+}
 </script>
 
 <template>
@@ -213,8 +229,19 @@ const gameLabel = (row: TurnGameRow) => `${teamsOf(row.game)} (${row.gameCode})`
               <RouterLink :to="`/games/${row.gameCode}`" class="num font-medium text-slate-900 hover:text-brand-700">{{ teamsOf(row.game) }}</RouterLink>
               <span class="num text-slate-600">{{ formatTipOff(row.game.tipOffAt) }}<template v-if="!row.game.confirmedTime"> (TBC)</template></span>
               <ToneBadge v-if="row.game.played" tone="good" label="Played" />
+              <ToneBadge v-if="row.outcome !== 'PLAYED'" tone="bad" :label="OUTCOME_LABEL[row.outcome]" />
               <ToneBadge v-if="row.locked" tone="warn" label="Moved by admin" />
-              <span class="ml-auto flex gap-3">
+              <span class="ml-auto flex items-center gap-3">
+                <label :for="`outcome-${row.gameCode}`" class="sr-only">Outcome of {{ gameLabel(row) }}</label>
+                <select
+                  :id="`outcome-${row.gameCode}`"
+                  class="field h-8 w-auto py-0 text-sm"
+                  :value="row.outcome"
+                  :disabled="turn.status === 'COMPLETED'"
+                  @change="setOutcome(row, $event)"
+                >
+                  <option v-for="o in OUTCOMES" :key="o" :value="o">{{ OUTCOME_LABEL[o] }}</option>
+                </select>
                 <button v-if="row.locked" type="button" class="text-sm font-medium text-slate-700 hover:underline" @click="unlock(`/api/turns/games/${encodeURIComponent(row.gameCode)}/unlock`, gameLabel(row))">Unlock</button>
                 <button type="button" class="text-sm font-medium text-brand-700 hover:underline" @click="askMove(row.gameCode, gameLabel(row), turn.id)">Move</button>
               </span>

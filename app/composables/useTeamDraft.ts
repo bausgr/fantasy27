@@ -9,17 +9,21 @@ import {
   applySell,
   applySwap,
   evaluate,
+  isLockedStatus,
   randomFill,
   type Draft,
   type Evaluation,
   type MoveResult,
   type TeamContext,
   type TeamPlayer,
+  type TeamStatus,
 } from '@shared/team-rules';
 import type { TeamPlayerView, UserteamState } from '@shared/userteams';
 import { ApiError, apiRequest } from '~/composables/useApi';
 
 export const DRAFT_SYNC_MS = 1000;
+/** setTimeout's longest delay; a lock further away is picked up by a later load. */
+const MAX_TIMER_MS = 2_147_483_647;
 
 const ids = (d: Draft | null) => (d ? d.slots.map((s) => s.playerId).filter((id): id is number => id !== null) : []);
 
@@ -44,6 +48,28 @@ export function useTeamDraft(teamId: () => number) {
   /** A problem keeping the draft on the server (shown next to Save). */
   const syncError = ref('');
   const saving = ref(false);
+  /** The browser clock, moved forward when the Turn's lock time comes (the page turns read-only at 00:00:00). */
+  const clock = ref(Date.now());
+  let lockTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The status as of now: an open status counts as Game locked from the lock second, before the server says so. */
+  const status = computed<TeamStatus | null>(() => {
+    const s = state.value;
+    if (!s) return null;
+    const lockAt = s.turn?.lockAt ? Date.parse(s.turn.lockAt) : NaN;
+    return !isLockedStatus(s.status) && clock.value >= lockAt ? 'GAME_LOCKED' : s.status;
+  });
+
+  function watchLock(next: UserteamState) {
+    clearTimeout(lockTimer);
+    clock.value = Date.now();
+    const delay = next.turn?.lockAt ? Date.parse(next.turn.lockAt) - clock.value : NaN;
+    if (isLockedStatus(next.status) || !(delay > 0) || delay > MAX_TIMER_MS) return;
+    lockTimer = setTimeout(() => {
+      clock.value = Date.now();
+      void load();
+    }, delay);
+  }
 
   function addPlayers(list: readonly TeamPlayerView[]) {
     const next = new Map(players.value);
@@ -57,7 +83,7 @@ export function useTeamDraft(teamId: () => number) {
     const rules = new Map<number, TeamPlayer>();
     for (const p of players.value.values()) rules.set(p.id, { id: p.id, position: p.position, teamCode: p.teamCode, price: p.price, active: p.active });
     return {
-      status: s.status,
+      status: status.value ?? s.status,
       saved: s.team.saved ? { slots: s.saved.slots, captainPlayerId: s.saved.captainPlayerId } : null,
       startBank: s.team.saved ? s.team.bank : s.team.budget,
       roundBasePlayerIds: s.roundBase ? ids(s.roundBase) : null,
@@ -71,13 +97,12 @@ export function useTeamDraft(teamId: () => number) {
 
   const evaluation = computed<Evaluation | null>(() => (draft.value && ctx.value ? evaluate(draft.value, ctx.value) : null));
   const dirty = computed(() => !!state.value && !sameTeam(draft.value, state.value.saved));
-  const status = computed(() => state.value?.status ?? null);
   const isNewTeam = computed(() => !!state.value && !state.value.team.saved);
   /** Buying and selling: trades open (a team never saved also only then). */
   const canTrade = computed(() => status.value === 'TRADES_OPEN');
   /** Swaps, formation and captain: any open status, once the team exists (a new team picks while trades are open). */
   const canEdit = computed(() => {
-    if (!state.value || status.value === 'GAME_LOCKED') return false;
+    if (!state.value || isLockedStatus(status.value ?? '')) return false;
     return state.value.team.saved || status.value === 'TRADES_OPEN';
   });
   const played = computed(() => new Set(state.value?.playedPlayerIds ?? []));
@@ -89,6 +114,7 @@ export function useTeamDraft(teamId: () => number) {
       players.value = new Map(next.players.map((p) => [p.id, p]));
       state.value = next;
       draft.value = next.draft ?? next.saved;
+      watchLock(next);
       syncError.value = '';
     } catch (err) {
       loadError.value = errorText(err, 'Your team could not be loaded.');
@@ -129,6 +155,7 @@ export function useTeamDraft(teamId: () => number) {
   }
 
   onBeforeUnmount(() => {
+    clearTimeout(lockTimer);
     if (pending) void flush();
   });
 
@@ -146,6 +173,8 @@ export function useTeamDraft(teamId: () => number) {
   const buy = (playerId: number, slot?: number) => apply((d, c) => applyBuy(d, playerId, c, slot));
   const sell = (playerId: number) => apply((d, c) => applySell(d, playerId, c));
   const swap = (slotA: number, slotB: number) => apply((d, c) => applySwap(d, slotA, slotB, c));
+  /** Whether a swap would be accepted (drop targets while dragging, the card's "Move to" list). Changes nothing. */
+  const canSwap = (slotA: number, slotB: number) => !!draft.value && !!ctx.value && applySwap(draft.value, slotA, slotB, ctx.value).ok;
   const setFormation = (formation: string) => apply((d, c) => applyFormation(d, formation, c));
   const setCaptain = (playerId: number) => apply((d, c) => applyCaptain(d, playerId, c));
   const random = () => apply((d, c) => randomFill(d, c));
@@ -154,7 +183,7 @@ export function useTeamDraft(teamId: () => number) {
   const resetTarget = computed<Draft | null>(() => {
     const s = state.value;
     if (!s) return null;
-    return s.status === 'TRADES_OPEN' && s.roundBase ? s.roundBase : s.saved;
+    return status.value === 'TRADES_OPEN' && s.roundBase ? s.roundBase : s.saved;
   });
   const canReset = computed(() => canEdit.value && !!resetTarget.value && !sameTeam(draft.value, resetTarget.value));
 
@@ -206,6 +235,7 @@ export function useTeamDraft(teamId: () => number) {
     buy,
     sell,
     swap,
+    canSwap,
     setFormation,
     setCaptain,
     random,

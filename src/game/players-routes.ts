@@ -1,4 +1,4 @@
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
@@ -16,44 +16,24 @@ import {
   gamePosition,
   num,
   optionalDecimal41,
+  optionalId,
   playerCode,
   teamCode,
 } from './fields.js';
 import { AVAILABILITY_LABEL, AVAILABILITY_VALUE, DEFAULT_COMPETITION } from './rules.js';
+import { loadGameSettings } from './settings-routes.js';
 
 /** /api/game-players: the game's players (price, position, availability) per season. */
 export const gamePlayersRouter = Router();
-gamePlayersRouter.use(requireAuth, requireAdmin, invalidateOnWrite('market:'), afterWrite(syncSlotPrices));
-
-/** Runs `task` once a successful write has been answered (errors are logged, never sent). */
-function afterWrite(task: () => Promise<unknown>): RequestHandler {
-  return (req, res, next) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      res.on('finish', () => {
-        if (res.statusCode < 400) task().catch((err: unknown) => console.error('Slot price sync failed:', (err as Error).message));
-      });
-    }
-    next();
-  };
-}
-
-/**
- * Keeps userteam_slots.price equal to the player's current price (Chris, 2026-12-11). One statement with no
- * input, run after any admin write to game players (price edit, CSV import, build).
- */
-export async function syncSlotPrices(): Promise<number> {
-  return prisma.$executeRaw`
-    UPDATE "userteam_slots" AS s SET "price" = p."price"
-    FROM "players" AS p
-    WHERE s."player_id" = p."id" AND p."price" IS NOT NULL AND s."price" <> p."price"`;
-}
+gamePlayersRouter.use(requireAuth, requireAdmin, invalidateOnWrite('market:'));
 
 const include = {
   elgPlayer: { select: { name: true } },
   team: { select: { name: true } },
+  addedRound: { select: { number: true } },
 } as const;
 
-type PlayerRow = Player & { elgPlayer: { name: string }; team: { name: string } };
+type PlayerRow = Player & { elgPlayer: { name: string }; team: { name: string }; addedRound: { number: number } | null };
 
 /** Money as numbers; the availability bar value and label derived from the status (never stored). */
 function toDto(row: PlayerRow) {
@@ -83,6 +63,10 @@ const playersQuery = listQuery.extend({
   active: queryBool,
   locked: queryBool,
   noPrice: queryBool,
+  /** The New players page: the players the build added while this Round was current. */
+  addedRound: optionalId,
+  /** Phase 6 New players page: only players a build added during a Round (not the season's first build). */
+  added: queryBool,
   sort: z.enum(Object.keys(SORTS) as [keyof typeof SORTS, ...(keyof typeof SORTS)[]]).default('name'),
 });
 
@@ -97,6 +81,7 @@ gamePlayersRouter.get('/', async (req, res) => {
     active: q.active,
     locked: q.locked,
     ...(q.noPrice && { price: null }),
+    ...(q.addedRound ? { addedRoundId: q.addedRound } : q.added && { addedRoundId: { not: null } }),
     ...(q.search && {
       OR: [
         { playerCode: { contains: q.search, mode: 'insensitive' } },
@@ -204,8 +189,10 @@ gamePlayersRouter.delete('/:id', async (req, res) => {
 gamePlayersRouter.post('/build', async (req, res) => {
   const { season } = parseOrThrow(buildBody, req.body);
   const job = await startJob(prisma, 'build-game-players', req.user?.id, async (report) => {
-    const result = await buildGamePlayers(prisma, season, report);
-    await syncSlotPrices();
+    // Players the build adds while a Round of this season is current are that Round's new players.
+    const settings = await loadGameSettings();
+    const addedRoundId = settings.seasonCode === season ? (settings.currentRound?.id ?? null) : null;
+    const result = await buildGamePlayers(prisma, season, report, DEFAULT_COMPETITION, addedRoundId);
     await invalidate('market:');
     return { season, ...result, missingPosition: result.missingPosition.map((m) => ({ ...m })) };
   });

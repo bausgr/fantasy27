@@ -54,6 +54,8 @@ export interface TeamPlayerView {
   active: boolean;
   availabilityStatus: string;
   availability: string;
+  /** Hot badge: his score beat his own price in each of the last 3 completed Rounds (Phase 6). */
+  hot?: boolean;
 }
 
 export interface UserteamSummary {
@@ -65,6 +67,12 @@ export interface UserteamSummary {
   /** Bank + the squad at today's prices. */
   value: number;
   saved: boolean;
+  /** Phase 6: points so far this season, and the Global League rank (null until the first completed Turn). */
+  seasonScore: number;
+  globalRank: number | null;
+  /** The current Round's points and rank (provisional until the Round is completed). */
+  roundScore: number | null;
+  roundRank: number | null;
 }
 
 export interface UserteamList {
@@ -137,4 +145,77 @@ export interface PlayerCard {
   last: { gameCode: string; date: string; opponent: CardTeam; home: boolean; score: number }[];
   next: { gameCode: string; date: string; round: number; opponent: CardTeam; home: boolean }[];
   averages: { games: number; points: number | null; rebounds: number | null; assists: number | null; minutes: number | null; score: number | null };
+}
+
+// ---------------------------------------------------------------------------
+// Phase 6: scores, rankings and other teams.
+// ---------------------------------------------------------------------------
+
+/** One slot of a lineup snapshot with its points in that Turn (null before his club has played). */
+export interface ScoredSlot {
+  slot: number;
+  position: string;
+  role: string;
+  player: TeamPlayerView | null;
+  /** Base score before captain and bench. */
+  base: number | null;
+  /** Turn points: captain ×2, bench ×0.5. */
+  points: number | null;
+  dnp: boolean;
+  /** His points in the Round's earlier Turns (a Turn 1 player during Turn 2); null when he had none. */
+  earlier: { turns: number[]; base: number; points: number; dnp: boolean } | null;
+  /** The Round so far: earlier Turns plus this one; null while he has no points yet. */
+  roundPoints: number | null;
+  /** Every game he had this Round so far, he didn't play. */
+  roundDnp: boolean;
+}
+
+/** GET /api/userteams/:id/scores: the own team's Turn and Round scores (live while games are on). */
+export interface TeamScores {
+  round: { number: number; name: string } | null;
+  turns: { number: number; status: string; score: number | null; live: boolean }[];
+  /** The latest locked Turn's lineup with per-player points; null before the Round's first lock. */
+  current: { turnNumber: number; live: boolean; total: number | null; slots: ScoredSlot[]; captainPlayerId: number | null } | null;
+  roundScore: number | null;
+  roundRank: number | null;
+  /** Round rank final (Round completed) or provisional. */
+  final: boolean;
+  seasonScore: number;
+  globalRank: number | null;
+}
+
+/** GET /api/userteam-views/:id: another team at its latest lock. */
+export interface TeamView {
+  team: { id: number; name: string; ownerName: string; favouriteTeamCode: string | null; crestUrl: string | null; seasonScore: number; globalRank: number | null };
+  turn: { roundNumber: number; roundName: string; number: number; live: boolean } | null;
+  slots: ScoredSlot[];
+  captainPlayerId: number | null;
+  formation: string | null;
+  turnScore: number | null;
+  roundScore: number | null;
+  roundRank: number | null;
+  final: boolean;
+}
+
+export interface RankingRow {
+  rank: number;
+  teamId: number;
+  name: string;
+  ownerName: string;
+  favouriteTeamCode: string | null;
+  crestUrl: string | null;
+  score: number;
+}
+
+/** GET /api/public/rankings. */
+export interface Rankings {
+  scope: 'season' | 'round';
+  round: { number: number; name: string; provisional: boolean } | null;
+  /** Rounds that have ranks (the Round picker). */
+  rounds: { number: number; name: string }[];
+  items: RankingRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  pages: number;
 }

@@ -13,11 +13,13 @@ import { useSeasonStore } from '@/stores/season';
 const season = useSeasonStore();
 const search = ref('');
 const complete = ref<'' | 'true' | 'false'>('');
+const sort = ref<'created' | 'rank'>('created');
 const debouncedSearch = useDebounced(search);
 const { data, loading, error, page } = useList<UserteamRow>('/api/admin-userteams', () => ({
   season: season.current,
   search: debouncedSearch.value,
   complete: complete.value,
+  sort: sort.value,
 }));
 
 const ROLE_LABEL: Record<UserteamDetail['slots'][number]['role'], string> = {
@@ -69,6 +71,13 @@ async function open(row: UserteamRow) {
             <option value="false">Not saved yet</option>
           </select>
         </div>
+        <div>
+          <label for="ut-sort" class="mb-1.5 block text-sm font-medium text-slate-700">Order</label>
+          <select id="ut-sort" v-model="sort" class="field">
+            <option value="created">Newest first</option>
+            <option value="rank">Global rank</option>
+          </select>
+        </div>
       </div>
       <div class="relative overflow-x-auto">
         <table class="w-full text-sm">
@@ -79,6 +88,8 @@ async function open(row: UserteamRow) {
               <th scope="col" class="th">Saved</th>
               <th scope="col" class="th hidden sm:table-cell">Joined</th>
               <th scope="col" class="th text-right">Value</th>
+              <th scope="col" class="th text-right">Season</th>
+              <th scope="col" class="th hidden text-right lg:table-cell">Round</th>
               <th scope="col" class="th"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -98,6 +109,14 @@ async function open(row: UserteamRow) {
               </td>
               <td class="td hidden sm:table-cell">{{ row.joinedRound ? `Round ${row.joinedRound}` : '—' }}</td>
               <td class="td num text-right">{{ credits(row.value) }}</td>
+              <td class="td num text-right">
+                <p>{{ credits(row.seasonScore) }}</p>
+                <p class="text-xs text-slate-600">{{ row.globalRank ? `#${row.globalRank}` : 'unranked' }}</p>
+              </td>
+              <td class="td num hidden text-right lg:table-cell">
+                <p>{{ row.roundScore === null ? '—' : credits(row.roundScore) }}</p>
+                <p v-if="row.roundRank" class="text-xs text-slate-600">#{{ row.roundRank }}</p>
+              </td>
               <td class="td text-right">
                 <button type="button" class="btn-secondary" :aria-label="`Open ${row.name}`" @click="open(row)">Open</button>
               </td>

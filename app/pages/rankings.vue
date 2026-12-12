@@ -1,0 +1,220 @@
+<script setup lang="ts">
+// Rankings: the Global League (season) and each Round (provisional after each completed Turn, final once the Round is
+// completed). Public; 50 teams a page, search by team or manager name; your own teams are pinned at the top.
+// Ranks change only when a Turn is completed, never during the games.
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import type { Rankings } from '@shared/userteams';
+import TeamCrest from '~/components/home/TeamCrest.vue';
+import { useGameState } from '~/composables/useGameState';
+import { usePublicContent } from '~/composables/usePublicContent';
+import { useSessionStore } from '~/stores/session';
+import { useUserteamsStore } from '~/stores/userteams';
+import { formatRank, formatScore } from '~/utils/game';
+
+definePageMeta({ layout: 'app' });
+useHead({ title: 'Rankings' });
+
+type Scope = 'season' | 'round';
+const scope = ref<Scope>('season');
+const round = ref<number | null>(null);
+const page = ref(1);
+const query = ref('');
+/** The search sent to the API, 300 ms after the last key press. */
+const search = ref('');
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+watch(query, (q) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    search.value = q.trim();
+    page.value = 1;
+  }, 300);
+});
+onBeforeUnmount(() => clearTimeout(searchTimer));
+
+const path = computed(() => {
+  const params = new URLSearchParams({ scope: scope.value, page: String(page.value) });
+  if (scope.value === 'round' && round.value) params.set('round', String(round.value));
+  if (search.value) params.set('q', search.value);
+  return `/api/public/rankings?${params}`;
+});
+const { data, loading, error } = usePublicContent<Rankings>(() => path.value);
+
+const { state: game } = useGameState();
+const session = useSessionStore();
+const userteams = useUserteamsStore();
+watch(
+  () => session.user?.id,
+  (id) => (id ? void userteams.load() : undefined),
+  { immediate: true },
+);
+
+const readOnlyNote = computed(() => {
+  if (game.value?.status === 'GAME_LOCKED') return `Games are on. Ranks update when Turn ${game.value.turn?.number ?? ''} is completed.`;
+  if (game.value?.status === 'CHECK_LIVE_SCORES') return 'Final scores are being checked. Ranks update when the Turn is completed.';
+  return '';
+});
+
+const roundLabel = computed(() => {
+  const r = data.value?.round;
+  if (!r) return '';
+  return `${r.name} · ${r.provisional ? 'provisional' : 'final'}`;
+});
+const subtitle = computed(() => {
+  const d = data.value;
+  if (!d) return '';
+  const teams = `${formatRank(d.total)} ${d.total === 1 ? 'team' : 'teams'}`;
+  return d.scope === 'season' ? `Season ranking · ${teams}` : `${roundLabel.value} · ${teams}`;
+});
+const pageText = computed(() => {
+  const d = data.value;
+  if (!d || !d.total) return '';
+  const from = (d.page - 1) * d.pageSize + 1;
+  return `${formatRank(from)}–${formatRank(Math.min(d.total, d.page * d.pageSize))} of ${formatRank(d.total)}`;
+});
+
+/** Your saved teams, pinned: season score and global rank, or the current Round's score and rank. */
+const pinned = computed(() => {
+  if (!session.user) return [];
+  const currentRound = game.value?.round?.number ?? null;
+  const roundShown = data.value?.round?.number ?? null;
+  if (scope.value === 'round' && (roundShown === null || roundShown !== currentRound)) return [];
+  return userteams.teams
+    .filter((t) => t.saved)
+    .map((t) =>
+      scope.value === 'season'
+        ? { id: t.id, name: t.name, rank: t.globalRank, score: t.seasonScore }
+        : { id: t.id, name: t.name, rank: t.roundRank, score: t.roundScore },
+    );
+});
+
+function setScope(next: Scope) {
+  if (scope.value === next) return;
+  scope.value = next;
+  page.value = 1;
+}
+async function onTabKey(e: KeyboardEvent) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  e.preventDefault();
+  setScope(scope.value === 'season' ? 'round' : 'season');
+  await nextTick();
+  document.getElementById(`tab-${scope.value}`)?.focus();
+}
+function pickRound(e: Event) {
+  round.value = Number((e.target as HTMLSelectElement).value) || null;
+  page.value = 1;
+}
+const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
+</script>
+
+<template>
+  <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-8">
+    <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+      <div>
+        <h1 class="display font-bold text-4xl md:text-5xl leading-none">Global League</h1>
+        <p class="text-(--muted) mt-2 min-h-6">{{ subtitle }}</p>
+      </div>
+      <p v-if="readOnlyNote" class="text-sm bg-(--panel-2) px-3 py-2 border-l-4" :class="game?.status === 'GAME_LOCKED' ? 'border-[#ff5c5c]' : 'border-[#f2b53c]'">
+        {{ readOnlyNote }}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 mb-4">
+      <div role="tablist" aria-label="Ranking" class="flex gap-1" @keydown="onTabKey">
+        <button
+          v-for="t in (['season', 'round'] as const)"
+          :id="`tab-${t}`"
+          :key="t"
+          type="button"
+          role="tab"
+          aria-controls="rk-panel"
+          :aria-selected="scope === t"
+          :tabindex="scope === t ? 0 : -1"
+          class="chip tag px-5 !min-h-11 display text-lg"
+          @click="setScope(t)"
+        >
+          {{ t === 'season' ? 'Season' : 'Round' }}
+        </button>
+      </div>
+      <div v-if="scope === 'round' && data?.rounds.length">
+        <label class="sr-only" for="rk-round">Round</label>
+        <select id="rk-round" class="field !w-auto !min-h-11 display font-bold" :value="data.round?.number ?? ''" @change="pickRound">
+          <option v-for="r in data.rounds" :key="r.number" :value="r.number">
+            {{ r.name }}{{ r.number === data.round?.number && data.round.provisional ? ' (provisional)' : '' }}
+          </option>
+        </select>
+      </div>
+      <div class="ml-auto w-full sm:w-72">
+        <label class="sr-only" for="rk-q">Search teams or managers</label>
+        <input id="rk-q" v-model="query" type="search" class="field" placeholder="Search teams or managers" maxlength="24" autocomplete="off" />
+      </div>
+    </div>
+
+    <div id="rk-panel" role="tabpanel" :aria-labelledby="`tab-${scope}`" class="grid gap-3">
+      <section v-if="pinned.length" aria-labelledby="rk-mine" class="slab">
+        <h2 id="rk-mine" class="sr-only">Your teams</h2>
+        <ul>
+          <li v-for="t in pinned" :key="t.id" class="rank-me flex items-center gap-2 sm:gap-3 px-3 sm:px-4 py-2 min-h-14">
+            <span class="num text-base sm:text-2xl text-(--orange) shrink-0 w-[4.1rem] sm:w-20">{{ t.rank === null ? '–' : formatRank(t.rank) }}</span>
+            <NuxtLink :to="`/team/${t.id}`" class="flex-1 min-w-0 group">
+              <span class="block display font-bold text-lg leading-tight truncate group-hover:text-(--orange)">{{ t.name }}</span>
+              <span class="block text-xs font-semibold text-(--orange)">You</span>
+            </NuxtLink>
+            <span class="num text-xl sm:text-2xl text-right shrink-0">{{ t.score === null ? '–' : formatScore(t.score) }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <section aria-label="Ranking" class="slab overflow-hidden">
+        <p v-if="error" class="px-4 py-6" role="alert">{{ error }}</p>
+        <p v-else-if="loading && !data" class="px-4 py-6 text-(--muted)" role="status">Loading the ranking…</p>
+        <table v-else-if="data" class="w-full text-sm table-fixed sm:table-auto">
+          <caption class="sr-only">
+            {{ data.scope === 'season' ? 'Global League, season ranking' : `${roundLabel} ranking` }}. Ties: higher team value, then more credits left, then the older team.
+          </caption>
+          <thead>
+            <tr class="text-left text-(--muted) text-xs uppercase tracking-wider">
+              <th scope="col" class="pl-3 sm:pl-4 pr-1 sm:pr-2 py-2 w-[4.6rem] sm:w-24">Rank</th>
+              <th scope="col" class="px-2 py-2">Team</th>
+              <th scope="col" class="pl-1 sm:pl-2 pr-3 sm:pr-4 py-2 text-right w-[5.4rem] sm:w-28">{{ data.scope === 'season' ? 'Total' : 'Points' }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="!data.items.length">
+              <td colspan="3" class="px-4 py-8 text-(--muted)">
+                {{ search ? 'No team matches this search. Try another name.' : 'No ranks yet: they appear when the first Turn is completed.' }}
+              </td>
+            </tr>
+            <tr v-for="r in data.items" :key="r.teamId" class="border-t border-(--line) hover:bg-(--panel-2)/60">
+              <td class="pl-3 sm:pl-4 pr-1 sm:pr-2 py-2">
+                <span class="num text-xl sm:text-2xl" :class="medal(r.rank) || 'text-(--muted)'">{{ formatRank(r.rank) }}</span>
+              </td>
+              <td class="px-2 py-1 min-w-0">
+                <NuxtLink :to="`/teams/${r.teamId}`" class="flex items-center gap-2 sm:gap-3 min-w-0 group min-h-11">
+                  <TeamCrest :code="r.favouriteTeamCode ?? ''" :url="r.crestUrl" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block display font-bold text-lg leading-tight truncate group-hover:text-(--orange)">{{ r.name }}</span>
+                    <span class="block text-xs text-(--muted) truncate">{{ r.ownerName }}</span>
+                  </span>
+                </NuxtLink>
+              </td>
+              <td class="pl-1 sm:pl-2 pr-3 sm:pr-4 py-2 text-right num text-xl sm:text-2xl">{{ formatScore(r.score) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3 mt-4">
+      <p class="text-sm text-(--muted)">Ties: higher team value, then more credits left, then the older team.</p>
+      <nav v-if="data && data.pages > 1" aria-label="Pages" class="flex items-center gap-2">
+        <button type="button" class="btn btn-ghost !min-h-11" :disabled="data.page <= 1" aria-label="Previous 50 teams" @click="page--">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
+        </button>
+        <span class="text-sm tabular-nums min-w-40 text-center" aria-live="polite">{{ pageText }}</span>
+        <button type="button" class="btn btn-ghost !min-h-11" :disabled="data.page >= data.pages" aria-label="Next 50 teams" @click="page++">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+      </nav>
+    </div>
+  </div>
+</template>

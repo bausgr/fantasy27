@@ -120,16 +120,41 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 @media (prefers-reduced-motion: no-preference) {
   .tick { animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both; }
   @keyframes tick-in { from { transform: translateY(40%); opacity: 0; } }
-  .live-dot { animation: live-pulse 1.6s ease-in-out infinite; }
-  @keyframes live-pulse { 50% { opacity: 0.35; } }
+  /* Phase 6: only the status-strip dot pulses (one animated element per view): it grows and brightens, then shrinks and fades. */
+  .live-dot.pulse { animation: live-pulse 1.8s cubic-bezier(.45,0,.55,1) infinite; }
+  @keyframes live-pulse {
+    0%, 100% { transform: scale(0.7); opacity: 0.45; box-shadow: 0 0 0 0 rgba(255, 92, 92, 0); }
+    50% { transform: scale(1.15); opacity: 1; box-shadow: 0 0 0 5px rgba(255, 92, 92, 0.28), 0 0 14px 2px rgba(255, 92, 92, 0.55); }
+  }
 }
+
+/* Phase 6: status banners, court token badges, rankings. */
+.banner-live { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a1712; color: #ffd2c9; }
+.banner-check { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a2a0e; color: #ffe3a3; }
+.live-dot.lg { width: 11px; height: 11px; }
+.dot-amber { width: 10px; height: 10px; border-radius: 999px; background: #f2b53c; box-shadow: 0 0 0 3px rgba(242, 181, 60, 0.22); flex: none; }
+.sell-x { background: #fff; color: #140e0a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.sell-x:hover { background: #ffe2cf; }
+.hot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; flex: none;
+  background: radial-gradient(circle at 35% 30%, #ffe08a, #e6a623 70%); box-shadow: 0 0 0 2px var(--ink); color: #8a1308; }
+/* Fire icon #8a1308 on the gold #e6a623: about 4.5:1 (WCAG 1.4.11 needs 3:1 for a meaningful graphic). */
+.hot.sm { width: 18px; height: 18px; box-shadow: none; }
+.venue { display: inline-flex; align-items: center; gap: 0.2rem; }
+.rank-me { background: linear-gradient(90deg, rgba(255, 122, 26, 0.16), rgba(255, 122, 26, 0) 60%); box-shadow: inset 3px 0 0 var(--orange); }
+.medal-1 { color: #f2c14e; } .medal-2 { color: #d9d4cc; } .medal-3 { color: #e0915a; }
 dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(20rem, 100vw); max-width: none; }
 
-/* Team builder (Phase 5): the player picked for a swap, the slot under a dragged player. */
-.token-picked { outline: 3px solid var(--orange); outline-offset: 3px; }
+/* Team builder: drag a player onto another slot. The dragged one, the slots he can go to (dashed), the one under
+   the pointer (solid, tinted); the rest fade. Touch: no callout or text selection on a long press. */
+.token-picked { outline: 3px solid var(--orange); outline-offset: 3px; opacity: 0.55; }
 .token-target { outline: 3px dashed var(--orange); outline-offset: 3px; }
-.drag-zone [data-slot] { user-select: none; }
-.drag-zone.dragging { cursor: grabbing; }
+.token-over { outline-style: solid; background-color: rgba(255, 122, 26, 0.16); }
+.token-grab { cursor: grab; }
+.drag-zone [data-slot] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.drag-zone.dragging, .drag-zone.dragging * { cursor: grabbing; }
+.drag-zone.dragging [data-slot]:not(.token-target):not(.token-picked) { opacity: 0.4; transition: opacity 120ms; }
+.drag-ghost { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -70%); }
+@media (prefers-reduced-motion: reduce) { .drag-zone.dragging [data-slot] { transition: none; } }
 .avail-compact { gap: 0.35rem; }
 .avail-compact .avail-track { width: 28px; }
 @media (max-width: 639px) { .avail-compact .avail-track { display: none; } }

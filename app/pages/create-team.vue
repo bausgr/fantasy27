@@ -5,6 +5,7 @@ import { createTeamSchema, TEAM_NAME_MAX } from '@shared/userteams';
 import FormAlert from '~/components/FormAlert.vue';
 import FormField from '~/components/FormField.vue';
 import { ApiError } from '~/composables/useApi';
+import { useGameState } from '~/composables/useGameState';
 import { useSeasonTeams } from '~/composables/usePublicData';
 import { useUserteamsStore } from '~/stores/userteams';
 
@@ -18,6 +19,9 @@ const favourite = ref('');
 const errors = ref<{ name?: string; favouriteTeamCode?: string }>({});
 const formError = ref('');
 const busy = ref(false);
+// Teams can be created only while trades are open (the API refuses otherwise).
+const { state: game } = useGameState();
+const closed = computed(() => !!game.value && game.value.status !== 'TRADES_OPEN');
 
 onMounted(() => void store.load());
 
@@ -67,6 +71,14 @@ async function submit() {
       <div v-if="full" class="grid gap-4">
         <p>You already have {{ store.maxTeams }} teams, the most a player can have.</p>
         <NuxtLink to="/team" class="btn btn-orange tag justify-self-start">My team</NuxtLink>
+      </div>
+      <div v-else-if="closed" class="grid gap-4" role="status">
+        <p class="display font-bold text-2xl">Team creation is closed</p>
+        <p>
+          You can create a team when trades open<template v-if="game?.round">, after Round {{ game.round.number }} is completed</template>. Your team then plays
+          from the next Round, starting from 0 points.
+        </p>
+        <NuxtLink to="/" class="btn btn-ghost justify-self-start">Home</NuxtLink>
       </div>
       <form v-else class="grid gap-5" novalidate @submit.prevent="submit">
         <FormAlert v-if="formError" :message="formError" />

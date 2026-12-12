@@ -17,6 +17,7 @@ const PATHS: Record<NavIcon | 'close' | 'signOut', string> = {
   team: 'M7 3l-4 4 3 2v12h12V9l3-2-4-4h-3a2 2 0 0 1-4 0z',
   more: 'M4 7h16M4 12h16M4 17h16',
   plus: 'M12 5v14M5 12h14',
+  rankings: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3',
   close: 'M6 6l12 12M18 6L6 18',
   signOut: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10',
 };

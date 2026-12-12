@@ -4,7 +4,8 @@ export type EmailTemplate =
   | { template: 'verify'; data: { firstName: string; link: string } }
   | { template: 'already-registered'; data: { firstName: string; link: string } }
   | { template: 'reset'; data: { firstName: string; link: string } }
-  | { template: 'password-changed'; data: { firstName: string } };
+  | { template: 'password-changed'; data: { firstName: string } }
+  | { template: 'round-reminder'; data: { firstName: string; roundName: string; deadline: string; link: string; settingsLink: string } };
 
 export interface RenderedEmail {
   subject: string;
@@ -17,7 +18,7 @@ export function escapeHtml(value: string): string {
   return value.replace(/[&<>"'{}]/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-function layout(heading: string, paragraphs: string[], button?: { label: string; link: string }): string {
+function layout(heading: string, paragraphs: string[], button?: { label: string; link: string }, footer?: string): string {
   const body = paragraphs.map((p) => `<p style="margin:0 0 16px">${p}</p>`).join('');
   const cta = button
     ? `<p style="margin:24px 0"><a href="${escapeHtml(button.link)}" style="background:#ff7a1a;color:#1a0d04;font-weight:700;padding:12px 20px;text-decoration:none;display:inline-block">${escapeHtml(button.label)}</a></p>` +
@@ -27,7 +28,7 @@ function layout(heading: string, paragraphs: string[], button?: { label: string;
     `<div style="max-width:560px;margin:0 auto;background:#ffffff;padding:24px">` +
     `<p style="margin:0 0 16px;font-weight:700;font-size:20px">Fantasy27</p>` +
     `<h1 style="font-size:22px;margin:0 0 16px">${escapeHtml(heading)}</h1>${body}${cta}` +
-    `<p style="margin:24px 0 0;font-size:13px;color:#555">You got this email because of a Fantasy27 account action. If it wasn't you, you can ignore it.</p>` +
+    `<p style="margin:24px 0 0;font-size:13px;color:#555">${footer ?? 'You got this email because of a Fantasy27 account action. If it wasn\'t you, you can ignore it.'}</p>` +
     `</div></body></html>`;
 }
 
@@ -64,6 +65,19 @@ export function renderEmail(email: EmailTemplate): RenderedEmail {
         subject: 'Your Fantasy27 password was changed',
         text: `${hi(firstName)}\n\nYour Fantasy27 password was just changed and your other devices were signed out. If this wasn't you, reset your password now and contact us.`,
         html: layout('Your password was changed', [escapeHtml(hi(firstName)), 'Your Fantasy27 password was just changed and your other devices were signed out. If this wasn’t you, reset your password now and contact us.']),
+      };
+    }
+    case 'round-reminder': {
+      const { firstName, roundName, deadline, link, settingsLink } = email.data;
+      return {
+        subject: `${roundName} locks soon: check your Fantasy27 team`,
+        text: `${hi(firstName)}\n\n${roundName} locks on ${deadline}. Make your trades and pick your captain before then:\n${link}\n\nYou get this email because Round reminders are on. Switch them off on your account page:\n${settingsLink}`,
+        html: layout(
+          `${roundName} locks soon`,
+          [escapeHtml(hi(firstName)), `${escapeHtml(roundName)} locks on ${escapeHtml(deadline)}. Make your trades and pick your captain before then.`],
+          { label: 'Check my team', link },
+          `You get this email because Round reminders are on. <a href="${escapeHtml(settingsLink)}" style="color:#555">Switch them off</a> on your account page.`,
+        ),
       };
     }
   }

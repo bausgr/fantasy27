@@ -44,6 +44,8 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
+// Tomorrow, whole seconds: the server treats an open status as locked once the real clock passes the lock time.
+const LOCK_AT = new Date(Math.floor(Date.now() / 1000) * 1000 + 86_400_000);
 const settingsRow = (over: Record<string, unknown> = {}) => ({
   id: 1,
   competition: 'E',
@@ -64,7 +66,7 @@ const settingsRow = (over: Record<string, unknown> = {}) => ({
   createdAt: new Date(),
   updatedAt: new Date(),
   currentRound: { id: 3, number: 16, name: 'Round 16' },
-  currentTurn: { id: 7, number: 1, lockAt: new Date('2026-12-12T18:45:00Z'), roundId: 3 },
+  currentTurn: { id: 7, number: 1, lockAt: LOCK_AT, roundId: 3 },
   ...over,
 });
 const team = (code: string) => ({ code, name: `${code} Club`, abbreviatedName: code, crestUrl: `https://media-cdn.cortextech.io/${code}.png` });
@@ -94,8 +96,9 @@ const stat = (over: Record<string, unknown>) => ({
 });
 
 beforeEach(() => {
-  for (const name of ['user', 'gameSettings', 'round', 'turn', 'elgGame', 'elgPlayerGameStat', 'news', 'prize', 'contentSection', 'contactMessage']) db[name] = model();
+  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgGame', 'elgPlayerGameStat', 'news', 'prize', 'contentSection', 'contactMessage']) db[name] = model();
   db.$transaction = vi.fn(async (ops: unknown[]) => Promise.all(ops));
+  m('turnGame').count.mockResolvedValue(0); // live games of the current Turn (Phase 6)
   clearMemoryCache();
   m('user').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) =>
     where.id === ADMIN.id ? ADMIN : where.id === PLAYER.id ? PLAYER : null,
@@ -124,19 +127,20 @@ const knownError = (code: string) => new Prisma.PrismaClientKnownRequestError('t
 describe('GET /api/public/game-state', () => {
   it('returns the status strip data without a session', async () => {
     m('turn').count.mockResolvedValue(2);
-    m('elgGame').findFirst.mockResolvedValue({ tipOffAt: new Date('2026-12-12T18:45:00Z'), confirmedTime: true, home: team('OLY'), away: team('PAN') });
+    m('elgGame').findFirst.mockResolvedValue({ tipOffAt: LOCK_AT, confirmedTime: true, home: team('OLY'), away: team('PAN') });
     const res = await call('GET', '/api/public/game-state');
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual({
       status: 'TRADES_OPEN',
       statusChangedAt: '2026-12-10T10:00:00.000Z',
       round: { number: 16, name: 'Round 16', turnCount: 2 },
-      turn: { number: 1, lockAt: '2026-12-12T18:45:00.000Z', confirmed: true },
+      turn: { number: 1, lockAt: LOCK_AT.toISOString(), confirmed: true },
       firstGame: {
         home: { code: 'OLY', name: 'OLY Club', shortName: 'OLY', crestUrl: 'https://media-cdn.cortextech.io/OLY.png' },
         away: { code: 'PAN', name: 'PAN Club', shortName: 'PAN', crestUrl: 'https://media-cdn.cortextech.io/PAN.png' },
-        tipOffAt: '2026-12-12T18:45:00.000Z',
+        tipOffAt: LOCK_AT.toISOString(),
       },
+      liveGames: 0,
       sponsor: { text: 'Hoops Bank', url: 'https://hoops.example.com' },
     });
     expect(lastArg(m('elgGame').findFirst)).toMatchObject({ where: { turnGame: { turnId: 7 } } });

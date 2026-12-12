@@ -11,7 +11,7 @@ import { cached } from '../lib/cache.js';
 import { NotFound } from '../lib/errors.js';
 import { isAllowedImageUrl } from '../shared/images.js';
 import type { Market, MarketFixture, MarketPlayer, PlayerCard } from '../shared/userteams.js';
-import { playerSelect, toPlayerView } from '../userteams/state.js';
+import { hotPlayerIds, playerSelect, toPlayerView } from '../userteams/state.js';
 
 export const marketRouter = Router();
 
@@ -75,7 +75,7 @@ export async function loadMarket(): Promise<Market> {
   const season = settings.seasonCode;
   return cached(`market:${DEFAULT_COMPETITION}:${season}`, MARKET_TTL, async () => {
     const roundId = settings.currentRound?.id ?? null;
-    const [rows, averages, picks, completeTeams, roundGames] = await Promise.all([
+    const [rows, averages, picks, completeTeams, roundGames, hot] = await Promise.all([
       prisma.player.findMany({
         where: { competition: DEFAULT_COMPETITION, seasonCode: season, active: true, price: { not: null } },
         select: playerSelect(season),
@@ -93,6 +93,7 @@ export async function loadMarket(): Promise<Market> {
             select: { turn: { select: { number: true } }, game: { select: { homeCode: true, awayCode: true } } },
           })
         : Promise.resolve([]),
+      hotPlayerIds(season),
     ]);
 
     const totals = new Map(averages.map((a) => [a.player_code, a]));
@@ -110,6 +111,7 @@ export async function loadMarket(): Promise<Market> {
       const t = totals.get(row.playerCode);
       return {
         ...view,
+        hot: hot.has(row.id),
         avgScore: t && t.games > 0 ? Number(t.avg_score) : null,
         games: t ? Number(t.games) : 0,
         pickedPct: completeTeams > 0 ? Math.round(((picked.get(row.id) ?? 0) / completeTeams) * 100) : 0,
@@ -151,7 +153,7 @@ marketRouter.get('/players/:code/card', async (req, res) => {
         select: playerSelect(season),
       });
       if (!player) return null;
-      const [lines, upcoming] = await Promise.all([
+      const [lines, upcoming, hot] = await Promise.all([
         prisma.elgPlayerGameStat.findMany({
           where: { playerCode: code.data, game: { seasonCode: season, played: true } },
           select: {
@@ -167,6 +169,7 @@ marketRouter.get('/players/:code/card', async (req, res) => {
           take: NEXT_GAMES,
           select: { gameCode: true, tipOffAt: true, date: true, gameday: true, homeCode: true, home: teamSelect, away: teamSelect },
         }),
+        hotPlayerIds(season),
       ]);
       const played = lines
         .map((l) => ({ l, when: (l.game.tipOffAt ?? l.game.date).valueOf() }))
@@ -175,7 +178,7 @@ marketRouter.get('/players/:code/card', async (req, res) => {
       const n = played.length;
       const avg = (pick: (l: (typeof played)[number]) => number) => (n > 0 ? round1(played.reduce((s, l) => s + pick(l), 0) / n) : null);
       return {
-        player: toPlayerView(player),
+        player: { ...toPlayerView(player), hot: hot.has(player.id) },
         last: played.slice(0, LAST_GAMES).map((l) => ({
           gameCode: l.game.gameCode,
           date: (l.game.tipOffAt ?? l.game.date).toISOString(),

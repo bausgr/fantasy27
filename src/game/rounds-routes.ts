@@ -5,7 +5,7 @@ import { prisma } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { invalidate, invalidateOnWrite } from '../lib/cache.js';
 import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
-import { dateOnly, idParam, isNotFound, isUniqueError, optionalDateTime, requiredInt, seasonCode } from '../lib/http.js';
+import { dateOnly, idParam, isForeignKeyError, isNotFound, isUniqueError, optionalDateTime, requiredInt, seasonCode } from '../lib/http.js';
 import { startJob } from '../jobs/runner.js';
 import { buildRoundsAndTurns } from './builders.js';
 import { buildBody, defaultSeason, requiredId, roundStatus, turnStatus } from './fields.js';
@@ -30,6 +30,7 @@ const turnInclude = {
     select: {
       gameCode: true,
       locked: true,
+      outcome: true,
       game: { select: { homeCode: true, awayCode: true, tipOffAt: true, played: true, date: true, confirmedTime: true } },
     },
     orderBy: turnGameOrder,
@@ -119,6 +120,9 @@ roundsRouter.post('/:id/unlock', async (req, res) => {
   res.json(await prisma.round.findUnique({ where: { id: id.data }, include: roundInclude }));
 });
 
+/** A Round, Turn or game that has scores (Phase 6) can't be deleted: the rankings and statistics depend on it. */
+const SCORED = 'This has scores, rankings or statistics already, so it can\'t be deleted.';
+
 /** Deleting a Round deletes its Turns and their game assignments (the games themselves stay). */
 roundsRouter.delete('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
@@ -127,6 +131,7 @@ roundsRouter.delete('/:id', async (req, res) => {
     await prisma.round.delete({ where: { id: id.data } });
   } catch (err) {
     if (isNotFound(err)) throw new NotFound('Round not found.');
+    if (isForeignKeyError(err)) throw new Conflict(SCORED);
     throw err;
   }
   res.status(204).end();
@@ -211,7 +216,12 @@ turnsRouter.delete('/:id', async (req, res) => {
   const turn = await prisma.turn.findUnique({ where: { id: id.data }, select: { _count: { select: { games: true } } } });
   if (!turn) throw new NotFound('Turn not found.');
   if (turn._count.games > 0) throw new Conflict('This Turn still has games. Move them to another Turn first.');
-  await prisma.turn.delete({ where: { id: id.data } });
+  try {
+    await prisma.turn.delete({ where: { id: id.data } });
+  } catch (err) {
+    if (isForeignKeyError(err)) throw new Conflict(SCORED);
+    throw err;
+  }
   res.status(204).end();
 });
 
@@ -248,4 +258,24 @@ turnsRouter.post('/games/:gameCode/unlock', async (req, res) => {
     : { count: 0 };
   if (count === 0) throw new NotFound('This game is in no Turn.');
   res.json({ gameCode: gameCode.data, locked: false });
+});
+
+const outcomeBody = z.object({ outcome: z.enum(['PLAYED', 'POSTPONED', 'CANCELLED']) });
+
+/**
+ * How a game counts (Phase 6): Played (default), Postponed or Cancelled. Postponed and cancelled games are skipped
+ * by the live poller and the price changes; completion gives both clubs' players and coaches their season average
+ * (the captain isn't doubled on a postponed game, keeps the double on a cancelled one). Locks the assignment.
+ * Not after the game's Turn is completed: its scores are final.
+ */
+turnsRouter.patch('/games/:gameCode', async (req, res) => {
+  const gameCode = gameCodeParam.safeParse(req.params.gameCode);
+  if (!gameCode.success) throw new NotFound('This game is in no Turn.');
+  const { outcome } = parseOrThrow(outcomeBody, req.body);
+  const row = await prisma.turnGame.findUnique({ where: { gameCode: gameCode.data }, select: { turn: { select: { status: true } } } });
+  if (!row) throw new NotFound('This game is in no Turn.');
+  if (row.turn.status === 'COMPLETED') throw new Conflict('This game\'s Turn is completed: its outcome can\'t change.');
+  const updated = await prisma.turnGame.update({ where: { gameCode: gameCode.data }, data: { outcome, locked: true }, select: { gameCode: true, outcome: true, locked: true } });
+  await invalidate('live:');
+  res.json(updated);
 });

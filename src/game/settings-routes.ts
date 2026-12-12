@@ -28,6 +28,11 @@ const DEFAULTS = {
   sponsorUrl: null,
   injuryScraperEnabled: false,
   injuryScraperMinutes: 60,
+  liveEnabled: true,
+  livePollMinutes: 5,
+  liveGraceMinutes: 30,
+  lastLivePollAt: null,
+  liveError: null,
   currentRoundId: null,
   currentTurnId: null,
 } as const;
@@ -80,6 +85,11 @@ const settingsFields = z
     sponsorUrl: optionalHttpUrl(),
     injuryScraperEnabled: z.boolean(),
     injuryScraperMinutes: requiredInt(5, 1440),
+    // Live scores (Phase 6): the poller's switch, how often it fetches and how long a finished game keeps being
+    // fetched before its final stats are written.
+    liveEnabled: z.boolean(),
+    livePollMinutes: requiredInt(1, 60),
+    liveGraceMinutes: requiredInt(0, 240),
   })
   .partial();
 
@@ -126,6 +136,8 @@ gameSettingsRouter.patch('/', async (req, res) => {
     await invalidate('settings:');
     await invalidate('public:');
     await invalidate('market:');
+    await invalidate('rank:');
+    await invalidate('live:');
   }
   res.json(await loadGameSettings());
 });

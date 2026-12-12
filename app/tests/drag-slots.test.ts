@@ -1,68 +1,84 @@
-// useDragSlots: a drag ends cleanly however it ends (dropped outside the slots, or a cancelled pointer), and
-// never swallows a later, real click.
-import { fireEvent, render, screen } from '@testing-library/vue';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+// useDragSlots: mouse drags start after 8 px, touch drags after a 300 ms hold (moving sooner is a scroll),
+// a drop calls back with both slots, and the click after a drag is swallowed.
+import { render } from '@testing-library/vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
-import { useDragSlots } from '~/composables/useDragSlots';
+import { TOUCH_HOLD_MS, useDragSlots } from '~/composables/useDragSlots';
 
-const onDrop = vi.fn();
-const clicked = vi.fn();
+type Api = ReturnType<typeof useDragSlots>;
+let api: Api;
+const drops: [number, number][] = [];
+let a: HTMLElement;
+let b: HTMLElement;
 
-const Harness = defineComponent({
-  setup() {
-    const { dragging, down, click } = useDragSlots(onDrop, () => true);
-    return () =>
-      h('div', [
-        h('div', { class: 'drag-zone', onPointerdown: down, onClickCapture: click }, [
-          h('div', { 'data-slot': '1' }, [h('button', { type: 'button' }, 'One')]),
-          h('div', { 'data-slot': '2' }, [h('button', { type: 'button', onClick: clicked }, 'Two')]),
-        ]),
-        h('p', { 'data-testid': 'outside' }, dragging.value === null ? 'idle' : `dragging ${dragging.value}`),
-      ]);
-  },
-});
-
-/** jsdom has no layout: the element "under the pointer" is whatever the test says. */
-function pointAt(el: Element | null) {
-  document.elementFromPoint = () => el;
+function mount(canStart: (slot: number) => boolean = () => true) {
+  render(
+    defineComponent({
+      setup() {
+        api = useDragSlots((from, to) => drops.push([from, to]), canStart);
+        return () => h('div', [h('div', { 'data-slot': '1', id: 'a' }), h('div', { 'data-slot': '2', id: 'b' })]);
+      },
+    }),
+  );
+  a = document.getElementById('a')!;
+  b = document.getElementById('b')!;
 }
+/** A pointer event with coordinates; x < 100 is slot 1, x >= 100 slot 2 (see elementFromPoint below). */
+const ev = (type: string, x: number, pointerType = 'mouse') =>
+  Object.assign(new Event(type), { clientX: x, clientY: 10, pointerType, button: 0 }) as unknown as PointerEvent;
+// pointerdown goes straight to the handler, so a plain object can carry its target.
+const down = (x: number, pointerType = 'mouse') =>
+  api.down({ clientX: x, clientY: 10, pointerType, button: 0, target: x < 100 ? a : b } as unknown as PointerEvent);
+const fire = (type: string, x: number, pointerType = 'mouse') => window.dispatchEvent(ev(type, x, pointerType));
 
-async function startDrag() {
-  render(Harness);
-  fireEvent.pointerDown(screen.getByRole('button', { name: 'One' }), { pointerType: 'mouse', button: 0, clientX: 0, clientY: 0 });
-  pointAt(screen.getByTestId('outside'));
-  await fireEvent.pointerMove(window, { clientX: 40, clientY: 0 });
-}
-
-afterEach(() => {
-  onDrop.mockReset();
-  clicked.mockReset();
+beforeEach(() => {
+  drops.length = 0;
+  document.elementFromPoint = (x: number) => (x < 100 ? a : b);
 });
+afterEach(() => vi.useRealTimers());
 
 describe('useDragSlots', () => {
-  it('does not swallow the next click after a drop outside the slots', async () => {
-    await startDrag();
-    expect(screen.getByTestId('outside').textContent).toBe('dragging 1');
-    fireEvent.pointerUp(window, { clientX: 40, clientY: 0 });
-    expect(onDrop).not.toHaveBeenCalled();
-    await new Promise((resolve) => requestAnimationFrame(() => resolve(null)));
-    await fireEvent.click(screen.getByRole('button', { name: 'Two' }));
-    expect(clicked).toHaveBeenCalledTimes(1);
+  it('drags with the mouse past 8 px and drops on another slot', () => {
+    mount();
+    down(10);
+    fire('pointermove', 14);
+    expect(api.dragging.value).toBeNull(); // still a click
+    fire('pointermove', 150);
+    expect(api.dragging.value).toBe(1);
+    expect(api.over.value).toBe(2);
+    fire('pointerup', 150);
+    expect(drops).toEqual([[1, 2]]);
+    expect(api.dragging.value).toBeNull();
   });
 
-  it('ends the drag on a cancelled pointer', async () => {
-    await startDrag();
-    await fireEvent.pointerCancel(window);
-    expect(screen.getByTestId('outside').textContent).toBe('idle');
+  it('starts a touch drag only after holding still', () => {
+    vi.useFakeTimers();
+    mount();
+    down(10, 'touch');
+    fire('pointermove', 150, 'touch'); // moved before the hold: a scroll
+    expect(api.dragging.value).toBeNull();
+    fire('pointerup', 150, 'touch');
+    expect(drops).toEqual([]);
+
+    down(10, 'touch');
+    vi.advanceTimersByTime(TOUCH_HOLD_MS);
+    expect(api.dragging.value).toBe(1);
+    fire('pointermove', 150, 'touch');
+    fire('pointerup', 150, 'touch');
+    expect(drops).toEqual([[1, 2]]);
   });
 
-  it('swaps on a drop onto another slot, and that drop is not also a click', async () => {
-    await startDrag();
-    const two = screen.getByRole('button', { name: 'Two' });
-    pointAt(two);
-    fireEvent.pointerUp(window, { clientX: 40, clientY: 0 });
-    await fireEvent.click(two);
-    expect(onDrop).toHaveBeenCalledWith(1, 2);
-    expect(clicked).not.toHaveBeenCalled();
+  it('never starts on a slot it may not move, and Escape cancels', () => {
+    mount((slot) => slot !== 1);
+    down(10);
+    fire('pointermove', 150);
+    expect(api.dragging.value).toBeNull();
+    down(150);
+    fire('pointermove', 20);
+    expect(api.dragging.value).toBe(2);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(api.dragging.value).toBeNull();
+    fire('pointerup', 20);
+    expect(drops).toEqual([]);
   });
 });

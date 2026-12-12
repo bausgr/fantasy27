@@ -1,5 +1,5 @@
 // The app shell's navigation, in the mockup's order.
-export type NavIcon = 'home' | 'stats' | 'lineups' | 'news' | 'schedule' | 'standings' | 'rules' | 'prizes' | 'contact' | 'team' | 'more' | 'plus';
+export type NavIcon = 'home' | 'stats' | 'lineups' | 'news' | 'schedule' | 'standings' | 'rules' | 'prizes' | 'contact' | 'team' | 'more' | 'plus' | 'rankings';
 
 export interface NavItem {
   to: string;

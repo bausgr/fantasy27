@@ -19,6 +19,7 @@ function gameState(over: Partial<GameState> = {}): GameState {
     round: { number: 17, name: 'Round 17', turnCount: 2 },
     turn: { number: 1, lockAt: new Date(NOW.getTime() + (5 * 3600 + 4 * 60 + 3) * 1000).toISOString(), confirmed: true },
     firstGame: { home: team('OLY', 'Olympiacos'), away: team('PAN', 'Panathinaikos'), tipOffAt: new Date(NOW.getTime() + (5 * 3600 + 4 * 60 + 3) * 1000).toISOString() },
+    liveGames: 0,
     sponsor: null,
     ...over,
   };
@@ -83,7 +84,19 @@ describe('home hero', () => {
   it('never shows Create team to a player who already has 2 teams, not even while the teams load', async () => {
     let answer!: () => void;
     const loaded = new Promise<void>((resolve) => (answer = resolve));
-    const team = (id: number, teamNumber: number) => ({ id, teamNumber, name: `Team ${id}`, favouriteTeamCode: 'OLY', bank: 0, value: 100, saved: true });
+    const team = (id: number, teamNumber: number) => ({
+      id,
+      teamNumber,
+      name: `Team ${id}`,
+      favouriteTeamCode: 'OLY',
+      bank: 0,
+      value: 100,
+      saved: true,
+      seasonScore: 0,
+      globalRank: null,
+      roundScore: null,
+      roundRank: null,
+    });
     server.use(
       http.get(url('/api/userteams'), async () => {
         await loaded;
@@ -103,7 +116,7 @@ describe('home hero', () => {
     server.use(
       http.get(url('/api/userteams'), () =>
         HttpResponse.json({
-          items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true }],
+          items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null }],
           maxTeams: 2,
           newTeamBudget: 104.5,
           roundsPlayed: 0,

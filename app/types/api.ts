@@ -17,7 +17,7 @@ export interface PublicTeam {
 // Public game data for the app shell (/api/public)
 // ---------------------------------------------------------------------------
 
-export type GameStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'SUBS_OPEN';
+export type GameStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'CHECK_LIVE_SCORES' | 'SUBS_OPEN';
 
 export interface PublicGameTeam {
   code: string;
@@ -32,6 +32,8 @@ export interface GameState {
   round: { number: number; name: string; turnCount: number } | null;
   /** `confirmed: false` = the first game's time isn't confirmed or there is no lock time: show TBC. */
   turn: { number: number; lockAt: string | null; confirmed: boolean } | null;
+  /** Games of the current Turn that have tipped off and aren't final yet ("3 games on"). */
+  liveGames: number;
   firstGame: { home: PublicGameTeam; away: PublicGameTeam; tipOffAt: string | null } | null;
   sponsor: { text: string; url: string | null } | null;
 }

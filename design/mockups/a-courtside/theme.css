@@ -77,8 +77,12 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 @media (prefers-reduced-motion: no-preference) {
   .tick { animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both; }
   @keyframes tick-in { from { transform: translateY(40%); opacity: 0; } }
-  .live-dot { animation: live-pulse 1.6s ease-in-out infinite; }
-  @keyframes live-pulse { 50% { opacity: 0.35; } }
+  /* Phase 6: only the status-strip dot pulses (one animated element per view): it grows and brightens, then shrinks and fades. */
+  .live-dot.pulse { animation: live-pulse 1.8s cubic-bezier(.45,0,.55,1) infinite; }
+  @keyframes live-pulse {
+    0%, 100% { transform: scale(0.7); opacity: 0.45; box-shadow: 0 0 0 0 rgba(255, 92, 92, 0); }
+    50% { transform: scale(1.15); opacity: 1; box-shadow: 0 0 0 5px rgba(255, 92, 92, 0.28), 0 0 14px 2px rgba(255, 92, 92, 0.55); }
+  }
 }
 
 /* Availability: bar length and colour follow the status; the status name is always written next to it. */
@@ -125,3 +129,21 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 .prose-f27 p { margin: 0.6rem 0; }
 .prose-f27 ul { margin: 0.6rem 0; padding-left: 1.2rem; list-style: disc; }
 .prose-f27 li { margin: 0.25rem 0; }
+
+/* Phase 6: status banners in the header strip. */
+.banner-live { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a1712; color: #ffd2c9; }
+.banner-check { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a2a0e; color: #ffe3a3; }
+.live-dot.lg { width: 11px; height: 11px; }
+.dot-amber { width: 10px; height: 10px; border-radius: 999px; background: #f2b53c; box-shadow: 0 0 0 3px rgba(242, 181, 60, 0.22); flex: none; }
+
+/* Phase 6: court token badges. */
+.sell-x { background: #fff; color: #140e0a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.sell-x:hover { background: #ffe2cf; }
+.hot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; flex: none;
+  background: radial-gradient(circle at 35% 30%, #ffe08a, #e6a623 70%); box-shadow: 0 0 0 2px var(--ink); color: #d92b1c; }
+.hot.sm { width: 18px; height: 18px; box-shadow: none; }
+.venue { display: inline-flex; align-items: center; gap: 0.2rem; }
+
+/* Phase 6: rankings. */
+.rank-me { background: linear-gradient(90deg, rgba(255, 122, 26, 0.16), rgba(255, 122, 26, 0) 60%); box-shadow: inset 3px 0 0 var(--orange); }
+.medal-1 { color: #f2c14e; } .medal-2 { color: #d9d4cc; } .medal-3 { color: #e0915a; }

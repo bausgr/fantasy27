@@ -37,6 +37,20 @@ export default defineConfig({
           setupFiles: ['web/tests/setup.ts'],
         },
       },
+      // The SQL engine (turn_engine functions) against the local test database: `npm run test:db` only (`npm test`
+      // skips it). The global setup rebuilds the schema from prisma/migrations; tests-db/guard.ts refuses any
+      // database that isn't a local *_test one. One file at a time, since every test empties the tables.
+      {
+        test: {
+          name: 'db',
+          include: ['tests-db/**/*.test.ts'],
+          environment: 'node',
+          globalSetup: ['tests-db/global-setup.ts'],
+          fileParallelism: false,
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
+        },
+      },
       // Player app (Nuxt) components and helpers, without the Nuxt runtime: plain components, MSW for the API.
       {
         extends: true,

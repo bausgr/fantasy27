@@ -15,6 +15,10 @@ const row: UserteamRow = {
   joinedRound: 16,
   bank: 0.1,
   value: 112.1,
+  seasonScore: 312.4,
+  globalRank: 7,
+  roundScore: 88.1,
+  roundRank: 3,
   createdAt: '2026-12-11T08:00:00.000Z',
 };
 const player = (id: number, surname: string, position: string, teamCode: string, price: number) => ({

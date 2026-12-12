@@ -35,18 +35,19 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Sends an account email. Never throws: a failure is logged (without the link or token) and the
- * request carries on, so responses look the same whether or not an email went out.
+ * request carries on, so responses look the same whether or not an email went out. Resolves to whether it went
+ * out (or, in development without Brevo, was printed), for callers that retry, like the Round reminders.
  */
-export async function sendEmail(input: SendEmailInput, env: EmailEnv = process.env, fetchImpl: typeof fetch = fetch): Promise<void> {
+export async function sendEmail(input: SendEmailInput, env: EmailEnv = process.env, fetchImpl: typeof fetch = fetch): Promise<boolean> {
   const rendered = renderEmail(input);
   if (!env.BREVO_API_KEY) {
     if (isProduction(env)) {
       console.error(`Email "${input.template}" to ${maskEmail(input.to)} not sent: BREVO_API_KEY is missing.`);
-      return;
+      return false;
     }
     // Development only: the full email, so the link can be opened from the terminal.
     console.info(`\n--- Email (not sent: no BREVO_API_KEY) ---\nTo: ${input.to}\nSubject: ${rendered.subject}\n\n${rendered.text}\n------------------------------------------\n`);
-    return;
+    return true;
   }
 
   const body = JSON.stringify({
@@ -66,19 +67,20 @@ export async function sendEmail(input: SendEmailInput, env: EmailEnv = process.e
       if (res.ok) {
         const json = (await res.json().catch(() => ({}))) as { messageId?: string };
         console.info(`Email "${input.template}" to ${maskEmail(input.to)} sent (${json.messageId ?? 'no message id'}).`);
-        return;
+        return true;
       }
       const retryable = res.status === 429 || res.status >= 500;
       if (!retryable || attempt === RETRIES) {
         console.error(`Email "${input.template}" to ${maskEmail(input.to)} failed: Brevo answered ${res.status}.`);
-        return;
+        return false;
       }
     } catch (err) {
       if (attempt === RETRIES) {
         console.error(`Email "${input.template}" to ${maskEmail(input.to)} failed: ${(err as Error).name}.`);
-        return;
+        return false;
       }
     }
     await sleep(500 * 2 ** attempt);
   }
+  return false;
 }

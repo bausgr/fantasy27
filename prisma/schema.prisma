@@ -4,6 +4,8 @@
 // - Accounts (users, refresh_tokens).
 // - Derived game tables (game_settings, rounds, turns, turn_games, players, news, prizes) and background jobs.
 //   Every derived game table carries a `competition` key (default 'E' = EuroLeague).
+// - Turn/Round engine (Phase 6): live snapshots (elg_live_*), players_performance, players_statistics,
+//   userteam_turns. Turn and Round completion are PL/pgSQL functions (f27_*) in the turn_engine migration.
 
 generator client {
   provider            = "prisma-client"
@@ -51,21 +53,24 @@ model User {
   city              String?
   favouriteTeamCode String?    @map("favourite_team_code")
   marketingOptIn    Boolean    @default(false) @map("marketing_opt_in")
+  /// Opt-in: one email 24 hours before each Round's first lock.
+  roundReminders    Boolean    @default(false) @map("round_reminders")
   termsAcceptedAt   DateTime?  @map("terms_accepted_at")
   emailVerifiedAt   DateTime?  @map("email_verified_at")
   createdAt         DateTime   @default(now()) @map("created_at")
   updatedAt         DateTime   @updatedAt @map("updated_at")
 
-  favouriteTeam   ElgTeam?         @relation(fields: [favouriteTeamCode], references: [code])
-  refreshTokens   RefreshToken[]
-  emailTokens     EmailToken[]
-  oauthAccounts   OAuthAccount[]
-  news            News[]
-  jobs            Job[]
-  contactMessages ContactMessage[] @relation("ContactSender")
-  handledMessages ContactMessage[] @relation("ContactHandler")
-  contentEdits    ContentSection[]
-  userteams       Userteam[]
+  favouriteTeam     ElgTeam?           @relation(fields: [favouriteTeamCode], references: [code])
+  refreshTokens     RefreshToken[]
+  emailTokens       EmailToken[]
+  oauthAccounts     OAuthAccount[]
+  news              News[]
+  jobs              Job[]
+  contactMessages   ContactMessage[]   @relation("ContactSender")
+  handledMessages   ContactMessage[]   @relation("ContactHandler")
+  contentEdits      ContentSection[]
+  userteams         Userteam[]
+  roundReminderLogs RoundReminderLog[]
 
   @@map("users")
 }
@@ -265,10 +270,13 @@ model ElgGame {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  home     ElgTeam             @relation("HomeTeam", fields: [homeCode], references: [code])
-  away     ElgTeam             @relation("AwayTeam", fields: [awayCode], references: [code])
-  stats    ElgPlayerGameStat[]
-  turnGame TurnGame?
+  home         ElgTeam             @relation("HomeTeam", fields: [homeCode], references: [code])
+  away         ElgTeam             @relation("AwayTeam", fields: [awayCode], references: [code])
+  stats        ElgPlayerGameStat[]
+  turnGame     TurnGame?
+  liveGames    ElgLiveGame[]
+  liveStats    ElgLiveStat[]
+  performances PlayerPerformance[]
 
   @@unique([seasonCode, game])
   @@index([seasonCode, played, statsSyncedAt])
@@ -324,15 +332,76 @@ model ElgPlayerGameStat {
   @@map("elg_player_game_stats")
 }
 
+/// Live snapshots of a game's header (score, status), one row per fetch while the game is on. Insert-only:
+/// rows are never updated or deleted by the app; kept for the season.
+model ElgLiveGame {
+  id         BigInt   @id @default(autoincrement())
+  gameCode   String   @map("game_code")
+  fetchedAt  DateTime @default(now()) @map("fetched_at") @db.Timestamptz(6)
+  homeScore  Int?     @map("home_score")
+  awayScore  Int?     @map("away_score")
+  /// v2 game status as sent.
+  gameStatus String?  @map("game_status")
+  overtimes  Int      @default(0)
+
+  game ElgGame @relation(fields: [gameCode], references: [gameCode], onDelete: Cascade)
+
+  @@index([gameCode, fetchedAt])
+  @@map("elg_live_games")
+}
+
+/// Live snapshots of the player stat lines, one row per player and fetch. Insert-only, like elg_live_games.
+/// No foreign key to elg_players: a new signing can appear here before the sync knows him.
+model ElgLiveStat {
+  id                   BigInt   @id @default(autoincrement())
+  gameCode             String   @map("game_code")
+  playerCode           String   @map("player_code")
+  teamCode             String   @map("team_code")
+  isHome               Boolean  @map("is_home")
+  fetchedAt            DateTime @default(now()) @map("fetched_at") @db.Timestamptz(6)
+  /// Seconds
+  timePlayed           Int      @map("time_played")
+  valuation            Int
+  points               Int
+  totalRebounds        Int      @map("total_rebounds")
+  assistances          Int
+  steals               Int
+  blocksFavour         Int      @map("blocks_favour")
+  foulsReceived        Int      @map("fouls_received")
+  turnovers            Int
+  blocksAgainst        Int      @map("blocks_against")
+  foulsCommited        Int      @map("fouls_commited")
+  fieldGoalsMade2      Int      @map("field_goals_made_2")
+  fieldGoalsAttempted2 Int      @map("field_goals_attempted_2")
+  fieldGoalsMade3      Int      @map("field_goals_made_3")
+  fieldGoalsAttempted3 Int      @map("field_goals_attempted_3")
+  freeThrowsMade       Int      @map("free_throws_made")
+  freeThrowsAttempted  Int      @map("free_throws_attempted")
+
+  game ElgGame @relation(fields: [gameCode], references: [gameCode], onDelete: Cascade)
+
+  @@index([gameCode, fetchedAt])
+  @@map("elg_live_stats")
+}
+
 // ---------------------------------------------------------------------------
 // Game (derived tables)
 // ---------------------------------------------------------------------------
 
-/// Exactly three statuses: trades open, game locked, substitutions open.
+/// Trades open → game locked (at the Turn's first tip-off) → check live scores (all of the Turn's games final)
+/// → substitutions open (next Turn) or, after the Round's last Turn, trades open for the next Round.
 enum GameStatus {
   TRADES_OPEN
   GAME_LOCKED
+  CHECK_LIVE_SCORES
   SUBS_OPEN
+}
+
+/// How a game counts. POSTPONED and CANCELLED games give both clubs' players and coaches their season average.
+enum GameOutcome {
+  PLAYED
+  POSTPONED
+  CANCELLED
 }
 
 /// Player availability. The bar value is derived in code (src/game/rules.ts), never stored.
@@ -392,6 +461,14 @@ model GameSettings {
   sponsorUrl           String?    @map("sponsor_url")
   injuryScraperEnabled Boolean    @default(false) @map("injury_scraper_enabled")
   injuryScraperMinutes Int        @default(60) @map("injury_scraper_minutes")
+  /// Live scores: fetch the current Turn's live games while the game is locked.
+  liveEnabled          Boolean    @default(true) @map("live_enabled")
+  livePollMinutes      Int        @default(5) @map("live_poll_minutes")
+  /// Minutes a game keeps being fetched after it first reports final, before its final stats are stored.
+  liveGraceMinutes     Int        @default(30) @map("live_grace_minutes")
+  lastLivePollAt       DateTime?  @map("last_live_poll_at") @db.Timestamptz(6)
+  /// The last live fetch's error, cleared by the next good fetch.
+  liveError            String?    @map("live_error")
   /// User id of the admin who saved last.
   updatedBy            Int?       @map("updated_by")
   createdAt            DateTime   @default(now()) @map("created_at")
@@ -425,6 +502,10 @@ model Round {
   settings       GameSettings[]
   joinedTeams    Userteam[]
   userteamRounds UserteamRound[]
+  addedPlayers   Player[]            @relation("PlayerAddedRound")
+  performances   PlayerPerformance[]
+  statistics     PlayerStatistic[]
+  reminderLogs   RoundReminderLog[]
 
   @@unique([competition, seasonCode, number])
   @@map("rounds")
@@ -446,9 +527,11 @@ model Turn {
   createdAt   DateTime   @default(now()) @map("created_at")
   updatedAt   DateTime   @updatedAt @map("updated_at")
 
-  round    Round          @relation(fields: [roundId], references: [id], onDelete: Cascade)
-  games    TurnGame[]
-  settings GameSettings[]
+  round         Round               @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  games         TurnGame[]
+  settings      GameSettings[]
+  userteamTurns UserteamTurn[]
+  performances  PlayerPerformance[]
 
   @@unique([roundId, number])
   @@map("turns")
@@ -456,13 +539,19 @@ model Turn {
 
 /// Which Turn a game belongs to. The admin can move a postponed game to another Turn.
 model TurnGame {
-  gameCode    String   @id @map("game_code")
-  competition String   @default("E")
-  turnId      Int      @map("turn_id")
+  gameCode     String      @id @map("game_code")
+  competition  String      @default("E")
+  turnId       Int         @map("turn_id")
+  /// Set by the admin for a postponed or cancelled game (both clubs then get their season average).
+  outcome      GameOutcome @default(PLAYED)
+  /// When the live fetch first saw the game final.
+  finalAt      DateTime?   @map("final_at") @db.Timestamptz(6)
+  /// When its final stats were stored, after the grace period.
+  statsFinalAt DateTime?   @map("stats_final_at") @db.Timestamptz(6)
   /// Moved by the admin: the Build job leaves this row alone.
-  locked      Boolean  @default(false)
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  locked       Boolean     @default(false)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
 
   turn Turn    @relation(fields: [turnId], references: [id], onDelete: Cascade)
   game ElgGame @relation(fields: [gameCode], references: [gameCode], onDelete: Cascade)
@@ -486,18 +575,105 @@ model Player {
   active                Boolean            @default(true)
   availabilityStatus    AvailabilityStatus @default(READY) @map("availability_status")
   availabilityUpdatedAt DateTime?          @map("availability_updated_at")
+  /// The Round that was current when the Build game players job added him (null: the season's first build).
+  addedRoundId          Int?               @map("added_round_id")
   /// Edited in the admin panel: the Build job leaves this row alone.
   locked                Boolean            @default(false)
   createdAt             DateTime           @default(now()) @map("created_at")
   updatedAt             DateTime           @updatedAt @map("updated_at")
 
-  elgPlayer ElgPlayer      @relation(fields: [playerCode], references: [code])
-  team      ElgTeam        @relation(fields: [teamCode], references: [code])
-  inTeams   UserteamSlot[]
+  elgPlayer    ElgPlayer           @relation(fields: [playerCode], references: [code])
+  team         ElgTeam             @relation(fields: [teamCode], references: [code])
+  addedRound   Round?              @relation("PlayerAddedRound", fields: [addedRoundId], references: [id], onDelete: SetNull)
+  inTeams      UserteamSlot[]
+  performances PlayerPerformance[]
+  statistics   PlayerStatistic[]
 
   @@unique([competition, seasonCode, playerCode])
   @@index([teamCode])
+  @@index([addedRoundId])
   @@map("players")
+}
+
+/// One game player's result in one game of a completed Turn (written by f27_turn_performances). Players get
+/// PIR plus the win bonus; head coaches get their result band; a POSTPONED or CANCELLED game gives everyone
+/// of both clubs his season average up to then. base_score is before the role multiplier.
+model PlayerPerformance {
+  gameCode             String      @map("game_code")
+  playerId             Int         @map("player_id")
+  turnId               Int         @map("turn_id")
+  roundId              Int         @map("round_id")
+  seasonCode           String      @map("season_code")
+  /// The club he played for in this game.
+  teamCode             String      @map("team_code")
+  outcome              GameOutcome
+  isHome               Boolean     @map("is_home")
+  /// His club played and he didn't (no stat line or no minutes). Never true for coaches or awarded games.
+  dnp                  Boolean     @default(false)
+  /// null for a tie, a missing score or an awarded game.
+  won                  Boolean?
+  /// Seconds
+  timePlayed           Int         @default(0) @map("time_played")
+  points               Int         @default(0)
+  totalRebounds        Int         @default(0) @map("total_rebounds")
+  assistances          Int         @default(0)
+  steals               Int         @default(0)
+  blocksFavour         Int         @default(0) @map("blocks_favour")
+  foulsReceived        Int         @default(0) @map("fouls_received")
+  turnovers            Int         @default(0)
+  blocksAgainst        Int         @default(0) @map("blocks_against")
+  foulsCommited        Int         @default(0) @map("fouls_commited")
+  fieldGoalsMade2      Int         @default(0) @map("field_goals_made_2")
+  fieldGoalsAttempted2 Int         @default(0) @map("field_goals_attempted_2")
+  fieldGoalsMade3      Int         @default(0) @map("field_goals_made_3")
+  fieldGoalsAttempted3 Int         @default(0) @map("field_goals_attempted_3")
+  freeThrowsMade       Int         @default(0) @map("free_throws_made")
+  freeThrowsAttempted  Int         @default(0) @map("free_throws_attempted")
+  /// PIR from the stat line; null for coaches, DNP and awarded games.
+  pir                  Int?
+  /// The game's score before the role multiplier (PIR + win bonus, the coach band, or the awarded average).
+  baseScore            Decimal     @map("base_score") @db.Decimal(5, 1)
+  createdAt            DateTime    @default(now()) @map("created_at")
+
+  game   ElgGame @relation(fields: [gameCode], references: [gameCode], onDelete: Restrict)
+  player Player  @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  turn   Turn    @relation(fields: [turnId], references: [id], onDelete: Restrict)
+  round  Round   @relation(fields: [roundId], references: [id], onDelete: Restrict)
+
+  @@id([gameCode, playerId])
+  @@index([turnId])
+  @@index([roundId])
+  @@index([playerId])
+  @@map("players_performance")
+}
+
+/// One game player's Round (written by f27_complete_round for every game player of the season): score,
+/// averages and the price change. A player added later has no rows for earlier Rounds (shown as "–").
+model PlayerStatistic {
+  playerId    Int      @map("player_id")
+  roundId     Int      @map("round_id")
+  seasonCode  String   @map("season_code")
+  /// Games that counted this Round (played or awarded; DNP not counted).
+  games       Int      @default(0)
+  roundScore  Decimal  @default(0) @map("round_score") @db.Decimal(6, 1)
+  /// Averages of round_score over his last 3 / 5 / 10 Rounds with games, this one included.
+  avgLast3    Decimal? @map("avg_last3") @db.Decimal(5, 1)
+  avgLast5    Decimal? @map("avg_last5") @db.Decimal(5, 1)
+  avgLast10   Decimal? @map("avg_last10") @db.Decimal(5, 1)
+  seasonTotal Decimal  @default(0) @map("season_total") @db.Decimal(7, 1)
+  /// season_total per game.
+  seasonAvg   Decimal? @map("season_avg") @db.Decimal(5, 1)
+  priceBefore Decimal? @map("price_before") @db.Decimal(4, 1)
+  priceAfter  Decimal? @map("price_after") @db.Decimal(4, 1)
+  priceChange Decimal? @map("price_change") @db.Decimal(4, 1)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Restrict)
+  round  Round  @relation(fields: [roundId], references: [id], onDelete: Restrict)
+
+  @@id([playerId, roundId])
+  @@index([roundId])
+  @@map("players_statistics")
 }
 
 /// Background jobs (Build Rounds and Turns, Build game players, …). The admin UI polls their progress.
@@ -655,6 +831,10 @@ model Userteam {
   firstSavedAt      DateTime? @map("first_saved_at")
   /// +1 on every save; a draft from an older version is refused (409).
   version           Int       @default(0)
+  /// Sum of the Round scores (provisional ones included), updated when a Turn is completed.
+  seasonScore       Decimal   @default(0) @map("season_score") @db.Decimal(7, 1)
+  /// Global League rank, updated when a Turn is completed; null until the team's first completed Turn.
+  globalRank        Int?      @map("global_rank")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
@@ -663,9 +843,11 @@ model Userteam {
   joinedRound   Round?          @relation(fields: [joinedRoundId], references: [id], onDelete: SetNull)
   slots         UserteamSlot[]
   rounds        UserteamRound[]
+  turns         UserteamTurn[]
 
   @@unique([userId, competition, seasonCode, teamNumber])
   @@unique([competition, seasonCode, nameKey])
+  @@index([competition, seasonCode, globalRank])
   @@map("userteams")
 }
 
@@ -676,8 +858,6 @@ model UserteamSlot {
   position   GamePosition
   role       SlotRole
   playerId   Int          @map("player_id")
-  /// The player's current price, kept equal to players.price (rewritten when his price changes).
-  price      Decimal      @db.Decimal(4, 1)
 
   userteam Userteam @relation(fields: [userteamId], references: [id], onDelete: Cascade)
   player   Player   @relation(fields: [playerId], references: [id], onDelete: Restrict)
@@ -696,6 +876,11 @@ model UserteamRound {
   base       Json
   /// New players bought this Round (sales and buy-backs count nothing).
   tradesUsed Int      @default(0) @map("trades_used")
+  /// Sum of the completed Turns' scores; provisional until `final`.
+  score      Decimal? @db.Decimal(6, 1)
+  /// Round rank (provisional after each completed Turn, final when the Round is completed).
+  rank       Int?
+  final      Boolean  @default(false)
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
@@ -703,6 +888,40 @@ model UserteamRound {
   round    Round    @relation(fields: [roundId], references: [id], onDelete: Cascade)
 
   @@id([userteamId, roundId])
-  @@index([roundId])
+  @@index([roundId, rank])
   @@map("userteam_rounds")
+}
+
+/// A userteam's lineup at a Turn's lock (written by f27_lock_turn) and its score for that Turn. Other players
+/// see this snapshot, never the live team. lineup = { slots: [{ slot, position, role, playerId }],
+/// captainPlayerId, formation, bank }.
+model UserteamTurn {
+  userteamId Int       @map("userteam_id")
+  turnId     Int       @map("turn_id")
+  lineup     Json
+  /// null until the Turn is completed.
+  score      Decimal?  @db.Decimal(6, 1)
+  scoredAt   DateTime? @map("scored_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  userteam Userteam @relation(fields: [userteamId], references: [id], onDelete: Cascade)
+  turn     Turn     @relation(fields: [turnId], references: [id], onDelete: Restrict)
+
+  @@id([userteamId, turnId])
+  @@index([turnId])
+  @@map("userteam_turns")
+}
+
+/// One row per Round reminder sent, so each user gets at most one per Round.
+model RoundReminderLog {
+  roundId Int      @map("round_id")
+  userId  Int      @map("user_id")
+  sentAt  DateTime @default(now()) @map("sent_at") @db.Timestamptz(6)
+
+  round Round @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([roundId, userId])
+  @@index([userId])
+  @@map("round_reminders_log")
 }

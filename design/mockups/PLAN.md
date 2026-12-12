@@ -2,6 +2,22 @@
 
 Approved plan from 2026-12-08, updated with what was built. Status: **Courtside chosen; Phase 1 of the Classic-mode plan built (2026-12-09), waiting for Chris's approval.** The overall plan is `Project_plan_by_claude_upd_09.12.26.md` in the project root.
 
+## Phase 6: Turn/Round engine mockups (2026-12-12), waiting for Chris's approval
+
+The player-app side of Phase 6 (plan section "Phase 6 detail"). Mock data only.
+
+- **Four statuses** via `?status=trades|locked|check|subs`. `check` = "Check live scores": all of the Turn's games are over and the final stats are being checked; the team stays read-only.
+- **Status strip:** the countdown shows only in `trades`/`subs`. `locked`: a red dot that pulses (grows and brightens, shrinks and fades; static under reduced motion) with "LIVE · n games on". `check`: a steady amber dot, "All games over".
+- **Court token** (`team.html`): position letter and surname, price in cr, the Turn he plays (T1/T2) and the next opponent with a house (home) or plane (away) icon, a × sell button on a white circle, a round swap button on the photo, a thin coloured line under the name (green when Ready) (the status is in the tooltip and for screen readers; no bar or text, to save space), and a hot badge (red fire on gold) when his Round score beat his own price in each of his last 3 Rounds. The mock also marks the captain hot so every screenshot has one. Same details (and the thin line) in the 6th man and bench rows; the market keeps the full availability bar and gets the hot badge. In `locked`/`check` the court shows each player's points; players whose game is in a later Turn show no points.
+- **Team page:** the Substitutions card is gone; a Global rank card; live and check banners.
+- **Rankings** (`rankings.html`, nav "Rankings"): Global League, Season | Round tabs, a Round picker (the current Round is "provisional" after a completed Turn), search, my team pinned, 50 rows per page, rank medals for 1–3, team name with the manager's full name below, rank movement, a forced tie at 6/7 with the tie-break note. A notice in `locked`/`check`: ranks change only when the Turn is completed.
+- **Team view** (`team-view.html?team=`): another team read-only, as at the latest lock; players of a later Turn show "–".
+- **Home:** a `check` hero; the Classic card shows "Round n so far", season total and global rank.
+- **Create team** outside `trades`: the nav link and the home card open a "Team creation is closed" dialog.
+- **My account:** a new "Email me before each Round's deadline" switch (off), next to "Prize news and offers".
+- Files: `pages6.js` (rankings and team view), `rankings.html`, `team-view.html`; edits in `app.js`, `pages.js`, `theme.css`, `shared/f27.js`.
+- Previews: `previews/a-{team,team-live,team-check,team-subs,home-live,home-check,rankings,rankings-round,team-view,create-closed,account}-{desktop,phone}.png`. Checked: no page errors, no horizontal scroll at 1440 and 390.
+
 ## Phase 3: account mockups (2026-12-10), approved by Chris 2026-12-10
 
 The account pages for Phase 3 (plan section "Phase 3 detail"). Mock data only; nothing is sent anywhere.

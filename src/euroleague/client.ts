@@ -5,6 +5,7 @@ import {
   gameStatsResponseSchema,
   peopleResponseSchema,
   scheduleSchema,
+  seasonGameSchema,
   seasonGamesResponseSchema,
   type ApiClub,
   type ApiGameStats,
@@ -21,6 +22,11 @@ export interface EuroleagueApi {
   getSchedule(seasonCode: string): Promise<ApiScheduleItem[]>;
   /** The v2 games list: tip-off (UTC), venue offset, scores and overtimes for every game of the season. */
   getSeasonGames(seasonCode: string): Promise<ApiSeasonGame[]>;
+  /**
+   * One game's header from the v2 API (score, status, overtimes; ~2 KB), for the live poller. Same item shape as
+   * the season games list. null when the API doesn't know the game (204 or 404).
+   */
+  getGame(seasonCode: string, gameNumber: number): Promise<ApiSeasonGame | null>;
   /** null when the API has no stats for the game yet (HTTP 204 or 404). */
   getGameStats(seasonCode: string, gameNumber: number): Promise<ApiGameStats | null>;
 }
@@ -64,6 +70,20 @@ export function createEuroleagueApi(http: HttpClient): EuroleagueApi {
     async getSeasonGames(seasonCode) {
       const json = await http.getJson(`${seasonPath(seasonCode)}/games`);
       return json === null ? [] : seasonGamesResponseSchema.parse(json).data;
+    },
+
+    async getGame(seasonCode, gameNumber) {
+      let json: unknown;
+      try {
+        json = await http.getJson(`${seasonPath(seasonCode)}/games/${gameNumber}`);
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 404) return null;
+        throw error;
+      }
+      if (json === null) return null;
+      // The item itself, or (defensively) wrapped in { data } like the list.
+      const item = typeof json === 'object' && json !== null && 'data' in json && !('identifier' in json) ? (json as { data: unknown }).data : json;
+      return seasonGameSchema.parse(item);
     },
 
     async getGameStats(seasonCode, gameNumber) {
