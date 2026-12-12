@@ -3,6 +3,7 @@ import type { Db } from '../db.js';
 import { describeError, type SyncFailure } from './errors.js';
 import { lockedPlayerCodes } from './locks.js';
 import { mapPlayer, mapRosterEntry, STORED_ROSTER_TYPES, withoutKeys } from './mappers.js';
+import type { SyncProgress } from './stats.js';
 
 export interface RostersResult {
   rows: number;
@@ -18,9 +19,10 @@ export async function syncRosters(
   api: EuroleagueApi,
   seasonCode: string,
   teamCodes: readonly string[],
+  progress?: SyncProgress,
 ): Promise<RostersResult> {
   const result: RostersResult = { rows: 0, failed: [] };
-  for (const teamCode of teamCodes) {
+  for (const [index, teamCode] of teamCodes.entries()) {
     try {
       const entries = (await api.getClubPeople(seasonCode, teamCode)).filter((entry) =>
         STORED_ROSTER_TYPES.has(entry.type),
@@ -59,6 +61,7 @@ export async function syncRosters(
       result.failed.push(failure);
       console.error(`  ${failure.item} failed: ${failure.message}`);
     }
+    await progress?.(index + 1, teamCodes.length);
   }
   return result;
 }

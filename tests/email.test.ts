@@ -15,7 +15,7 @@ describe('sendEmail', () => {
   it('logs the email with its link when there is no Brevo key (development)', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const fetchImpl = vi.fn();
-    await sendEmail(verify, { NODE_ENV: 'development' }, fetchImpl);
+    expect(await sendEmail(verify, { NODE_ENV: 'development' }, fetchImpl)).toBe(true);
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(info.mock.calls[0]![0]).toContain('https://f27.example/verify?token=abc');
   });
@@ -23,7 +23,7 @@ describe('sendEmail', () => {
   it('posts to Brevo with the api-key header and HTML only, logging the message id but not the link', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const fetchImpl = vi.fn(async () => Response.json({ messageId: '<m1@relay>' }));
-    await sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch);
+    expect(await sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch)).toBe(true);
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.brevo.com/v3/smtp/email');
     expect((init.headers as Record<string, string>)['api-key']).toBe('key');
@@ -41,7 +41,7 @@ describe('sendEmail', () => {
     const fetchImpl = vi.fn(async () => new Response('', { status: 503 }));
     const done = sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch);
     await vi.runAllTimersAsync();
-    await done;
+    expect(await done).toBe(false);
     vi.useRealTimers();
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(error.mock.calls[0]![0]).toMatch(/failed: Brevo answered 503/);
@@ -50,7 +50,7 @@ describe('sendEmail', () => {
   it('does not retry a 400', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const fetchImpl = vi.fn(async () => new Response('', { status: 400 }));
-    await sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch);
+    expect(await sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch)).toBe(false);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 

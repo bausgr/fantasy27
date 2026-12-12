@@ -1,9 +1,16 @@
-<!-- A starter on the court: photo, captain mark, sell and swap buttons, price and next game. Empty: a slot to fill. -->
+<!--
+  A starter on the court: photo with the injury and hot badges (top left, only when they apply), the captain mark
+  (right) and × sell (top right). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once he
+  has some, otherwise the price and the Turn with home/away and opponent. Empty: a slot to fill.
+-->
 <script setup lang="ts">
 import type { Position, Slot } from '@shared/team-rules';
-import type { TeamPlayerView } from '@shared/userteams';
-import AvailabilityBar from '~/components/AvailabilityBar.vue';
+import type { MarketFixture, TeamPlayerView } from '@shared/userteams';
+import FixtureTag from '~/components/team/FixtureTag.vue';
+import HotBadge from '~/components/team/HotBadge.vue';
+import InjuryBadge from '~/components/team/InjuryBadge.vue';
 import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
+import { formatScore } from '~/utils/game';
 import { POSITION_NAME, fullName, shortName } from '~/utils/team';
 
 defineProps<{
@@ -12,19 +19,25 @@ defineProps<{
   player: TeamPlayerView | undefined;
   captain: boolean;
   played: boolean;
+  /** This player is being dragged. */
   picked: boolean;
-  /** A dragged player is over this slot. */
+  /** A dragged player can be dropped here. */
   target: boolean;
+  /** A dragged player is over this slot, and can be dropped here. */
+  over?: boolean;
   capMode: boolean;
   canTrade: boolean;
   canEdit: boolean;
-  fixture: string;
+  fixtures: MarketFixture[] | undefined;
+  /** His Round points so far (null: none yet, the price shows instead); undefined: no points shown. */
+  score?: { points: number | null; dnp: boolean };
 }>();
-const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPlayerView]; swap: [slot: number]; captain: [player: TeamPlayerView]; find: [position: Position] }>();
+const hasPoints = (score: { points: number | null; dnp: boolean } | undefined) => !!score && (score.dnp || score.points !== null);
+const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPlayerView]; captain: [player: TeamPlayerView]; find: [position: Position] }>();
 </script>
 
 <template>
-  <div v-if="!player" class="flex flex-col items-center gap-1" :data-slot="place.slot">
+  <div v-if="!player" class="flex flex-col items-center gap-1" :class="{ 'token-target': target, 'token-over': over }" :data-slot="place.slot">
     <button
       type="button"
       :disabled="!canTrade"
@@ -36,7 +49,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
     </button>
     <span class="text-xs text-(--muted) bg-(--ink)/80 px-2">Empty</span>
   </div>
-  <div v-else class="flex flex-col items-center w-[112px] sm:w-[150px]" :class="{ 'token-picked': picked, 'token-target': target }" :data-slot="place.slot">
+  <div v-else class="flex flex-col items-center w-[112px] sm:w-[150px]" :class="{ 'token-picked': picked, 'token-target': target, 'token-over': over, 'token-grab': canEdit && !played }" :data-slot="place.slot">
     <div class="relative">
       <button
         type="button"
@@ -47,34 +60,38 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       >
         <PlayerPhoto :url="player.headshotUrl" :label="place.position" size="lg" />
       </button>
-      <span v-if="captain" class="absolute -top-1 -left-1 bg-(--orange) text-(--on-orange) text-xs font-extrabold w-6 h-6 grid place-items-center rounded-full" aria-label="Captain">C</span>
+      <span v-if="captain" class="absolute top-1/2 -translate-y-1/2 -right-3 bg-(--orange) text-(--on-orange) text-xs font-extrabold w-6 h-6 grid place-items-center rounded-full ring-2 ring-(--ink)" aria-label="Captain">C</span>
+      <span v-if="(player.availabilityStatus !== 'READY' && place.position !== 'HC') || player.hot" class="absolute -top-1.5 -left-2.5 flex flex-col gap-0.5">
+        <InjuryBadge v-if="player.availabilityStatus !== 'READY' && place.position !== 'HC'" :status="player.availabilityStatus" :label="player.availability" />
+        <HotBadge v-if="player.hot" />
+      </span>
       <button
         v-if="canTrade"
         type="button"
-        class="absolute -top-1 -right-2 w-7 h-7 rounded-full bg-(--ink) border border-(--line) grid place-items-center hover:border-(--orange) cursor-pointer"
+        class="sell-x absolute -top-1.5 -right-2.5 w-7 h-7 rounded-full grid place-items-center cursor-pointer"
         :aria-label="`Sell ${shortName(player)} for ${player.price?.toFixed(1) ?? '–'} credits`"
         @click="emit('sell', player)"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-      </button>
-      <button
-        v-if="canEdit && !played"
-        type="button"
-        class="absolute -bottom-1 -left-2 w-7 h-7 rounded-full bg-(--ink) border border-(--line) grid place-items-center text-(--muted) hover:text-(--text) hover:border-(--orange) aria-pressed:border-(--orange) aria-pressed:text-(--orange) cursor-pointer"
-        :aria-pressed="picked"
-        :aria-label="`Swap ${shortName(player)}`"
-        title="Swap"
-        @click="emit('swap', place.slot)"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" /></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
     <div class="mt-1 w-full bg-(--ink) tag">
-      <p class="display font-bold text-sm sm:text-base leading-tight px-2 pt-0.5 truncate"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
-      <p class="flex justify-between gap-1 px-2 text-[11px] sm:text-xs text-(--muted)">
-        <span class="whitespace-nowrap">{{ player.price?.toFixed(1) ?? '–' }} cr</span><span class="truncate">{{ played ? 'Played' : fixture }}</span>
+      <p class="display font-bold text-sm sm:text-base leading-tight px-2 py-0.5 truncate border-b-2 border-(--orange)/70"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
+      <p v-if="hasPoints(score)" class="flex items-baseline justify-center gap-1 px-2 py-0.5" data-testid="token-points">
+        <span class="sr-only">Round points: </span>
+        <span class="num text-xl sm:text-2xl leading-none">{{ score!.dnp ? 'DNP' : formatScore(score!.points!) }}</span>
+        <span v-if="!score!.dnp" class="text-[10px] font-bold tracking-wider text-(--muted)" aria-hidden="true">FPT</span>
       </p>
-      <p class="px-2 pb-0.5"><AvailabilityBar :status="player.availabilityStatus" :label="player.availability" compact /></p>
+      <div v-else class="grid grid-cols-2 text-center leading-tight py-0.5">
+        <span class="flex flex-col items-center">
+          <span class="num text-sm sm:text-base">{{ player.price?.toFixed(1) ?? '–' }}</span>
+          <span class="text-[10px] font-bold tracking-wider text-(--muted)"><span aria-hidden="true">CR</span><span class="sr-only">credits</span></span>
+        </span>
+        <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] sm:text-[11px] text-(--muted)">
+          <template v-if="played">Played</template>
+          <FixtureTag v-else :fixtures="fixtures" stacked :size="11" />
+        </span>
+      </div>
     </div>
   </div>
 </template>

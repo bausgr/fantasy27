@@ -30,6 +30,13 @@ const progress = computed(() => {
   <h1 class="sr-only">Dashboard</h1>
   <p v-if="error" class="card p-4 text-sm text-rose-800" role="alert">{{ error }}</p>
   <template v-else-if="data">
+    <section v-if="data.game.status === 'CHECK_LIVE_SCORES'" class="card mb-6 flex flex-wrap items-center justify-between gap-3 border-amber-300 bg-amber-50 p-4" aria-labelledby="checkTitle">
+      <div>
+        <h2 id="checkTitle" class="font-semibold text-amber-900">Check live scores</h2>
+        <p class="mt-1 text-sm text-amber-900">Every game of the current Turn is final. Check the final stats, then complete the Turn so scores, ranks and the next status are set.</p>
+      </div>
+      <RouterLink to="/turn-control" class="btn-primary">Open Turn control</RouterLink>
+    </section>
     <section aria-labelledby="gameStateTitle" class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
       <div class="card p-5">
         <div class="flex items-start justify-between gap-3">
@@ -39,7 +46,7 @@ const progress = computed(() => {
         <template v-if="data.game.status">
           <p class="mt-2"><ToneBadge :tone="GAME_STATUS_TONE[data.game.status]" :label="GAME_STATUS_LABEL[data.game.status]" /></p>
           <p class="mt-2 text-xs text-slate-600">
-            Season {{ data.game.seasonCode }}<template v-if="data.game.statusChangedAt"> · since {{ formatDateTime(data.game.statusChangedAt) }}</template> · set by hand in Settings
+            Season {{ data.game.seasonCode }}<template v-if="data.game.statusChangedAt"> · since {{ formatDateTime(data.game.statusChangedAt) }}</template> · changes by itself (Turn control)
           </p>
         </template>
         <p v-else class="mt-2 text-sm text-slate-700">Not set up yet: save the game settings first.</p>

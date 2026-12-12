@@ -10,6 +10,8 @@ import { isAllowedImageUrl } from '../shared/images.js';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
 import type { TeamPlayerView } from '../shared/userteams.js';
 import { NotFound } from '../lib/errors.js';
+import { cached } from '../lib/cache.js';
+import { effectiveStatus } from '../engine/status.js';
 
 export type Settings = Awaited<ReturnType<typeof loadGameSettings>>;
 
@@ -120,15 +122,40 @@ export function toPlayerView(row: PlayerRow): TeamPlayerView {
   };
 }
 
+/**
+ * Hot badge (Phase 6): players whose Round score beat their own price (the price the Round was played at) in
+ * each of the season's last 3 completed Rounds. A Round without a game breaks the run (its score is 0). Cached
+ * 10 min under market: (cleared by every completion and admin price change).
+ */
+export async function hotPlayerIds(seasonCode: string): Promise<Set<number>> {
+  const ids = await cached(`market:hot:${seasonCode}`, 600, async () => {
+    const rows = await prisma.$queryRaw<{ player_id: number }[]>`
+      WITH last3 AS (
+        SELECT id FROM rounds
+         WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${seasonCode} AND status = 'COMPLETED'
+         ORDER BY number DESC LIMIT 3
+      )
+      SELECT ps.player_id FROM players_statistics ps JOIN last3 ON last3.id = ps.round_id
+       WHERE ps.price_before IS NOT NULL AND ps.round_score > ps.price_before
+       GROUP BY ps.player_id
+      HAVING count(*) = 3 AND (SELECT count(*) FROM last3) = 3`;
+    return rows.map((r) => Number(r.player_id));
+  });
+  return new Set(ids);
+}
+
 /** Game players of the season by id, as the rules see them and as the page shows them. */
 export async function loadPlayers(seasonCode: string, ids: Iterable<number>): Promise<{ rules: Map<number, TeamPlayer>; views: TeamPlayerView[] }> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return { rules: new Map(), views: [] };
-  const rows = await prisma.player.findMany({
-    where: { id: { in: unique }, competition: DEFAULT_COMPETITION, seasonCode },
-    select: playerSelect(seasonCode),
-  });
-  const views = rows.map(toPlayerView);
+  const [rows, hot] = await Promise.all([
+    prisma.player.findMany({
+      where: { id: { in: unique }, competition: DEFAULT_COMPETITION, seasonCode },
+      select: playerSelect(seasonCode),
+    }),
+    hotPlayerIds(seasonCode),
+  ]);
+  const views = rows.map((row) => ({ ...toPlayerView(row), hot: hot.has(row.id) }));
   return { rules: new Map(views.map((v) => [v.id, { id: v.id, position: v.position, teamCode: v.teamCode, price: v.price, active: v.active }])), views };
 }
 
@@ -165,7 +192,7 @@ export async function teamSetup(team: UserteamRow): Promise<TeamSetup> {
       : { slots: saved.slots, captainPlayerId: saved.captainPlayerId, bank: Number(team.bank) };
   const firstRound = !isSaved(team) || (roundId !== null && team.joinedRoundId === roundId);
   const tradesLimit = firstRound || round?.unlimitedTrades ? null : settings.tradesPerRound;
-  return { settings, status: settings.status as TeamStatus, round, saved, roundBase, tradesLimit, budget };
+  return { settings, status: effectiveStatus(settings), round, saved, roundBase, tradesLimit, budget };
 }
 
 /** The rules context for one check, with the players of the saved team, the Round base and the draft. */

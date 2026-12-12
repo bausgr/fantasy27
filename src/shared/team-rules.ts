@@ -6,11 +6,15 @@
 // - Trades open: buy and sell. A trade = a new player bought (one not in the team at the start of the Round);
 //   sales and buy-backs count nothing. A new team has unlimited trades in its first Round.
 // - Substitutions open: no trades. Swaps, formation and captain are free; players who have played stay put.
-// - Game locked: nothing changes. A team that has never been saved picks its players only while trades are open.
+// - Game locked and Check live scores (Phase 6): nothing changes. A team that has never been saved picks its
+//   players only while trades are open.
 
 export type Position = 'G' | 'F' | 'C' | 'HC';
 export type Role = 'STARTER' | 'SIXTH' | 'BENCH' | 'COACH';
-export type TeamStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'SUBS_OPEN';
+export type TeamStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'CHECK_LIVE_SCORES' | 'SUBS_OPEN';
+
+/** The two statuses in which no team changes at all (games on, or their scores being checked). */
+export const isLockedStatus = (status: string): boolean => status === 'GAME_LOCKED' || status === 'CHECK_LIVE_SCORES';
 
 export interface Slot {
   /** 1–11: 1–4 guards, 5–8 forwards, 9–10 centers, 11 head coach. */
@@ -217,7 +221,7 @@ export function evaluate(draft: Draft, ctx: TeamContext): Evaluation {
     if (ctx.status !== 'TRADES_OPEN' && draftIds.length > 0) {
       errors.push(err('PICKING_CLOSED', 'You can pick your players when trades open.'));
     }
-  } else if (ctx.status === 'GAME_LOCKED') {
+  } else if (isLockedStatus(ctx.status)) {
     if (!sameTeam(draft, ctx.saved)) {
       errors.push(err('LOCKED', 'The game is locked: no changes until this Turn\'s scores are verified.'));
     }
@@ -314,7 +318,7 @@ function commit(before: Draft, after: Draft, ctx: TeamContext, preferred?: TeamE
 
 /** Status check shared by buy, sell and random fill. */
 function tradeClosed(ctx: TeamContext): TeamError | null {
-  if (ctx.status === 'GAME_LOCKED') {
+  if (isLockedStatus(ctx.status)) {
     return ctx.saved
       ? err('LOCKED', 'The game is locked: no changes until this Turn\'s scores are verified.')
       : err('PICKING_CLOSED', 'You can pick your players when trades open.');
@@ -377,14 +381,24 @@ export function applySell(draft: Draft, playerId: number, ctx: TeamContext): Mov
 }
 
 /**
- * Swaps the roles of two slots. A swap with a starter keeps the position (a guard for a guard): changing the
- * shape goes through the formation. The 6th man and the bench swap at any position. Free in both open statuses.
+ * Swaps two slots (the team builder's drag and drop, or "Move to" on the player card). A swap with a starter keeps
+ * the position (a guard for a guard): changing the shape goes through the formation. The 6th man and the bench swap
+ * at any position. Two players with the same role and position (two guard starters, two bench forwards) trade
+ * places: only where they stand changes. Free in both open statuses.
  */
 export function applySwap(draft: Draft, slotA: number, slotB: number, ctx: TeamContext): MoveResult {
   const a = draft.slots.find((s) => s.slot === slotA);
   const b = draft.slots.find((s) => s.slot === slotB);
-  if (!a || !b || a === b || a.role === 'COACH' || b.role === 'COACH' || a.role === b.role) {
-    return fail(err('SWAP_ROLES', 'Pick two players with different roles: a starter, the 6th man or a bench player.'));
+  if (!a || !b || a === b || a.role === 'COACH' || b.role === 'COACH') {
+    return fail(err('SWAP_ROLES', 'Pick two different players. The head coach stays in his place.'));
+  }
+  if (a.role === b.role) {
+    if (a.position !== b.position) {
+      return fail(err('SWAP_POSITION', 'Players with the same role can only trade places within one position.'));
+    }
+    // Same role and position: the players trade slots (each slot keeps its position), the captain stays.
+    const slots = draft.slots.map((s) => (s.slot === a.slot ? { ...s, playerId: b.playerId } : s.slot === b.slot ? { ...s, playerId: a.playerId } : s));
+    return commit(draft, { ...draft, slots }, ctx);
   }
   if ((a.role === 'STARTER' || b.role === 'STARTER') && a.position !== b.position) {
     return fail(err('SWAP_POSITION', 'A starter can only swap with a player of the same position. Change the formation to change the shape.'));

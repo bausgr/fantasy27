@@ -753,8 +753,11 @@ window.CxPages = {
             </div>
           </form>`)}
         ${section('s-mail', 'E-mail notifications', `
-          <label class="flex items-center justify-between gap-4 cursor-pointer min-h-11"><span id="optin-label">Round reminders, prize news and offers</span><input id="optin" type="checkbox" role="switch" class="switch" checked></label>
-          <p class="text-sm text-(--muted) mt-2">Saved as soon as you switch it. Account emails (like password resets) are always sent.</p>`)}
+          <div class="grid gap-1 divide-y divide-(--line)">
+            <label class="flex items-center justify-between gap-4 cursor-pointer min-h-14 py-2"><span><span class="block font-semibold">Email me before each Round's deadline</span><span id="rem-hint" class="block text-sm text-(--muted)">One reminder 24 hours before the Round's first game, while you have a saved team.</span></span><input id="reminders" type="checkbox" role="switch" class="switch" aria-describedby="rem-hint"></label>
+            <label class="flex items-center justify-between gap-4 cursor-pointer min-h-14 py-2"><span><span class="block font-semibold" id="optin-label">Prize news and offers</span></span><input id="optin" type="checkbox" role="switch" class="switch" checked></label>
+          </div>
+          <p class="text-sm text-(--muted) mt-2">Saved as soon as you switch them. Account emails (like password resets) are always sent.</p>`)}
         ${section('s-pw', hasPassword ? 'Change password' : 'Set a password', `
           ${hasPassword ? '' : '<p class="text-(--muted) mb-4">You sign in with Google. Set a password to also sign in with your email.</p>'}
           <form id="pw" class="grid gap-4 max-w-[440px]" novalidate aria-labelledby="s-pw">
@@ -796,7 +799,8 @@ window.CxPages = {
       if (A.validate($('#profile'), [['first', v('first') ? '' : 'Enter your first name.'], ['last', v('last') ? '' : 'Enter your last name.'],
         ['city', v('city') ? '' : 'Enter your city.'], ['dob', v('dob') && v('dob') <= '2010-12-10' ? '' : 'You must be 16 or older to play.']])) $('#profile-ok').textContent = 'Profile saved.';
     });
-    $('#optin').addEventListener('change', (e) => H.announce(e.target.checked ? 'E-mail notifications on.' : 'E-mail notifications off.'));
+    $('#optin').addEventListener('change', (e) => H.announce(e.target.checked ? 'Prize news and offers on.' : 'Prize news and offers off.'));
+    $('#reminders').addEventListener('change', (e) => H.announce(e.target.checked ? 'Round reminders on.' : 'Round reminders off.'));
     $('#pw').addEventListener('submit', (e) => {
       e.preventDefault();
       const pw = $('#password').value;

@@ -17,15 +17,18 @@ const NAV = [
       { to: '/rosters', label: 'Rosters', icon: 'fa-people-group' },
       { to: '/games', label: 'Games', icon: 'fa-calendar-days' },
       { to: '/stats', label: 'Player stats', icon: 'fa-table-list' },
+      { to: '/euroleague-api', label: 'EuroLeague API', icon: 'fa-cloud-arrow-down' },
     ],
   },
   {
     id: 'game',
     label: 'Game',
     items: [
+      { to: '/turn-control', label: 'Turn control', icon: 'fa-stopwatch' },
       { to: '/settings', label: 'Settings', icon: 'fa-sliders' },
       { to: '/rounds', label: 'Rounds and turns', icon: 'fa-layer-group' },
       { to: '/game-players', label: 'Game players', icon: 'fa-user-tag' },
+      { to: '/new-players', label: 'New players', icon: 'fa-user-plus' },
       { to: '/news', label: 'News', icon: 'fa-newspaper' },
       { to: '/prizes', label: 'Prizes', icon: 'fa-trophy' },
       { to: '/jobs', label: 'Jobs', icon: 'fa-list-check' },

@@ -43,6 +43,7 @@
     contact: 'M4 6h16v12H4zM4 7l8 6 8-6',
     team: 'M7 3l-4 4 3 2v12h12V9l3-2-4-4h-3a2 2 0 0 1-4 0z',
     more: 'M4 7h16M4 12h16M4 17h16',
+    rankings: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3',
   };
   const svg = (d, s = 22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
   const NAV = [
@@ -53,17 +54,23 @@
   const href = (h) => F.keepParams(h);
   const S = F.status;
 
-  /** Status strip: R16 | T1/2 | TRADES OPEN | countdown (or LIVE while locked). */
+  /**
+   * Status strip: R16 | T1/2 | status | countdown in the two open statuses. Phase 6: no countdown while locked;
+   * a live banner (the only pulsing element) in Game locked, a steady amber banner in Check live scores.
+   */
+  const gamesOn = () => F.turnGames(S.round, S.turn).length;
   function statusStrip() {
     const cd = F.countdown();
-    const tone = S.key === 'locked' ? 'bg-[#4a1d16] text-[#ffd2c9]' : S.key === 'subs' ? 'bg-[#f2d16b] text-(--on-orange)' : 'bg-(--orange) text-(--on-orange)';
+    const tone = S.key === 'locked' ? 'bg-[#4a1d16] text-[#ffd2c9]' : S.key === 'check' ? 'bg-[#5a4011] text-[#ffe3a3]' : S.key === 'subs' ? 'bg-[#f2d16b] text-(--on-orange)' : 'bg-(--orange) text-(--on-orange)';
     return `
       <div class="flex items-stretch text-sm display font-bold uppercase tracking-wide min-w-0" aria-label="Game status">
         <span class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5" title="Round ${S.round}">R${S.round}</span>
         <span class="bg-(--panel) px-2.5 sm:px-3 py-1.5" title="Turn ${S.turn} of ${S.turns}">T${S.turn}/${S.turns}</span>
-        <span class="${tone} px-2.5 sm:px-3 py-1.5 whitespace-nowrap">${S.label}</span>
+        <span class="${tone} px-2.5 sm:px-3 py-1.5 whitespace-nowrap ${S.readOnly ? 'hidden sm:inline' : ''}">${S.label}</span>
         ${S.live
-          ? '<span class="bg-(--panel-2) px-3 py-1.5 tag live"><span class="live-dot" aria-hidden="true"></span>Live</span>'
+          ? `<span class="banner-live px-3 py-1.5 tag whitespace-nowrap" role="status"><span class="live-dot lg pulse" aria-hidden="true"></span><span class="live !text-[#ffd2c9]">Live</span><span class="hidden md:inline font-semibold normal-case tracking-normal font-[Barlow] text-[#ffb8aa]">${gamesOn()} games on</span></span>`
+          : S.check
+          ? '<span class="banner-check px-3 py-1.5 tag whitespace-nowrap" role="status"><span class="dot-amber" aria-hidden="true"></span><span class="hidden md:inline">All games over</span><span class="md:hidden">Checking scores</span></span>'
           : `<span class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5 tag num !font-extrabold not-italic tabular-nums" data-countdown aria-label="Locks in ${cd.words}"><span aria-hidden="true">${cd.text}</span></span>`}
       </div>`;
   }
@@ -90,7 +97,8 @@
       <p class="px-4 mt-6 mb-1 text-xs font-bold uppercase tracking-wider text-(--muted)">Classic fantasy</p>
       <ul class="grid gap-0.5">
         <li><a href="${href('team.html')}" ${page === 'team' ? 'aria-current="page"' : ''} class="nav-link flex items-center gap-3 px-4 min-h-11 font-semibold ${page === 'team' ? '' : 'text-(--muted) hover:text-(--text) hover:bg-(--panel)'}">${svg(ICON.team, 20)}<span class="truncate">${esc(teamName)}</span></a></li>
-        <li><a href="${href('create-team.html')}" ${page === 'create' ? 'aria-current="page"' : ''} class="nav-link flex items-center gap-3 px-4 min-h-11 font-semibold ${page === 'create' ? '' : 'text-(--muted) hover:text-(--text) hover:bg-(--panel)'}">${svg('M12 5v14M5 12h14', 20)}Create team <span class="ml-auto text-xs font-normal">1 of 2</span></a></li>
+        <li><a href="${href('rankings.html')}" ${page === 'rankings' ? 'aria-current="page"' : ''} class="nav-link flex items-center gap-3 px-4 min-h-11 font-semibold ${page === 'rankings' ? '' : 'text-(--muted) hover:text-(--text) hover:bg-(--panel)'}">${svg(ICON.rankings, 20)}Rankings</a></li>
+        <li><a href="${href('create-team.html')}" ${S.key === 'trades' ? '' : 'data-create-closed'} ${page === 'create' ? 'aria-current="page"' : ''} class="nav-link flex items-center gap-3 px-4 min-h-11 font-semibold ${page === 'create' ? '' : 'text-(--muted) hover:text-(--text) hover:bg-(--panel)'}">${svg('M12 5v14M5 12h14', 20)}Create team <span class="ml-auto text-xs font-normal">1 of 2</span></a></li>
       </ul>
       <p class="px-4 mt-6 mb-1 text-xs font-bold uppercase tracking-wider text-(--muted)">Draft leagues</p>
       <p class="px-4 text-sm text-(--muted)">Coming later.</p>
@@ -134,6 +142,29 @@
           ${user}
         </div>
       </dialog>`;
+    // Phase 6: teams can be created only while trades are open.
+    const closed = document.createElement('dialog');
+    closed.id = 'create-closed';
+    closed.setAttribute('aria-labelledby', 'cc-h');
+    closed.innerHTML = `
+      <div class="slab p-6 grid gap-4 max-w-[460px] mx-auto">
+        <div class="flex items-start gap-3">
+          <span class="w-11 h-11 shrink-0 grid place-items-center bg-(--panel-2) text-(--orange)" aria-hidden="true">${svg('M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2', 22)}</span>
+          <div><h2 id="cc-h" class="display font-bold text-3xl leading-tight">Team creation is closed</h2>
+          <p class="text-(--muted) mt-1">${S.label} now.</p></div>
+        </div>
+        <p>You can create a team when trades open, after Round ${S.round} is completed. Your team then plays from the next Round, starting from 0 points.</p>
+        <div class="flex justify-end"><button class="btn btn-orange" data-close-closed autofocus>Got it</button></div>
+      </div>`;
+    document.body.append(closed);
+    closed.addEventListener('click', (e) => { if (e.target === closed || e.target.closest('[data-close-closed]')) closed.close(); });
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-create-closed]');
+      if (!a) return;
+      e.preventDefault();
+      $('#menu').open && $('#menu').close();
+      closed.showModal();
+    });
     $('#more').addEventListener('click', () => $('#menu').showModal());
     $('[data-close-menu]').addEventListener('click', () => $('#menu').close());
     $('#menu').addEventListener('click', (e) => { if (e.target.id === 'menu') $('#menu').close(); });
@@ -249,16 +280,16 @@
       <article class="slab bg-(--ink)/85" aria-labelledby="ut-1">
         <div class="flex items-center justify-between gap-3 px-5 pt-4">
           <h3 id="ut-1" class="display font-bold text-2xl truncate">${esc(F.state().name)}</h3>
-          ${live ? '<span class="live text-sm"><span class="live-dot" aria-hidden="true"></span>Live</span>' : `<span class="text-sm text-(--muted)">Round ${F.lastRound}</span>`}
+          ${live ? '<span class="live text-sm"><span class="live-dot" aria-hidden="true"></span>Live</span>' : S.check ? '<span class="text-sm text-[#ffe3a3] inline-flex items-center gap-1.5"><span class="dot-amber !w-2 !h-2" aria-hidden="true"></span>Checking</span>' : `<span class="text-sm text-(--muted)">Round ${F.lastRound}</span>`}
         </div>
         <dl class="grid grid-cols-3 px-5 py-4 gap-4">
-          <div><dt class="text-xs text-(--muted)">${live ? `Round ${S.round} now` : `Round ${F.lastRound}`}</dt><dd class="num text-5xl text-(--orange)">${fmt1(sc.total)}</dd></div>
+          <div><dt class="text-xs text-(--muted)">${live ? `Round ${S.round} now` : S.check ? `Round ${S.round} so far` : `Round ${F.lastRound}`}</dt><dd class="num text-5xl text-(--orange)">${fmt1(sc.total)}</dd></div>
           <div><dt class="text-xs text-(--muted)">Season total</dt><dd class="num text-3xl mt-2">1,284.5</dd></div>
-          <div><dt class="text-xs text-(--muted)">Global rank</dt><dd class="num text-3xl mt-2">61,594</dd></div>
+          <div><dt class="text-xs text-(--muted)">Global rank</dt><dd class="num text-3xl mt-2"><a href="${href('rankings.html')}" class="hover:text-(--orange) underline-offset-4 hover:underline">61,594</a></dd></div>
         </dl>
-        ${live ? `<p class="px-5 pb-3 text-xs text-(--muted)">Captain doubled. The +10% win bonus goes to the team leading now and can still change. Mockup: replays Round ${F.lastRound} numbers.</p>` : ''}
+        ${live ? `<p class="px-5 pb-3 text-xs text-(--muted)">Captain doubled. The +10% win bonus goes to the team leading now and can still change. Ranks move only when the Turn is completed.</p>` : S.check ? '<p class="px-5 pb-3 text-xs text-(--muted)">All games are over. Points and ranks are confirmed when the Turn is completed.</p>' : ''}
         <div class="flex gap-3 px-5 pb-5">
-          <a href="${href('team.html')}" class="btn btn-orange tag flex-1">${S.key === 'locked' ? 'View team' : S.key === 'subs' ? 'Make substitutions' : 'Edit team'}</a>
+          <a href="${href('team.html')}" class="btn btn-orange tag flex-1">${S.readOnly ? 'View team' : S.key === 'subs' ? 'Make substitutions' : 'Edit team'}</a>
         </div>
       </article>`;
   };
@@ -289,10 +320,14 @@
         ${courtLines()}
         <div class="relative mx-auto max-w-[1360px] px-4 md:px-6 py-10 md:py-14 grid gap-10 xl:grid-cols-[1.25fr_1fr] items-end">
           <div class="min-w-0">
-            ${S.live ? `
+            ${S.check ? `
+              <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round ${S.round}, Turn ${S.turn} of ${S.turns}</h1>
+              <p class="display font-extrabold text-6xl md:text-8xl leading-[0.9] mt-2">Final scores<br><span class="text-[#f2b53c]">being checked</span></p>
+              <p class="mt-4 text-lg max-w-[60ch]">All of this Turn's games are over. Teams stay read-only while the final stats are checked; then points and rankings are updated and ${S.turn < S.turns ? 'substitutions open' : 'the next Round opens for trades'}.</p>`
+            : S.live ? `
               <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round ${S.round}, Turn ${S.turn} of ${S.turns}</h1>
               <p class="display font-extrabold text-6xl md:text-8xl leading-[0.9] mt-2"><span class="live text-[0.5em] align-middle mr-3"><span class="live-dot !w-4 !h-4" aria-hidden="true"></span>Live</span>Games on</p>
-              <p class="mt-4 text-lg max-w-[60ch]">The game is locked: no trades, substitutions or captain changes until the admin verifies this Turn's scores. Scores update every 5 minutes.</p>`
+              <p class="mt-4 text-lg max-w-[60ch]">The game is locked: no trades, substitutions or captain changes until this Turn's scores are checked. Live scores update by themselves.</p>`
             : `
               <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round ${S.round}, Turn ${S.turn} of ${S.turns} locks in</h1>
               <p class="num text-[3.4rem] sm:text-[5.5rem] 2xl:text-[7rem] leading-[0.9] whitespace-nowrap tick" data-countdown-big aria-hidden="true"></p>
@@ -307,7 +342,7 @@
             <h2 id="classic-h" class="display font-bold text-xl uppercase tracking-wide">Classic fantasy</h2>
             ${myTeamCard()}
             <div class="grid grid-cols-2 gap-3">
-              <a href="${href('create-team.html')}" class="slab bg-(--ink)/85 border-dashed hover:border-(--orange) px-4 py-4 flex flex-col gap-1">
+              <a href="${href('create-team.html')}" ${S.key === 'trades' ? '' : 'data-create-closed'} class="slab bg-(--ink)/85 border-dashed hover:border-(--orange) px-4 py-4 flex flex-col gap-1">
                 <span class="display font-bold text-xl">+ Create team</span><span class="text-sm text-(--muted)">1 of 2 teams used</span></a>
               <div class="slab bg-(--ink)/85 px-4 py-4 flex flex-col gap-1">
                 <span class="display font-bold text-xl text-(--muted)">Draft leagues</span>
@@ -382,7 +417,7 @@
   let capMode = false;
   let picked = null; // slot id picked for a swap
   const ROLE_NAME = { S: 'Starter', C: 'Captain', 6: '6th man', B: 'Bench', HC: 'Head coach' };
-  const locked = () => S.key === 'locked';
+  const locked = () => S.readOnly; // Phase 6: Game locked and Check live scores are both read-only
   const tradesOpen = () => S.key === 'trades' || F.isNew();
 
   function teamPage() {
@@ -396,8 +431,8 @@
           ${locked() ? '' : '<button class="btn btn-orange tag" id="save">Save team</button>'}
         </div>
         ${isNew ? '<p class="mb-4 bg-(--panel-2) border-l-4 border-(--orange) px-4 py-3">New team: pick 10 players (4 guards, 4 forwards, 2 centers) and a head coach for ${fmt1(F.RULES.budget)} credits (100 + 0.3 for each Round played). Your first picks do not use trades.</p>' : ''}
-        ${locked() ? `<p class="mb-4 bg-[#3a1712] border-l-4 border-[#ff5c5c] px-4 py-3"><strong>Game locked.</strong> No trades, substitutions or captain changes until this Turn's scores are verified. Scores update every 5 minutes.</p>` : ''}
-        <div id="status" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-px bg-(--line) border border-(--line) mb-6" aria-label="Team status"></div>
+        ${S.live ? `<p class="mb-4 bg-[#3a1712] border-l-4 border-[#ff5c5c] px-4 py-3"><strong>Game locked.</strong> Your team is read-only while Turn ${S.turn} is played. Live scores update by themselves.</p>` : S.check ? `<p class="mb-4 bg-[#3a2a0e] border-l-4 border-[#f2b53c] px-4 py-3"><strong>Final scores being checked.</strong> Your team stays read-only until Turn ${S.turn} is completed; then points and rankings are updated.</p>` : ''}
+        <div id="status" class="grid grid-cols-2 md:grid-cols-3 gap-px bg-(--line) border border-(--line) mb-6" aria-label="Team status"></div>
         <div class="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <section aria-labelledby="squad-h" class="min-w-0">
             <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
@@ -532,6 +567,22 @@
     return g.home === p.team ? `v ${g.away}` : `@ ${g.home}`;
   }
   const turnTag = (p) => (F.turnOf(p.team) ? `T${F.turnOf(p.team)}` : '-');
+  const ICON_HOME = 'M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8';
+  const ICON_AWAY = 'M2.5 13.5 21 7.5l-1.5-2.4-6 2L7 3.5 5.2 4.6l4.4 4.4-4.4 1.5-2-1.6-1.4.6 1.8 3.2zM3 20h18';
+  /** T1 + house/plane + opponent code; the words stay for screen readers. */
+  function venue(p, size = 12) {
+    const fx = F.fixture(p, S.round);
+    if (!fx) return '<span>No game</span>';
+    return `<span class="venue"><span>${turnTag(p)}</span>${svg(fx.home ? ICON_HOME : ICON_AWAY, size)}<span class="sr-only">${fx.home ? 'home against' : 'away at'}</span><span>${esc(fx.code)}</span></span>`;
+  }
+  const FIRE = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M12.6 2.5c.4 3-1.6 4.5-3 6.3C8.2 10.6 7 12.4 7 15a5 5 0 0 0 10 0c0-2.3-1-4-2.2-5.2.1 1.6-.5 2.8-1.6 3.4.5-3.6-.4-7.8-.6-10.7zM12 21a3 3 0 0 1-3-3c0-1.6 1.2-2.6 2-3.6.1 1.4 1.2 2.1 2.2 2.1.5.6.8 1.3.8 1.9a3 3 0 0 1-2 2.6z"/></svg>';
+  const hotBadge = (p, sm = false) => (F.hot(p) ? `<span class="hot ${sm ? 'sm' : ''}" title="Hot: beat his price 3 Rounds in a row">${FIRE}<span class="sr-only">Hot: beat his price 3 Rounds in a row</span></span>` : '');
+  /** Injury status only when he is not Ready; nothing otherwise. */
+  const availLine = (p, cls = '') => {
+    if (p.isCoach) return '';
+    const a = F.AVAIL[p.avail] || F.AVAIL.READY;
+    return `<span class="block h-0.5 rounded-full ${cls}" style="background:${a.color}" title="Availability: ${a.label}"><span class="sr-only">Availability: ${a.label}</span></span>`;
+  };
 
   function token(slot, spot) {
     const p = F.byCode.get(slot.code);
@@ -542,7 +593,7 @@
         <button data-empty="${slot.pos}" ${tradesOpen() ? '' : 'disabled'} class="w-16 h-16 sm:w-20 sm:h-20 rounded-full border-2 border-dashed border-(--muted)/60 grid place-items-center display font-bold text-2xl text-(--muted) hover:border-(--orange) hover:text-(--text) cursor-pointer" aria-label="Empty ${posName} slot: find a ${posName}">${slot.pos}</button>
         <span class="text-xs text-(--muted) bg-(--ink)/80 px-2">Empty</span></div>`;
     }
-    const live = S.live ? F.playerScore(p, F.lastRound, cap ? 'C' : 'S') : null;
+    const live = S.readOnly && (F.turnOf(p.team, S.round) ?? 0) <= S.turn ? F.playerScore(p, F.lastRound, cap ? 'C' : 'S') : null;
     return `
       <div class="absolute ${spot} -translate-x-1/2 -translate-y-1/2 flex flex-col items-center w-[112px] sm:w-[150px] ${picked === slot.id ? 'picked' : ''}" data-token="${esc(slot.code)}">
         <div class="relative">
@@ -550,14 +601,16 @@
             ${F.headshot(p, 'w-12 h-12 sm:w-16 sm:h-16 object-cover object-top')}
           </button>
           ${cap ? '<span class="absolute -top-1 -left-1 bg-(--orange) text-(--on-orange) text-xs font-extrabold w-6 h-6 grid place-items-center rounded-full" aria-label="Captain">C</span>' : ''}
-          ${tradesOpen() ? `<button data-remove="${esc(slot.code)}" class="absolute -top-1 -right-2 w-7 h-7 rounded-full bg-(--ink) border border-(--line) grid place-items-center hover:border-(--orange) cursor-pointer" aria-label="Sell ${esc(p.short)} for ${fmt1(p.price)} credits">${svg('M6 6l12 12M18 6L6 18', 14)}</button>` : ''}
-          ${live != null ? `<span class="absolute -bottom-1 -right-3 num text-lg bg-(--ink) border border-(--line) px-1.5" aria-label="${fmt1(live)} points live">${fmt1(live)}</span>` : ''}
+          ${F.hot(p) ? `<span class="absolute -bottom-1 -left-2">${hotBadge(p)}</span>` : ''}
+          ${tradesOpen() ? `<button data-remove="${esc(slot.code)}" class="sell-x absolute -top-1.5 -right-2.5 w-7 h-7 rounded-full grid place-items-center cursor-pointer" aria-label="Sell ${esc(p.short)} for ${fmt1(p.price)} credits">${svg('M6 6l12 12M18 6L6 18', 14).replace('stroke-width="1.8"', 'stroke-width="2.6"')}</button>` : ''}
+          ${locked() ? '' : `<button data-swap="${slot.id}" aria-pressed="${picked === slot.id}" class="absolute -bottom-1.5 -right-2.5 w-7 h-7 rounded-full bg-(--ink) border border-(--line) grid place-items-center text-(--text) hover:border-(--orange) aria-pressed:bg-(--orange) aria-pressed:text-(--on-orange) cursor-pointer" title="Swap" aria-label="Swap ${esc(p.short)}">${svg('M7 7h11l-3-3M17 17H6l3 3', 15)}</button>`}
+          ${live != null ? `<span class="absolute -bottom-1 -right-7 sm:-right-3 num text-sm sm:text-lg bg-(--ink) border border-(--line) px-1 sm:px-1.5" aria-label="${fmt1(live)} points live">${fmt1(live)}</span>` : ''}
         </div>
         <div class="mt-1 w-full bg-(--ink) tag">
           <p class="display font-bold text-sm sm:text-base leading-tight px-2 pt-0.5 truncate"><span class="text-(--orange)">${slot.pos}</span> ${esc(p.last)}</p>
-          <p class="flex justify-between gap-1 px-2 text-[11px] sm:text-xs text-(--muted)"><span class="whitespace-nowrap">${fmt1(p.price)} cr</span><span class="truncate">${turnTag(p)} ${esc(oppLabel(p))}</span></p>
-          <p class="px-2 pb-0.5 flex items-center justify-between gap-1">${F.availBar(p.avail, { compact: true })}
-            ${locked() ? '' : `<button data-swap="${slot.id}" aria-pressed="${picked === slot.id}" class="text-xs font-semibold min-h-7 min-w-7 px-1 grid place-items-center text-(--muted) hover:text-(--text) aria-pressed:text-(--orange) cursor-pointer" aria-label="Swap ${esc(p.short)}"><span class="hidden sm:inline underline underline-offset-2">Swap</span><span class="sm:hidden">${svg('M7 7h11l-3-3M17 17H6l3 3', 18)}</span></button>`}</p>
+          ${availLine(p, 'mx-2 mt-0.5')}
+          <p class="flex flex-col sm:flex-row sm:justify-between sm:gap-1 px-2 text-[11px] sm:text-xs text-(--muted) leading-tight sm:leading-normal"><span class="whitespace-nowrap text-(--text) font-semibold">${fmt1(p.price)} cr</span><span class="whitespace-nowrap">${venue(p)}</span></p>
+          <span class="block h-1" aria-hidden="true"></span>
         </div>
       </div>`;
   }
@@ -572,18 +625,19 @@
         <span class="w-10 h-10 rounded-full border-2 border-dashed border-(--line) grid place-items-center display font-bold">${isCoach ? 'HC' : slot.pos}</span>${label}: empty ${posName} slot</button></li>`;
     }
     const role = isCoach ? 'HC' : slot.role;
-    const live = S.live ? (isCoach ? F.coachScore(p, F.lastRound) : F.playerScore(p, F.lastRound, role)) : null;
+    const live = S.readOnly && (F.turnOf(p.team, S.round) ?? 0) <= S.turn ? (isCoach ? F.coachScore(p, F.lastRound) : F.playerScore(p, F.lastRound, role)) : null;
     return `
       <li class="flex items-center gap-2 bg-(--panel) px-3 py-2 min-h-16 ${!isCoach && picked === slot.id ? 'picked' : ''}">
         <button data-player="${esc(code)}" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer">
           ${F.headshot(p, 'w-10 h-10 rounded-full object-cover object-top bg-(--panel-2) shrink-0')}
-          <span class="min-w-0"><span class="block font-semibold truncate"><span class="text-(--orange) display">${isCoach ? 'HC' : slot.pos}</span> ${esc(p.short)}</span>
-          <span class="block text-xs text-(--muted)">${fmt1(p.price)} cr · ${turnTag(p)} ${esc(oppLabel(p))}</span>
-          ${isCoach ? '' : `<span class="block">${F.availBar(p.avail, { compact: true })}</span>`}</span>
+          <span class="min-w-0"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display">${isCoach ? 'HC' : slot.pos}</span> <span class="truncate">${esc(p.last)}</span>${hotBadge(p, true)}</span>
+          ${availLine(p, 'w-full my-0.5')}
+          <span class="flex items-center gap-2 text-xs text-(--muted)"><span class="text-(--text) font-semibold">${fmt1(p.price)} cr</span> ${venue(p)}</span>
+</span>
         </button>
         ${live != null ? `<span class="num text-xl w-12 text-right" aria-label="${fmt1(live)} points live">${fmt1(live)}</span>` : ''}
         ${!isCoach && !locked() ? `<button data-swap="${slot.id}" aria-pressed="${picked === slot.id}" class="btn btn-ghost !min-h-10 !px-3 text-sm" aria-label="Swap ${esc(p.short)}">Swap</button>` : ''}
-        ${tradesOpen() ? `<button data-remove="${esc(code)}" class="w-10 h-10 grid place-items-center text-(--muted) hover:text-(--text) cursor-pointer" aria-label="Sell ${esc(p.short)} for ${fmt1(p.price)} credits">${svg('M6 6l12 12M18 6L6 18', 16)}</button>` : ''}
+        ${tradesOpen() ? `<button data-remove="${esc(code)}" class="sell-x w-8 h-8 rounded-full grid place-items-center cursor-pointer shrink-0" aria-label="Sell ${esc(p.short)} for ${fmt1(p.price)} credits">${svg('M6 6l12 12M18 6L6 18', 14).replace('stroke-width="1.8"', 'stroke-width="2.6"')}</button>` : ''}
       </li>`;
   }
 
@@ -597,11 +651,11 @@
     $('#dirty') && ($('#dirty').hidden = !F.dirty());
     $('#status').innerHTML = [
       ['Round', `R${S.round} · T${S.turn}/${S.turns}`, S.label],
-      [S.live ? 'Status' : `Turn ${S.turn} locks in`, S.live ? '<span class="live"><span class="live-dot" aria-hidden="true"></span>Live</span>' : `<span data-countdown aria-label="${F.countdown().words}"><span aria-hidden="true">${F.countdown().text}</span></span>`, F.fmtDate(S.lockAt.toISOString().slice(0, 10)) + ` ${S.lockAt.toTimeString().slice(0, 5)}`],
+      [S.readOnly ? 'Status' : `Turn ${S.turn} locks in`, S.live ? '<span class="live"><span class="live-dot" aria-hidden="true"></span>Live</span>' : S.check ? '<span class="inline-flex items-center gap-2 text-[#ffe3a3]"><span class="dot-amber" aria-hidden="true"></span>Checking</span>' : `<span data-countdown aria-label="${F.countdown().words}"><span aria-hidden="true">${F.countdown().text}</span></span>`, F.fmtDate(S.lockAt.toISOString().slice(0, 10)) + ` ${S.lockAt.toTimeString().slice(0, 5)}`],
       ['Credits left', `${fmt1(left)}<span class="text-lg text-(--muted)"> / ${F.RULES.budget}</span>`, `<span class="block h-1.5 bg-(--panel-2) mt-1" aria-hidden="true"><span class="block h-full ${left < 0 ? 'bg-(--bad)' : 'bg-(--orange)'}" style="width:${Math.min(100, (used / F.RULES.budget) * 100)}%"></span></span>`],
       ['Trades left', trades, F.isNew() ? 'First picks are free' : 'Sells this Round, coach counts'],
-      ['Substitutions left', subs, S.key === 'subs' ? 'Field ↔ bench swaps' : 'Counted between Turns'],
-      [S.live ? 'Live score' : `Round ${F.lastRound} score`, fmt1(sc.total), S.live ? 'Updates every 5 min' : 'Final'],
+      [S.live ? `Turn ${S.turn} live` : S.check ? `Turn ${S.turn} (being checked)` : `Round ${F.lastRound} score`, fmt1(sc.total), S.live ? 'Captain doubled, bench halved' : S.check ? 'Confirmed when the Turn is completed' : 'Final'],
+      ['Global rank', '61,594', `Round ${F.lastRound} rank 4,212`],
     ].map(([k, v, sub]) => `<div class="bg-(--panel) px-4 py-3 min-w-0"><p class="text-xs text-(--muted)">${k}</p><p class="num text-3xl leading-tight ${k === 'Credits left' && left < 0 ? 'text-(--bad)' : ''}">${v}</p><div class="text-xs text-(--muted) truncate">${sub}</div></div>`).join('');
     // Court: guards at the bottom, forwards in the middle, centers at the top, spread by count.
     const xs = { 1: [50], 2: [28, 72], 3: [16, 50, 84] };
@@ -628,7 +682,7 @@
   function livePanel(sc) {
     $('#live-panel').innerHTML = `
       <div class="flex items-baseline justify-between gap-3 mb-2">
-        <h2 id="score-h" class="display font-bold text-2xl">${S.live ? `Round ${S.round} live score` : `Round ${F.lastRound} score`}</h2>
+        <h2 id="score-h" class="display font-bold text-2xl">${S.live ? `Turn ${S.turn} live score` : S.check ? `Turn ${S.turn} score, being checked` : `Round ${F.lastRound} score`}</h2>
         <p class="num text-4xl text-(--orange)">${fmt1(sc.total)}</p>
       </div>
       <div class="slab relative overflow-x-auto">
@@ -639,7 +693,7 @@
             <td class="px-3 py-1.5 text-right tabular-nums">${l.role === 'HC' ? 'Result' : l.base ?? 'DNP'}</td><td class="px-3 py-1.5 text-right num text-lg">${l.pts == null ? '-' : fmt1(l.pts)}</td></tr>`).join('')}</tbody>
         </table>
       </div>
-      <p class="text-xs text-(--muted) mt-2">${S.live ? `Live: the +10% goes to the team leading now and can still change. Mockup: replays Round ${F.lastRound} numbers.` : 'Base = PIR. +10% of |score| when the team wins, then captain ×2 or bench ×0.5, rounded to 1 decimal.'}</p>`;
+      <p class="text-xs text-(--muted) mt-2">${S.live ? 'Live: the +10% goes to the team leading now and can still change. Points update by themselves.' : S.check ? 'All games are over. These points are confirmed when the Turn is completed.' : 'Base = PIR. +10% of |score| when the team wins, then captain ×2 or bench ×0.5, rounded to 1 decimal.'}</p>`;
   }
 
   function market() {
@@ -668,7 +722,7 @@
         <button data-player="${esc(p.code)}" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer">
           ${F.headshot(p, 'w-11 h-11 rounded-full object-cover object-top bg-(--panel-2) shrink-0')}
           <span class="min-w-0">
-            <span class="block font-semibold truncate"><span class="text-(--orange) display font-bold">${p.posLetter}</span> ${esc(p.first)} ${esc(p.last)}</span>
+            <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">${p.posLetter}</span> <span class="truncate">${esc(p.first)} ${esc(p.last)}</span>${hotBadge(p, true)}</span>
             <span class="block text-xs text-(--muted)">${esc(p.team)} · ${turnTag(p)} ${esc(oppLabel(p))}${p.isCoach ? '' : ` · picked by ${fmt1(p.pop)}%`}</span>
             ${p.isCoach ? '' : `<span class="block">${F.availBar(p.avail, { compact: true })}</span>`}
           </span>
@@ -1120,7 +1174,7 @@
   if (location.hash === '#create' && page === 'login') location.replace('signup.html');
   if (!['login', 'signup', 'forgot', 'reset', 'verify', 'welcome', 'account'].includes(page)) shell();
   // Shared helpers for the extra pages in pages.js (loaded before this file).
-  const H = { F, $, esc, fmt1, team, svg, href, announce, courtLines, scorebug, statusStrip, tickCountdowns, NEWS, oppLabel };
+  const H = { F, $, esc, fmt1, team, svg, href, announce, courtLines, scorebug, statusStrip, tickCountdowns, NEWS, oppLabel, venue, hotBadge, availLine };
   const extra = Object.fromEntries(Object.entries(window.CxPages || {}).map(([k, fn]) => [k, () => fn(H)]));
   ({ home, team: teamPage, schedule: schedulePage, stats: statsPage, login: loginPage, ...extra })[page]();
 })();

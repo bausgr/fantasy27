@@ -1,17 +1,24 @@
-<!-- The builder's status row: Round and Turn, the lock countdown, credits left, trades left and team value. -->
+<!-- The builder's status row: Round and Turn, the lock countdown (or the live / checking state), credits left, trades left, team value and global rank. -->
 <script setup lang="ts">
 import { computed } from "vue";
-import type { Evaluation } from "@shared/team-rules";
-import type { UserteamState } from "@shared/userteams";
+import type { Evaluation, TeamStatus } from "@shared/team-rules";
+import type { TeamScores, UserteamState } from "@shared/userteams";
 import { useCountdown } from "~/composables/useCountdown";
+import { formatRank, formatScore, isReadOnlyStatus } from "~/utils/game";
 
 const props = defineProps<{
   state: UserteamState;
+  /** The status as of now (Game locked from the lock second). */
+  status: TeamStatus | null;
+  scores: TeamScores | null;
   evaluation: Evaluation;
   value: number;
 }>();
 
-const locked = computed(() => props.state.status === "GAME_LOCKED");
+const locked = computed(() => isReadOnlyStatus(props.status));
+const checking = computed(() => props.status === "CHECK_LIVE_SCORES");
+const rank = computed(() => props.scores?.globalRank ?? props.state.team.globalRank);
+const seasonScore = computed(() => props.scores?.seasonScore ?? props.state.team.seasonScore);
 const { text, words } = useCountdown(() =>
   locked.value ? null : props.state.turn?.lockAt,
 );
@@ -27,7 +34,7 @@ const spentPct = computed(() => {
 });
 const trades = computed(() => {
   const left = props.evaluation.tradesLeft;
-  if (props.state.status === "SUBS_OPEN")
+  if (props.status === "SUBS_OPEN")
     return { value: "–", sub: "No trades between Turns" };
   if (left === null) {
     const sub =
@@ -45,7 +52,7 @@ const trades = computed(() => {
 <template>
   <section aria-label="Team status">
     <dl
-      class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-px bg-(--line) border border-(--line)"
+      class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-px bg-(--line) border border-(--line)"
     >
       <div class="bg-(--panel) px-4 py-3 min-w-0">
         <dt class="text-xs text-(--muted)">Round</dt>
@@ -68,7 +75,10 @@ const trades = computed(() => {
                 : "Next lock"
           }}
         </dt>
-        <dd v-if="locked" class="num text-3xl leading-tight">
+        <dd v-if="checking" class="num text-3xl leading-tight">
+          <span class="inline-flex items-center gap-2 text-[#ffe3a3]"><span class="dot-amber" aria-hidden="true"></span>Checking</span>
+        </dd>
+        <dd v-else-if="locked" class="num text-3xl leading-tight">
           <span class="live"><span class="live-dot" aria-hidden="true"></span>Live</span>
         </dd>
         <dd
@@ -83,8 +93,8 @@ const trades = computed(() => {
         <dd class="text-xs text-(--muted) truncate">
           {{
             locked
-              ? "No changes until scores are verified"
-              : state.status === "SUBS_OPEN"
+              ? "No changes until the Turn is completed"
+              : status === "SUBS_OPEN"
                 ? "Substitutions open"
                 : "Trades open"
           }}
@@ -107,12 +117,20 @@ const trades = computed(() => {
         <dd class="num text-3xl leading-tight">{{ trades.value }}</dd>
         <dd class="text-xs text-(--muted) truncate">{{ trades.sub }}</dd>
       </div>
-      <div class="bg-(--panel) px-4 py-3 min-w-0 col-span-2 md:col-span-1">
+      <div class="bg-(--panel) px-4 py-3 min-w-0">
         <dt class="text-xs text-(--muted)">Team value</dt>
         <dd class="num text-3xl leading-tight">{{ value.toFixed(1) }}</dd>
         <dd class="text-xs text-(--muted) truncate">
           Credits left + players at today's prices
         </dd>
+      </div>
+      <div class="bg-(--panel) px-4 py-3 min-w-0">
+        <dt class="text-xs text-(--muted)">Global rank</dt>
+        <dd class="num text-3xl leading-tight">
+          <NuxtLink v-if="rank !== null" to="/rankings" class="hover:text-(--orange) hover:underline underline-offset-4">{{ formatRank(rank) }}</NuxtLink>
+          <template v-else>–</template>
+        </dd>
+        <dd class="text-xs text-(--muted) truncate">Season total {{ formatScore(seasonScore) }}</dd>
       </div>
     </dl>
   </section>

@@ -1,4 +1,5 @@
-// Fantasy scoring. Phase 4 uses the base score (Leaders on the home page); Phase 6 adds captain, bench and coach.
+// Fantasy scoring. Phase 4 uses the base score (Leaders on the home page); Phase 6 adds captain, bench and coach
+// (live scores in TS; final scores in the SQL engine, migration turn_engine, with the same rules).
 import type { ElgPlayerGameStat } from '../generated/prisma/client.js';
 
 /** The stat-line columns the PIR formula reads. */
@@ -64,4 +65,23 @@ export function baseScore(pir: number, won: boolean | null): number {
 export function sideWon(isHome: boolean, homeScore: number | null, awayScore: number | null): boolean | null {
   if (homeScore === null || awayScore === null || homeScore === awayScore) return null;
   return isHome ? homeScore > awayScore : awayScore > homeScore;
+}
+
+/**
+ * Head coach points from his club's result (the same bands as f27_coach_score in the turn_engine migration):
+ * win +10 (1–10 or overtime), +20 (11–20), +25 (21+); loss −5 (1–10 or overtime), −10 (11–20), −20 (21+);
+ * 0 without a result. Live, the current margin counts.
+ */
+export function coachScore(own: number | null, opp: number | null, overtimes: number = 0): number {
+  if (own === null || opp === null || own === opp) return 0;
+  const margin = Math.abs(own - opp);
+  const close = overtimes > 0 || margin <= 10;
+  if (own > opp) return close ? 10 : margin <= 20 ? 20 : 25;
+  return close ? -5 : margin <= 20 ? -10 : -20;
+}
+
+/** Turn points of one player in a lineup: captain ×2 (×1 on a postponed game's awarded average), bench ×0.5. */
+export function lineupPoints(base: number, role: string, isCaptain: boolean, outcome: string = 'PLAYED'): number {
+  const multiplier = role === 'BENCH' ? 0.5 : role === 'STARTER' && isCaptain && outcome !== 'POSTPONED' ? 2 : 1;
+  return round1(base * multiplier);
 }

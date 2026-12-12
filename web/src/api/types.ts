@@ -213,7 +213,8 @@ export interface Dashboard {
 // Game (derived tables)
 // ---------------------------------------------------------------------------
 
-export type GameStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'SUBS_OPEN';
+export type GameStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'CHECK_LIVE_SCORES' | 'SUBS_OPEN';
+export type GameOutcome = 'PLAYED' | 'POSTPONED' | 'CANCELLED';
 export type AvailabilityStatus = 'READY' | 'EXPECTED' | 'GAME_TIME' | 'QUESTIONABLE' | 'UNCERTAIN' | 'DOUBTFUL' | 'OUT';
 export type GamePosition = 'G' | 'F' | 'C' | 'HC';
 export type RoundStatus = 'UPCOMING' | 'IN_PROGRESS' | 'COMPLETED';
@@ -240,6 +241,12 @@ export interface GameSettings {
   sponsorUrl: string | null;
   injuryScraperEnabled: boolean;
   injuryScraperMinutes: number;
+  /** Phase 6: live scores of the current Turn's games. */
+  liveEnabled: boolean;
+  livePollMinutes: number;
+  liveGraceMinutes: number;
+  lastLivePollAt: string | null;
+  liveError: string | null;
   updatedAt: string | null;
 }
 
@@ -247,6 +254,7 @@ export interface TurnGameRow {
   gameCode: string;
   /** Moved by the admin: the Build job keeps it here. */
   locked: boolean;
+  outcome: GameOutcome;
   game: { homeCode: string; awayCode: string; tipOffAt: string | null; played: boolean; date: string; confirmedTime: boolean };
 }
 
@@ -296,6 +304,9 @@ export interface GamePlayer {
   availabilityUpdatedAt: string | null;
   availability: { value: number; label: string };
   locked: boolean;
+  /** The Round during which the build added him (null: the season's first build). */
+  addedRoundId: number | null;
+  addedRound: { number: number } | null;
 }
 
 export interface Job {
@@ -408,6 +419,10 @@ export interface UserteamRow {
   joinedRound: number | null;
   bank: number;
   value: number;
+  seasonScore: number;
+  globalRank: number | null;
+  roundScore: number | null;
+  roundRank: number | null;
   createdAt: string;
 }
 
@@ -434,4 +449,70 @@ export interface UserteamDetail {
     player: { id: number; code: string; surname: string; firstName: string; position: string; teamCode: string; teamName: string; price: number | null; active: boolean };
   }[];
   currentRound: { number: number; tradesUsed: number } | null;
+}
+
+// ---------------------------------------------------------------------------
+// Turn engine (Phase 6)
+// ---------------------------------------------------------------------------
+
+export interface EngineGame {
+  gameCode: string;
+  outcome: GameOutcome;
+  assignmentLocked: boolean;
+  /** When the game first reported final; the grace period runs from here. */
+  finalAt: string | null;
+  /** When its final stats were written. */
+  statsFinalAt: string | null;
+  lastPolledAt: string | null;
+  /** Stat lines whose PIR differs from the API's valuation. */
+  pirMismatches: number;
+  game: number;
+  tipOffAt: string | null;
+  homeScore: number | null;
+  awayScore: number | null;
+  overtimes: number;
+  gameStatus: string | null;
+  played: boolean;
+  statsSyncedAt: string | null;
+  locked: boolean;
+  home: { code: string; name: string };
+  away: { code: string; name: string };
+}
+
+/** GET /api/engine/turn. */
+export interface EngineTurn {
+  settings: {
+    seasonCode: string;
+    status: GameStatus;
+    statusChangedAt: string | null;
+    liveEnabled: boolean;
+    livePollMinutes: number;
+    liveGraceMinutes: number;
+    lastLivePollAt: string | null;
+    liveError: string | null;
+    currentRound: { id: number; number: number; name: string } | null;
+    currentTurn: { id: number; number: number; lockAt: string | null; status: TurnStatus; roundId: number } | null;
+  } | null;
+  /** The status as users see it (Game locked from the lock second). */
+  status: GameStatus;
+  turn: { id: number; number: number; lockAt: string | null; status: TurnStatus; roundId: number } | null;
+  games: EngineGame[];
+  blockers: string[];
+  /** Problems that stop the engine moving on by itself (e.g. a played game with no tip-off time). */
+  warnings: string[];
+  canComplete: boolean;
+  /** Completing this Turn also completes the Round. */
+  lastRound: boolean;
+  lastJob: Job | null;
+  /** TESTING ONLY: the "Reset the game to Round 1" card is allowed here (never in Production). */
+  resetAllowed: boolean;
+}
+
+export type SyncPart = 'teams' | 'rosters' | 'games' | 'stats';
+
+/** GET /api/euroleague-sync/runs. */
+export interface SyncRuns {
+  parts: SyncPart[];
+  labels: Record<string, string>;
+  runs: Record<string, Job | null>;
 }

@@ -3,6 +3,7 @@
 // The frame and headings render on the server; the data loads in the browser.
 import { computed, watch } from 'vue';
 import CourtLines from '~/components/CourtLines.vue';
+import CreateTeamLink from '~/components/CreateTeamLink.vue';
 import NewsCardLink from '~/components/NewsCardLink.vue';
 import GameChip from '~/components/home/GameChip.vue';
 import LeadersTable from '~/components/home/LeadersTable.vue';
@@ -12,7 +13,7 @@ import { usePublicContent } from '~/composables/usePublicContent';
 import { useSessionStore } from '~/stores/session';
 import { useUserteamsStore } from '~/stores/userteams';
 import type { HomeData } from '~/types/api';
-import { formatDay, formatTime, isHttpUrl } from '~/utils/game';
+import { formatDay, formatRank, formatScore, formatTime, isHttpUrl, isReadOnlyStatus } from '~/utils/game';
 
 definePageMeta({ layout: 'app' });
 useHead({ title: 'EuroLeague fantasy basketball' });
@@ -28,8 +29,10 @@ watch(
 const { state, loaded, refresh } = useGameState();
 const { data: home, loading: homeLoading, error: homeError } = usePublicContent<HomeData>(() => '/api/public/home');
 
-const locked = computed(() => state.value?.status === 'GAME_LOCKED');
+const locked = computed(() => isReadOnlyStatus(state.value?.status));
+const checking = computed(() => state.value?.status === 'CHECK_LIVE_SCORES');
 const current = computed(() => (state.value?.round && state.value.turn ? { round: state.value.round, turn: state.value.turn } : null));
+const nextStep = computed(() => (current.value && current.value.turn.number < current.value.round.turnCount ? 'substitutions open' : 'the next Round opens for trades'));
 const confirmed = computed(() => !!current.value?.turn.confirmed && !!current.value.turn.lockAt);
 const { parts } = useCountdown(() => (current.value && !locked.value && confirmed.value ? current.value.turn.lockAt : null), refresh);
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -46,12 +49,19 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
     <CourtLines />
     <div class="relative mx-auto max-w-[1360px] px-4 md:px-6 py-10 md:py-14 grid gap-10 xl:grid-cols-[1.25fr_1fr] items-end">
       <div class="min-w-0 min-h-[15rem]">
-        <template v-if="current && locked">
+        <template v-if="current && checking">
+          <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
+          <p class="display font-extrabold text-6xl md:text-8xl leading-[0.9] mt-2">Final scores<br /><span class="text-[#f2b53c]">being checked</span></p>
+          <p class="mt-4 text-lg max-w-[60ch]">
+            All of this Turn's games are over. Teams stay read-only while the final stats are checked; then points and rankings are updated and {{ nextStep }}.
+          </p>
+        </template>
+        <template v-else-if="current && locked">
           <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
           <p class="display font-extrabold text-6xl md:text-8xl leading-[0.9] mt-2">
             <span class="live text-[0.5em] align-middle mr-3"><span class="live-dot !w-4 !h-4" aria-hidden="true"></span>Live</span>Games on
           </p>
-          <p class="mt-4 text-lg max-w-[60ch]">The game is locked: no trades, substitutions or captain changes until this Turn's scores are verified.</p>
+          <p class="mt-4 text-lg max-w-[60ch]">The game is locked: no trades, substitutions or captain changes until this Turn's scores are checked. Live scores update by themselves.</p>
         </template>
         <template v-else-if="current">
           <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }} locks in</h1>
@@ -91,13 +101,18 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
               <span class="min-w-0">
                 <span class="block display font-bold text-2xl truncate">{{ t.name }}</span>
                 <span class="block text-sm text-(--muted)">{{ t.saved ? `Team value ${t.value.toFixed(1)}` : 'Pick your players' }}</span>
+                <span v-if="t.saved" class="mt-2 grid grid-cols-3 gap-3 text-xs text-(--muted)" data-testid="team-scores">
+                  <span>{{ locked ? 'Round so far' : 'Round' }}<span class="block num text-2xl text-(--orange)">{{ t.roundScore === null ? '–' : formatScore(t.roundScore) }}</span></span>
+                  <span>Season total<span class="block num text-2xl text-(--text)">{{ formatScore(t.seasonScore) }}</span></span>
+                  <span>Global rank<span class="block num text-2xl text-(--text)">{{ t.globalRank === null ? '–' : formatRank(t.globalRank) }}</span></span>
+                </span>
               </span>
               <span class="num text-2xl text-(--orange)" aria-hidden="true">→</span>
             </NuxtLink>
-            <NuxtLink v-if="userteams.list ? userteams.canCreate : userteams.error" to="/create-team" class="slab bg-(--ink)/85 border-dashed hover:border-(--orange) px-5 py-5 flex flex-col gap-1">
+            <CreateTeamLink v-if="userteams.list ? userteams.canCreate : userteams.error" class="slab bg-(--ink)/85 border-dashed hover:border-(--orange) px-5 py-5 flex flex-col gap-1">
               <span class="display font-bold text-2xl">+ Create team</span>
               <span v-if="userteams.list" class="text-sm text-(--muted)">{{ userteams.teams.length }} of {{ userteams.maxTeams }} teams used.</span>
-            </NuxtLink>
+            </CreateTeamLink>
           </div>
           <div v-else-if="session.checked" class="slab bg-(--ink)/85 px-5 py-5">
             <p class="display font-bold text-2xl">Play Classic fantasy</p>

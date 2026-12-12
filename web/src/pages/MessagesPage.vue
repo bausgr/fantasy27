@@ -39,7 +39,7 @@ async function open(item: ContactMessage) {
 }
 
 const replyHref = (item: ContactMessage) =>
-  `mailto:${item.email}?subject=${encodeURIComponent(`Re: ${CONTACT_TOPIC_LABEL[item.topic]} (Fantasy27)`)}`;
+  `mailto:${encodeURIComponent(item.email).replace('%40', '@')}?subject=${encodeURIComponent(`Re: ${CONTACT_TOPIC_LABEL[item.topic]} (Fantasy27)`)}`;
 
 const update = useSubmit();
 async function setStatus(item: ContactMessage, next: ContactStatus) {

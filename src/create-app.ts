@@ -8,6 +8,9 @@ import { authRouter } from './auth/routes.js';
 import { contactMessagesRouter } from './content/messages-routes.js';
 import { contentSectionsRouter } from './content/sections-routes.js';
 import { dashboardRouter } from './dashboard/routes.js';
+import { engineAdminRouter } from './engine/admin-routes.js';
+import { cronRouter } from './engine/cron-routes.js';
+import { syncAdminRouter } from './engine/sync-routes.js';
 import { newsRouter, prizesRouter } from './game/content-routes.js';
 import { gamePlayersRouter } from './game/players-routes.js';
 import { roundsRouter, turnsRouter } from './game/rounds-routes.js';
@@ -22,6 +25,7 @@ import { playersRouter } from './players/routes.js';
 import { publicContactRouter } from './public/contact-routes.js';
 import { publicGameRouter } from './public/game-routes.js';
 import { marketRouter } from './public/market-routes.js';
+import { rankingsRouter } from './public/rankings-routes.js';
 import { publicRouter } from './public/routes.js';
 import { rostersRouter } from './rosters/routes.js';
 import { statLinesRouter } from './stat-lines/routes.js';
@@ -29,6 +33,7 @@ import { teamsRouter } from './teams/routes.js';
 import { usersRouter } from './users/routes.js';
 import { adminUserteamsRouter } from './userteams/admin-routes.js';
 import { userteamsRouter } from './userteams/routes.js';
+import { teamViewRouter } from './userteams/view-routes.js';
 
 export interface AppOptions {
   /** Mounts the Vue app (Vite middleware in development, the built files in production). */
@@ -84,6 +89,9 @@ export function createApp(options: AppOptions = {}) {
   // The market and player cards are public and read the season's stats on a cache miss: 60 a minute per IP
   // (the builder loads the market once and a card per click).
   app.use(['/api/public/market', '/api/public/players'], createLimiter({ name: 'market', windowMs: 60_000, limit: 60 }));
+  // Rankings (public, a search box) and team views: 60 a minute per IP; the cron tick: 10 a minute.
+  app.use(['/api/public/rankings', '/api/userteam-views'], createLimiter({ name: 'rankings', windowMs: 60_000, limit: 60 }));
+  app.use('/api/cron', createLimiter({ name: 'cron', windowMs: 60_000, limit: 10 }));
   // Drafts are sent at most once a second while a player edits; saves are rare. One counter for both.
   app.use(['/api/userteams/:id/draft', '/api/userteams/:id/save'], createLimiter({ name: 'userteam-edit', windowMs: 60_000, limit: 120 }));
   // API responses carry session data: never let a shared cache store them.
@@ -108,6 +116,9 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/public', publicGameRouter);
   app.use('/api/public', publicContactRouter);
   app.use('/api/public', marketRouter);
+  app.use('/api/public', rankingsRouter);
+  app.use('/api/userteam-views', teamViewRouter);
+  app.use('/api/cron', cronRouter);
   app.use('/api/userteams', userteamsRouter);
   app.use('/api/users', usersRouter);
   app.use('/api', dashboardRouter);
@@ -126,6 +137,8 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/contact-messages', contactMessagesRouter);
   app.use('/api/content-sections', contentSectionsRouter);
   app.use('/api/admin-userteams', adminUserteamsRouter);
+  app.use('/api/engine', engineAdminRouter);
+  app.use('/api/euroleague-sync', syncAdminRouter);
 
   // Unknown API routes return JSON, not the static 404 page.
   app.use('/api', (_req, res) => {

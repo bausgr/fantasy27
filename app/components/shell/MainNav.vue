@@ -1,7 +1,8 @@
-<!-- The sidebar and More-drawer navigation: the main pages, Classic fantasy (my teams, Create team) and the Draft placeholder. -->
+<!-- The sidebar and More-drawer navigation: the main pages, Classic fantasy (my teams, Rankings, Create team) and the Draft placeholder. -->
 <script setup lang="ts">
 import { useId } from 'vue';
 import NavIcon from './NavIcon.vue';
+import CreateTeamLink from '~/components/CreateTeamLink.vue';
 import { useUserteamsStore } from '~/stores/userteams';
 import { isCurrent, MAIN_NAV } from '~/utils/nav';
 
@@ -30,9 +31,14 @@ const linkClass = (active: boolean) =>
       </NuxtLink>
     </li>
     <li>
-      <NuxtLink to="/create-team" :class="linkClass(isCurrent(current, '/create-team'))" :aria-current="isCurrent(current, '/create-team') ? 'page' : undefined">
-        <NavIcon name="plus" :size="20" />Create team<span v-if="signedIn && userteams.list" class="ml-auto text-xs font-normal">{{ userteams.teams.length }} of {{ userteams.maxTeams }}</span>
+      <NuxtLink to="/rankings" :class="linkClass(isCurrent(current, '/rankings'))" :aria-current="isCurrent(current, '/rankings') ? 'page' : undefined">
+        <NavIcon name="rankings" :size="20" />Rankings
       </NuxtLink>
+    </li>
+    <li>
+      <CreateTeamLink :class="[linkClass(isCurrent(current, '/create-team')), 'w-full']" :aria-current="isCurrent(current, '/create-team') ? 'page' : undefined">
+        <NavIcon name="plus" :size="20" />Create team<span v-if="signedIn && userteams.list" class="ml-auto text-xs font-normal">{{ userteams.teams.length }} of {{ userteams.maxTeams }}</span>
+      </CreateTeamLink>
     </li>
   </ul>
   <p class="px-4 mt-6 mb-1 text-xs font-bold uppercase tracking-wider text-(--muted)">Draft leagues</p>

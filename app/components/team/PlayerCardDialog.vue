@@ -3,13 +3,18 @@
 import { nextTick, ref, watch } from 'vue';
 import type { PlayerCard, TeamPlayerView } from '@shared/userteams';
 import AvailabilityBar from '~/components/AvailabilityBar.vue';
+import HotBadge from '~/components/team/HotBadge.vue';
 import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import { apiRequest } from '~/composables/useApi';
 import { formatDay } from '~/utils/game';
 import { fullName } from '~/utils/team';
 
-const props = defineProps<{ player: TeamPlayerView | null }>();
-const emit = defineEmits<{ close: [] }>();
+const props = defineProps<{
+  player: TeamPlayerView | null;
+  /** Where this player of my team can go: the non-drag way to swap (WCAG 2.5.7). Empty: no "Move to". */
+  moves?: { slot: number; label: string }[];
+}>();
+const emit = defineEmits<{ close: []; move: [slot: number] }>();
 
 const dialog = ref<HTMLDialogElement | null>(null);
 const card = ref<PlayerCard | null>(null);
@@ -45,6 +50,7 @@ const avg = (v: number | null) => (v === null ? '–' : v.toFixed(1));
         <PlayerPhoto :url="player.headshotUrl" :label="player.position" size="lg" />
         <div class="min-w-0 flex-1">
           <h2 id="pc-title" class="display font-bold text-3xl leading-none">{{ fullName(player) }}</h2>
+          <p v-if="player.hot" class="flex items-center gap-1.5 text-sm font-semibold text-[#f2c14e] mt-1"><span aria-hidden="true"><HotBadge small /></span>Hot: beat his price 3 Rounds in a row</p>
           <p class="text-sm text-(--muted) mt-1">{{ player.position }} · {{ player.teamName }}</p>
           <p v-if="player.position !== 'HC'" class="mt-1"><AvailabilityBar :status="player.availabilityStatus" :label="player.availability" /></p>
         </div>
@@ -62,6 +68,14 @@ const avg = (v: number | null) => (v === null ? '–' : v.toFixed(1));
           <div class="bg-(--panel) px-3 py-2"><dt class="text-xs text-(--muted)">Minutes</dt><dd class="num text-2xl">{{ avg(card.averages.minutes) }}</dd></div>
         </template>
       </dl>
+      <section v-if="moves?.length" aria-labelledby="pc-move">
+        <h3 id="pc-move" class="display font-bold text-xl mb-2">Move to</h3>
+        <ul class="flex flex-wrap gap-2">
+          <li v-for="m in moves" :key="m.slot">
+            <button type="button" class="btn btn-ghost !min-h-11 !px-3 text-sm" @click="emit('move', m.slot)">{{ m.label }}</button>
+          </li>
+        </ul>
+      </section>
       <p v-if="error" role="alert" class="text-sm text-(--bad) font-semibold">{{ error }}</p>
       <p v-else-if="!card" class="text-sm text-(--muted)" role="status">Loading the player card…</p>
       <div v-else class="grid gap-5 sm:grid-cols-2">

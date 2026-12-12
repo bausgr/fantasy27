@@ -1,6 +1,7 @@
 // Phase 5 routes against a fake Prisma client (vi.mock of src/db.js): userteams (ownership, the 2-team limit,
 // names, drafts and their window, save and its checks), the market and the player card, the admin Userteams
-// routes, and the slot price sync. No database, no network; drafts use the in-memory store.
+// routes, and the Phase 6 additions (team creation only while trades open, no writes from the lock, scores and
+// rank fields). No database, no network; drafts use the in-memory store.
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -54,13 +55,14 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-function call(method: string, path: string, body?: unknown, who?: 'admin' | 'me' | 'other') {
+function call(method: string, path: string, body?: unknown, who?: 'admin' | 'me' | 'other', headers: Record<string, string> = {}) {
   return fetch(base + path, {
     method,
     headers: {
       cookie: [`csrf_token=${TOKEN}`, ...(who ? [cookie[who]] : [])].join('; '),
       'X-CSRF-Token': TOKEN,
       ...(body !== undefined && { 'Content-Type': 'application/json' }),
+      ...headers,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -148,6 +150,8 @@ function newTeam(over: Partial<Team> = {}): Team {
     joinedRoundId: null,
     firstSavedAt: null,
     version: 0,
+    seasonScore: D(0),
+    globalRank: null,
     slots: [],
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -166,7 +170,7 @@ function savedTeam(over: Partial<Team> = {}): Team {
     version: 1,
     bank: D(10),
     captainPlayerId: 1,
-    slots: d.slots.map((s) => ({ userteamId: 0, slot: s.slot, position: s.position, role: s.role, playerId: s.playerId, price: D(prices.get(s.playerId!)!) })),
+    slots: d.slots.map((s) => ({ userteamId: 0, slot: s.slot, position: s.position, role: s.role, playerId: s.playerId })),
     ...over,
   });
 }
@@ -175,7 +179,7 @@ const matches = (t: Team, where: Record<string, unknown>) =>
   Object.entries(where).every(([k, v]) => (k === 'firstSavedAt' && v && typeof v === 'object' ? t.firstSavedAt !== null : t[k] === v));
 
 beforeEach(() => {
-  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgTeam', 'elgGame', 'elgPlayerGameStat', 'player', 'userteam', 'userteamRound', 'userteamSlot', 'contactMessage', 'elgPlayer', 'elgSeasonRoster']) {
+  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgTeam', 'elgGame', 'elgPlayerGameStat', 'player', 'userteam', 'userteamRound', 'userteamSlot', 'userteamTurn', 'playerPerformance', 'contactMessage', 'elgPlayer', 'elgSeasonRoster']) {
     db[name] = model();
   }
   clearMemoryCache();
@@ -191,6 +195,7 @@ beforeEach(() => {
   m('round').count.mockResolvedValue(0); // no late join unless a test says so
   m('elgTeam').findMany.mockResolvedValue([{ code: 'AAA', name: 'AAA Club' }, { code: 'BBB', name: 'BBB Club' }]);
   m('turnGame').findMany.mockResolvedValue([]);
+  m('userteamTurn').findMany.mockResolvedValue([]);
   m('player').findMany.mockImplementation(async ({ where }: { where: { id?: { in: number[] } } }) =>
     GAME_PLAYERS.filter(([id]) => !where.id || where.id.in.includes(id)).map(playerRow),
   );
@@ -243,17 +248,22 @@ beforeEach(() => {
   db.$executeRaw = vi.fn(async () => 0);
   lockedSettings = null;
   marketAverages = [];
+  hotRows = [];
   db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => {
     if (sql.join('?').includes('FOR SHARE')) {
       const row = lockedSettings ?? settings;
-      return [{ status: row.status, current_round_id: row.currentRoundId, current_turn_id: row.currentTurnId }];
+      const lockAt = (row.currentTurn as { lockAt?: Date | null } | null)?.lockAt;
+      return [{ status: row.status, current_round_id: row.currentRoundId, current_turn_id: row.currentTurnId, lock_reached: !!lockAt && lockAt.getTime() <= Date.now() }];
     }
+    if (sql.join('?').includes('players_statistics')) return hotRows;
     return marketAverages;
   });
 });
 /** What the save's FOR SHARE read sees, when it differs from the (cached) settings the route started with. */
 let lockedSettings: Record<string, unknown> | null;
 let marketAverages: { player_code: string; games: number; avg_score: number }[];
+/** Players the hot-badge query returns. */
+let hotRows: { player_id: number }[];
 
 // ---------------------------------------------------------------------------
 
@@ -421,7 +431,7 @@ function clearMemoryCacheButDrafts() {
 }
 
 describe('POST /api/userteams/:id/save', () => {
-  it('saves a complete new team: bank, joined Round, slots with prices, version, Round base', async () => {
+  it('saves a complete new team: bank, joined Round, slots, version, Round base', async () => {
     const t = newTeam();
     const res = await call('POST', `/api/userteams/${t.id}/save`, fullDraft(), 'me');
     expect(res.status).toBe(200);
@@ -432,7 +442,7 @@ describe('POST /api/userteams/:id/save', () => {
     expect(saved.firstSavedAt).toBeInstanceOf(Date);
     expect(saved.slots).toHaveLength(11);
     expect(saved.slots[0]).toMatchObject({ slot: 1, role: 'STARTER', playerId: 1 });
-    expect(Number((saved.slots[0] as { price: Prisma.Decimal }).price)).toBe(10);
+    expect(saved.slots[0]).not.toHaveProperty('price'); // prices are read from players (Phase 6)
     expect(roundRows.get(`${t.id}:3`)).toMatchObject({ tradesUsed: 0 });
   });
 
@@ -455,7 +465,7 @@ describe('POST /api/userteams/:id/save', () => {
     expect(teams.get(t.id)!.captainPlayerId).toBe(1);
   });
 
-  it('stores the same prices it charged, even if a price changes during the save', async () => {
+  it('charges the prices it checked, even if a price changes during the save', async () => {
     const t = newTeam();
     const find = m('player').findMany.getMockImplementation()!;
     let reads = 0;
@@ -465,9 +475,7 @@ describe('POST /api/userteams/:id/save', () => {
       return find(args);
     });
     expect((await call('POST', `/api/userteams/${t.id}/save`, fullDraft(), 'me')).status).toBe(200);
-    const slot1 = teams.get(t.id)!.slots.find((s) => (s as { playerId: number }).playerId === 1) as { price: Prisma.Decimal };
     expect(Number(teams.get(t.id)!.bank)).toBe(10); // charged at 10
-    expect(Number(slot1.price)).toBe(10); // and stored at 10; the price sync updates it afterwards
   });
 
   it('refuses an incomplete team', async () => {
@@ -605,14 +613,14 @@ describe('market and player card', () => {
     expect(m('player').findMany).toHaveBeenCalledTimes(2);
   });
 
-  it('is cached, and an admin edit to a game player clears it and syncs the slot prices', async () => {
+  it('is cached, and an admin edit to a game player clears it', async () => {
     await call('GET', '/api/public/market');
     await call('GET', '/api/public/market');
     expect(m('player').findMany).toHaveBeenCalledTimes(1);
     m('player').findUnique.mockResolvedValue({ availabilityStatus: 'READY' });
     m('player').update.mockResolvedValue({ ...playerRow(GAME_PLAYERS[0]!), initialValue: null, locked: true, elgPlayer: { name: 'X' }, team: { name: 'AAA Club' } });
     expect((await call('PATCH', '/api/game-players/1', { price: 11 }, 'admin')).status).toBe(200);
-    await vi.waitFor(() => expect(db.$executeRaw).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 10)); // the cache is cleared when the response finishes
     await call('GET', '/api/public/market');
     expect(m('player').findMany).toHaveBeenCalledTimes(2);
   });
@@ -673,10 +681,276 @@ describe('admin Userteams', () => {
   it('lists the season\'s userteams with value and joined Round', async () => {
     m('userteam').count.mockResolvedValue(1);
     m('userteam').findMany.mockResolvedValue([
-      { id: 9, name: 'Galis Fans', teamNumber: 1, user: { id: 5, name: 'Me', email: 'me@example.com' }, firstSavedAt: new Date(), joinedRound: { number: 16 }, bank: D(1.5), slots: [{ player: { price: D(10) } }, { player: { price: D(88.6) } }], createdAt: new Date() },
+      { id: 9, name: 'Galis Fans', teamNumber: 1, user: { id: 5, name: 'Me', email: 'me@example.com' }, firstSavedAt: new Date(), joinedRound: { number: 16 }, bank: D(1.5), slots: [{ player: { price: D(10) } }, { player: { price: D(88.6) } }], seasonScore: D(312.4), globalRank: 7, rounds: [{ score: D(88.1), rank: 3 }], createdAt: new Date() },
     ]);
     const body = await json<{ items: unknown[]; total: number }>(await call('GET', '/api/admin-userteams?search=galis', undefined, 'admin'));
-    expect(body.items).toEqual([expect.objectContaining({ id: 9, complete: true, joinedRound: 16, bank: 1.5, value: 100.1 })]);
+    expect(body.items).toEqual([expect.objectContaining({ id: 9, complete: true, joinedRound: 16, bank: 1.5, value: 100.1, seasonScore: 312.4, globalRank: 7, roundScore: 88.1, roundRank: 3 })]);
+    expect(m('userteam').findMany.mock.calls[0]![0].include.rounds).toEqual({ where: { roundId: 3 }, select: { score: true, rank: true } });
+    await call('GET', '/api/admin-userteams?sort=rank', undefined, 'admin');
+    expect(m('userteam').findMany.mock.calls[1]![0].orderBy).toEqual([{ globalRank: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }]);
     expect(m('userteam').findMany.mock.calls[0]![0].where.OR).toHaveLength(3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Phase 6
+// ---------------------------------------------------------------------------
+
+describe('Phase 6: no team writes from the lock', () => {
+  // Creates are limited to 10 an hour per IP; these come from their own address (trusted from loopback).
+  const elsewhere = { 'X-Forwarded-For': '203.0.113.6' };
+  const past = () => ({ id: 7, number: 1, lockAt: new Date(Date.now() - 1000), roundId: 3 });
+
+  it.each(['GAME_LOCKED', 'CHECK_LIVE_SCORES', 'SUBS_OPEN'])('creates a team only while trades are open (%s → 409)', async (status) => {
+    settings = settingsRow({ status });
+    const res = await call('POST', '/api/userteams', { name: 'Late Fans', favouriteTeamCode: 'AAA' }, 'me', elsewhere);
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ error: 'You can create a team when trades open.' });
+    expect(teams.size).toBe(0);
+  });
+
+  it('refuses a create from the lock second, before the ticker has written the lock', async () => {
+    settings = settingsRow({ currentTurn: past() });
+    expect((await call('POST', '/api/userteams', { name: 'Late Fans', favouriteTeamCode: 'AAA' }, 'me', elsewhere)).status).toBe(409);
+  });
+
+  it.each(['GAME_LOCKED', 'CHECK_LIVE_SCORES'])('refuses rename, delete, drafts and saves in %s', async (status) => {
+    settings = settingsRow({ status });
+    const fresh = newTeam();
+    const saved = savedTeam({ name: 'Kept', nameKey: 'kept' });
+    expect((await call('PATCH', `/api/userteams/${saved.id}`, { name: 'Renamed' }, 'me')).status).toBe(409);
+    expect((await call('DELETE', `/api/userteams/${fresh.id}`, undefined, 'me')).status).toBe(409);
+    expect((await call('PUT', `/api/userteams/${saved.id}/draft`, { ...fullDraft(1), captainPlayerId: 2 }, 'me')).status).toBe(409);
+    // Refused by the rules (400, team locked) or the status check (409): never saved.
+    expect([400, 409]).toContain((await call('POST', `/api/userteams/${saved.id}/save`, { ...fullDraft(1), captainPlayerId: 2 }, 'me')).status);
+    expect(teams.get(saved.id)).toMatchObject({ name: 'Kept', captainPlayerId: 1 });
+    expect(teams.has(fresh.id)).toBe(true);
+  });
+
+  it('refuses a save whose transaction finds the lock time reached', async () => {
+    const t = savedTeam();
+    lockedSettings = settingsRow({ currentTurn: past() });
+    const res = await call('POST', `/api/userteams/${t.id}/save`, { ...fullDraft(1), captainPlayerId: 2 }, 'me');
+    expect(res.status).toBe(409);
+    expect(teams.get(t.id)!.captainPlayerId).toBe(1);
+  });
+
+  it('reports the effective status to the builder', async () => {
+    settings = settingsRow({ currentTurn: past() });
+    const t = savedTeam();
+    expect(await json(await call('GET', `/api/userteams/${t.id}`, undefined, 'me'))).toMatchObject({ status: 'GAME_LOCKED' });
+  });
+});
+
+describe('Phase 6: scores and ranks', () => {
+  const lineup = () => {
+    const d = fullDraft(1);
+    return { slots: d.slots.map((s) => ({ slot: s.slot, position: s.position, role: s.role, playerId: s.playerId })), captainPlayerId: 1, formation: '2-2-1', bank: 10 };
+  };
+
+  it('lists my teams with season score, global rank and the current Round\'s score and rank', async () => {
+    savedTeam({ seasonScore: D(312.4), globalRank: 7 });
+    m('userteam').findMany.mockImplementationOnce(async () =>
+      [...teams.values()].map((t) => ({ ...t, slots: [], rounds: [{ score: D(88.1), rank: 3 }] })),
+    );
+    const body = await json<{ items: Record<string, unknown>[] }>(await call('GET', '/api/userteams', undefined, 'me'));
+    expect(body.items[0]).toMatchObject({ seasonScore: 312.4, globalRank: 7, roundScore: 88.1, roundRank: 3 });
+  });
+
+  it('GET /:id/scores: completed Turn points per player, Round and season totals', async () => {
+    const t = savedTeam({ seasonScore: D(150), globalRank: 2 });
+    m('turn').findMany.mockResolvedValue([
+      { id: 7, number: 1, status: 'COMPLETED', userteamTurns: [{ lineup: lineup(), score: D(49.6) }] },
+      { id: 8, number: 2, status: 'UPCOMING', userteamTurns: [] },
+    ]);
+    m('turn').findUnique.mockResolvedValue({ status: 'COMPLETED', round: { seasonCode: 'E2026' } });
+    m('playerPerformance').findMany.mockResolvedValue([
+      { playerId: 1, baseScore: D(19.8), dnp: false, outcome: 'PLAYED' },
+      { playerId: 4, baseScore: D(20), dnp: false, outcome: 'PLAYED' },
+      { playerId: 13, baseScore: D(0), dnp: true, outcome: 'PLAYED' },
+    ]);
+    roundRows.set(`${t.id}:3`, { score: D(49.6), rank: 4, final: false });
+    const body = await json<Record<string, unknown> & { current: { slots: { slot: number; points: number | null; dnp: boolean }[] } }>(
+      await call('GET', `/api/userteams/${t.id}/scores`, undefined, 'me'),
+    );
+    expect(body).toMatchObject({
+      round: { number: 16 },
+      turns: [{ number: 1, status: 'COMPLETED', live: false, score: 49.6 }, { number: 2, status: 'UPCOMING', score: null }],
+      current: { turnNumber: 1, live: false, total: 49.6, captainPlayerId: 1 },
+      roundScore: 49.6,
+      roundRank: 4,
+      final: false,
+      seasonScore: 150,
+      globalRank: 2,
+    });
+    const bySlot = new Map(body.current.slots.map((s) => [s.slot, s]));
+    expect(bySlot.get(1)).toMatchObject({ points: 39.6 }); // captain ×2
+    expect(bySlot.get(4)).toMatchObject({ points: 10 }); // bench ×0.5
+    expect(bySlot.get(7)).toMatchObject({ points: 0, dnp: true });
+    expect(bySlot.get(9)).toMatchObject({ points: null, earlier: null, roundPoints: null }); // no game yet
+    expect(bySlot.get(1)).toMatchObject({ roundPoints: 39.6, roundDnp: false });
+  });
+
+  // Turn 1 completed (player 1, the captain: base 19.8), Turn 2 live: AAA–BBB on (AAA leads 50–40, player 1 has 10
+  // points), CCC–DDD already final with no lines. Players 3, 4, 13, 14 (CCC/DDD) are DNP; AAA/BBB players without
+  // minutes simply haven't played yet.
+  function liveTurnTwo() {
+    m('turn').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) =>
+      where.id === 7 ? { status: 'COMPLETED', round: { seasonCode: 'E2026' } } : { status: 'LOCKED', round: { seasonCode: 'E2026' } },
+    );
+    m('playerPerformance').findMany.mockImplementation(async ({ where }: { where: { turnId: number } }) =>
+      where.turnId === 7 ? [{ playerId: 1, baseScore: D(19.8), dnp: false, outcome: 'PLAYED' }] : [],
+    );
+    m('turnGame').findMany.mockResolvedValue([
+      { gameCode: 'E2026_1', finalAt: null, game: { homeCode: 'AAA', awayCode: 'BBB' } },
+      { gameCode: 'E2026_2', finalAt: new Date(), game: { homeCode: 'CCC', awayCode: 'DDD' } },
+    ]);
+    const zero = { points: 0, total_rebounds: 0, assistances: 0, steals: 0, blocks_favour: 0, fouls_received: 0, turnovers: 0, blocks_against: 0, fouls_commited: 0, field_goals_made_2: 0, field_goals_attempted_2: 0, field_goals_made_3: 0, field_goals_attempted_3: 0, free_throws_made: 0, free_throws_attempted: 0 };
+    db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => {
+      const text = sql.join('?');
+      if (text.includes('elg_live_games')) return [{ game_code: 'E2026_1', home_score: 50, away_score: 40, overtimes: 0 }, { game_code: 'E2026_2', home_score: 70, away_score: 60, overtimes: 0 }];
+      if (text.includes('elg_live_stats')) return [{ ...zero, game_code: 'E2026_1', player_code: 'P1', is_home: true, time_played: 600, points: 10 }];
+      return [];
+    });
+    m('userteamTurn').findMany.mockImplementation(async ({ where }: { where: { turnId?: number } }) =>
+      where.turnId === 8 ? [...teams.values()].map((t) => ({ userteamId: t.id, lineup: lineup() })) : [{ lineup: lineup(), turn: { id: 7, number: 1 } }],
+    );
+  }
+
+  it('GET /:id/scores during Turn 2: Turn 1 players keep their Round points; DNP only once a game is final', async () => {
+    const t = savedTeam();
+    liveTurnTwo();
+    m('turn').findMany.mockResolvedValue([
+      { id: 7, number: 1, status: 'COMPLETED', userteamTurns: [{ lineup: lineup(), score: D(39.6) }] },
+      { id: 8, number: 2, status: 'LOCKED', userteamTurns: [{ lineup: lineup(), score: null }] },
+    ]);
+    roundRows.set(`${t.id}:3`, { score: D(39.6), rank: 1, final: false });
+    const body = await json<{ current: { total: number; slots: Record<string, unknown>[] }; roundScore: number }>(await call('GET', `/api/userteams/${t.id}/scores`, undefined, 'me'));
+    const bySlot = new Map(body.current.slots.map((x) => [x.slot as number, x]));
+    // Player 1, captain: 10 live, AAA leading → 11 base, ×2 = 22 this Turn; 39.6 in Turn 1.
+    expect(bySlot.get(1)).toMatchObject({ points: 22, earlier: { turns: [1], points: 39.6, dnp: false }, roundPoints: 61.6, roundDnp: false });
+    // Player 2 (BBB): his game is on, no minutes yet → not played yet, not DNP.
+    expect(bySlot.get(2)).toMatchObject({ points: null, dnp: false, earlier: null, roundPoints: null });
+    // Player 3 (CCC): his game is final, no line → DNP.
+    expect(bySlot.get(3)).toMatchObject({ points: 0, dnp: true, roundPoints: 0, roundDnp: true });
+    // The coach of AAA, up 10: +10.
+    expect(bySlot.get(11)).toMatchObject({ points: 10 });
+    expect(body.current.total).toBe(32);
+    expect(body.roundScore).toBe(71.6);
+  });
+
+  it('GET /:id/scores live: a club with two games in the Turn scores both', async () => {
+    const t = savedTeam();
+    liveTurnTwo();
+    m('turn').findMany.mockResolvedValue([{ id: 8, number: 2, status: 'LOCKED', userteamTurns: [{ lineup: lineup(), score: null }] }]);
+    // A moved game: AAA also plays at EEE in this Turn, and trails 40–50; player 1 has 5 points there.
+    m('turnGame').findMany.mockResolvedValue([
+      { gameCode: 'E2026_1', finalAt: null, game: { homeCode: 'AAA', awayCode: 'BBB' } },
+      { gameCode: 'E2026_3', finalAt: null, game: { homeCode: 'EEE', awayCode: 'AAA' } },
+    ]);
+    const earlier = (db.$queryRaw as Fn).getMockImplementation()! as (...args: unknown[]) => Promise<unknown>;
+    db.$queryRaw = vi.fn(async (sql: TemplateStringsArray, ...rest: unknown[]) => {
+      const rows = (await earlier(sql, ...rest)) as Record<string, unknown>[];
+      const text = sql.join('?');
+      if (text.includes('elg_live_games')) return [...rows, { game_code: 'E2026_3', home_score: 50, away_score: 40, overtimes: 0 }];
+      if (text.includes('elg_live_stats')) return [...rows, { ...rows[0], game_code: 'E2026_3', is_home: false, time_played: 400, points: 5 }];
+      return rows;
+    });
+    const body = await json<{ current: { slots: Record<string, unknown>[] } }>(await call('GET', `/api/userteams/${t.id}/scores`, undefined, 'me'));
+    const bySlot = new Map(body.current.slots.map((x) => [x.slot as number, x]));
+    // Player 1, captain: 11 (leading at home) + 5 (trailing away) = 16, ×2.
+    expect(bySlot.get(1)).toMatchObject({ base: 16, points: 32 });
+    // The AAA coach: +10 (up 10) and −5 (down 10).
+    expect(bySlot.get(11)).toMatchObject({ points: 5 });
+  });
+
+  it('lists my teams with the live Turn added to the Round score (home card)', async () => {
+    const t = savedTeam();
+    liveTurnTwo();
+    settings = settingsRow({ currentTurnId: 8, currentTurn: { id: 8, number: 2, lockAt: new Date(Date.now() - 60_000), roundId: 3 } });
+    m('userteam').findMany.mockImplementationOnce(async () => [{ ...teams.get(t.id)!, slots: [], rounds: [{ score: D(39.6), rank: 1 }] }]);
+    const body = await json<{ items: Record<string, unknown>[] }>(await call('GET', '/api/userteams', undefined, 'me'));
+    expect(body.items[0]).toMatchObject({ roundScore: 71.6, roundRank: 1 });
+  });
+
+  it('GET /:id/scores is for my own teams only', async () => {
+    const t = savedTeam({ userId: OTHER.id });
+    expect((await call('GET', `/api/userteams/${t.id}/scores`, undefined, 'me')).status).toBe(404);
+  });
+
+  it('GET /:id/scores before the Round\'s first lock has no lineup', async () => {
+    const t = savedTeam();
+    m('turn').findMany.mockResolvedValue([{ id: 7, number: 1, status: 'UPCOMING', userteamTurns: [] }]);
+    expect(await json(await call('GET', `/api/userteams/${t.id}/scores`, undefined, 'me'))).toMatchObject({ current: null, roundScore: null });
+  });
+});
+
+describe('Phase 6: viewing another team', () => {
+  const snapshotRow = (status: string) => ({
+    lineup: { slots: [{ slot: 1, position: 'G', role: 'STARTER', playerId: 1 }, { slot: 2, position: 'G', role: 'STARTER', playerId: 2 }], captainPlayerId: 2, formation: '2-2-1' },
+    score: status === 'COMPLETED' ? D(30) : null,
+    turn: { id: 7, number: 1, status, round: { id: 3, number: 16, name: 'Round 16' } },
+  });
+  beforeEach(() => {
+    m('userteam').findFirst.mockImplementation(async ({ where }: { where: { id: number } }) =>
+      where.id === 9
+        ? { id: 9, name: 'Their Team', seasonCode: 'E2026', seasonScore: D(80), globalRank: 12, user: { firstName: 'Theo', lastName: 'Papaloukas', name: 'theo' }, favouriteTeam: { code: 'AAA', crestUrl: 'https://evil.example.com/x.png' } }
+        : null,
+    );
+  });
+
+  it('needs a session', async () => {
+    expect((await call('GET', '/api/userteam-views/9')).status).toBe(401);
+  });
+
+  it('shows the lineup at the latest lock with scores, the owner\'s full name, no account data', async () => {
+    m('userteamTurn').findFirst.mockResolvedValue(snapshotRow('COMPLETED'));
+    m('turn').findUnique.mockResolvedValue({ status: 'COMPLETED', round: { seasonCode: 'E2026' } });
+    m('playerPerformance').findMany.mockResolvedValue([{ playerId: 1, baseScore: D(10), dnp: false, outcome: 'PLAYED' }, { playerId: 2, baseScore: D(10), dnp: false, outcome: 'PLAYED' }]);
+    const body = await json<Record<string, unknown> & { slots: { player: { id: number } | null; points: number }[] }>(await call('GET', '/api/userteam-views/9', undefined, 'other'));
+    expect(body).toMatchObject({
+      team: { id: 9, name: 'Their Team', ownerName: 'Theo Papaloukas', crestUrl: null, seasonScore: 80, globalRank: 12 },
+      turn: { roundNumber: 16, number: 1, live: false },
+      captainPlayerId: 2,
+      turnScore: 30,
+    });
+    expect(body.slots.map((s) => [s.player?.id, s.points])).toEqual([[1, 10], [2, 20]]);
+    expect(JSON.stringify(body)).not.toMatch(/email|userId/);
+    // Only locked or completed Turns: the team's unlocked changes never show.
+    expect(m('userteamTurn').findFirst.mock.calls[0]![0].where).toMatchObject({ userteamId: 9, turn: { status: { in: ['LOCKED', 'COMPLETED'] } } });
+    expect(m('userteamSlot').findMany).not.toHaveBeenCalled();
+  });
+
+  it('shows an empty court before the team\'s first lock, and 404 for a team never saved', async () => {
+    m('userteamTurn').findFirst.mockResolvedValue(null);
+    expect(await json(await call('GET', '/api/userteam-views/9', undefined, 'me'))).toMatchObject({ turn: null, slots: [] });
+    expect((await call('GET', '/api/userteam-views/10', undefined, 'me')).status).toBe(404);
+    expect(m('userteam').findFirst.mock.calls.at(-1)![0].where).toMatchObject({ firstSavedAt: { not: null } });
+  });
+});
+
+describe('Phase 6: hot badge', () => {
+  beforeEach(() => {
+    m('elgPlayerGameStat').findMany.mockResolvedValue([]);
+    m('userteamSlot').groupBy.mockResolvedValue([]);
+  });
+
+  it('marks players the hot query returns, in the market and the builder', async () => {
+    hotRows = [{ player_id: 1 }];
+    const market = await json<{ players: { id: number; hot: boolean }[] }>(await call('GET', '/api/public/market'));
+    expect(market.players.find((p) => p.id === 1)?.hot).toBe(true);
+    expect(market.players.find((p) => p.id === 2)?.hot).toBe(false);
+    const t = savedTeam();
+    const state = await json<{ players: { id: number; hot: boolean }[] }>(await call('GET', `/api/userteams/${t.id}`, undefined, 'me'));
+    expect(state.players.find((p) => p.id === 1)?.hot).toBe(true);
+  });
+
+  it('asks for 3 completed Rounds in a row above the player\'s own price', async () => {
+    await call('GET', '/api/public/market');
+    const sql = (db.$queryRaw as Fn).mock.calls.map((c) => (c[0] as TemplateStringsArray).join('?')).find((q) => q.includes('players_statistics'))!;
+    expect(sql).toMatch(/status = 'COMPLETED'/);
+    expect(sql).toMatch(/LIMIT 3/);
+    expect(sql).toMatch(/round_score > ps\.price_before/);
+    expect(sql).toMatch(/count\(\*\) = 3/);
   });
 });

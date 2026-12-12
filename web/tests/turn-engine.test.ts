@@ -1,0 +1,396 @@
+// Phase 6 admin pages: Turn control, EuroLeague API, New players, the live settings and the 4th status, the game
+// outcome on Rounds and turns, and the score/rank columns on Userteams.
+import { screen, waitFor, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import type { EngineGame, EngineTurn, GamePlayer, GameSettings, Job, RoundsResponse, UserteamRow } from '@/api/types';
+import { server } from './setup';
+import { renderApp, signedIn, url } from './helpers';
+
+const page = <T>(items: T[]) => ({ items, total: items.length, page: 1, pageSize: 20, pages: 1 });
+
+const job = (over: Partial<Job> = {}): Job => ({
+  id: 50,
+  type: 'complete-turn',
+  status: 'RUNNING',
+  progress: 10,
+  message: 'Completing Turn 1…',
+  result: null,
+  error: null,
+  startedAt: '2026-12-17T23:00:00.000Z',
+  finishedAt: null,
+  createdAt: '2026-12-17T23:00:00.000Z',
+  ...over,
+});
+
+const game = (code: string, over: Partial<EngineGame> = {}): EngineGame => ({
+  gameCode: code,
+  outcome: 'PLAYED',
+  assignmentLocked: false,
+  finalAt: '2026-12-17T21:30:00.000Z',
+  statsFinalAt: '2026-12-17T22:00:00.000Z',
+  lastPolledAt: '2026-12-17T21:55:00.000Z',
+  pirMismatches: 0,
+  game: Number(code.split('_')[1]),
+  tipOffAt: '2026-12-17T19:30:00.000Z',
+  homeScore: 85,
+  awayScore: 80,
+  overtimes: 0,
+  gameStatus: 'Result',
+  played: true,
+  statsSyncedAt: '2026-12-17T22:00:00.000Z',
+  locked: false,
+  home: { code: 'OLY', name: 'Olympiacos' },
+  away: { code: 'PAN', name: 'Panathinaikos' },
+  ...over,
+});
+
+const turnData = (over: Partial<EngineTurn> = {}): EngineTurn => {
+  const turn = { id: 7, number: 1, lockAt: '2026-12-17T19:30:00.000Z', status: 'LOCKED' as const, roundId: 3 };
+  return {
+    settings: {
+      seasonCode: 'E2026',
+      status: 'CHECK_LIVE_SCORES',
+      statusChangedAt: '2026-12-17T22:00:00.000Z',
+      liveEnabled: true,
+      livePollMinutes: 5,
+      liveGraceMinutes: 30,
+      lastLivePollAt: '2026-12-17T22:00:00.000Z',
+      liveError: null,
+      currentRound: { id: 3, number: 16, name: 'Round 16' },
+      currentTurn: turn,
+    },
+    status: 'CHECK_LIVE_SCORES',
+    turn,
+    games: [game('E2026_150'), game('E2026_151', { outcome: 'POSTPONED', finalAt: null, statsFinalAt: null, statsSyncedAt: null, homeScore: null, awayScore: null })],
+    blockers: [],
+    warnings: [],
+    canComplete: true,
+    lastRound: false,
+    lastJob: null,
+    resetAllowed: false,
+    ...over,
+  };
+};
+
+describe('Turn control', () => {
+  it('shows the Turn, its games and their state', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ games: [game('E2026_150', { pirMismatches: 2, overtimes: 1 })] }))));
+    await renderApp('/turn-control');
+
+    expect(await screen.findByRole('heading', { name: 'Round 16 · Turn 1' })).toBeTruthy();
+    expect(screen.getAllByText('Check live scores').length).toBeGreaterThan(0);
+    const row = screen.getByRole('link', { name: 'OLY – PAN' }).closest('tr')!;
+    expect(within(row).getByText('85–80 (OT)')).toBeTruthy();
+    expect(within(row).getByText('Final stats in')).toBeTruthy();
+    expect(within(row).getByText('2 PIR ≠ valuation')).toBeTruthy();
+  });
+
+  it('warns about a played game with no tip-off time', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ warnings: ['E2026_151: no tip-off time, so it is never fetched live.'] }))));
+    await renderApp('/turn-control');
+    expect((await screen.findByRole('alert')).textContent).toContain('E2026_151: no tip-off time');
+  });
+
+  it('lists what blocks completion and keeps the button disabled', async () => {
+    signedIn();
+    server.use(
+      http.get(url('/api/engine/turn'), () =>
+        HttpResponse.json(turnData({ canComplete: false, blockers: ['E2026_150: no final stats yet.'], games: [game('E2026_150', { statsFinalAt: null, statsSyncedAt: null })] })),
+      ),
+    );
+    await renderApp('/turn-control');
+
+    expect(await screen.findByText('E2026_150: no final stats yet.')).toBeTruthy();
+    expect(screen.getByText('Final · stats pending')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Complete Turn' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('completes the Turn after confirmation and reports the new status', async () => {
+    signedIn();
+    const bodies: unknown[] = [];
+    let done = false;
+    server.use(
+      http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData(done ? { status: 'SUBS_OPEN', canComplete: false } : {}))),
+      http.post(url('/api/engine/complete-turn'), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(job(), { status: 202 });
+      }),
+      http.get(url('/api/jobs/50'), () => {
+        done = true;
+        return HttpResponse.json(
+          job({ status: 'SUCCEEDED', progress: 100, message: 'Turn 1 completed. Substitutions open for Turn 2.', result: { turnId: 7, status: 'SUBS_OPEN' }, finishedAt: '2026-12-17T23:00:05.000Z' }),
+        );
+      }),
+    );
+    await renderApp('/turn-control');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Complete Turn' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Complete Turn?' });
+    expect(within(dialog).getByText(/provisional Round ranks/)).toBeTruthy();
+    expect(bodies).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Complete Turn' }));
+
+    await waitFor(() => expect(bodies).toEqual([{ turnId: 7 }]));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Turn 1 completed. Substitutions open for Turn 2.'));
+  });
+
+  it('says when completing also completes the Round', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ lastRound: true }))));
+    await renderApp('/turn-control');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Complete Turn and Round' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Complete Turn and Round?' });
+    expect(within(dialog).getByText(/changes prices/)).toBeTruthy();
+  });
+
+  it('fetches live scores on demand', async () => {
+    signedIn();
+    let posted = 0;
+    server.use(
+      http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ status: 'GAME_LOCKED' }))),
+      http.post(url('/api/engine/live-fetch'), () => {
+        posted += 1;
+        return HttpResponse.json(job({ id: 51, type: 'live-fetch' }), { status: 202 });
+      }),
+      http.get(url('/api/jobs/51'), () => HttpResponse.json(job({ id: 51, type: 'live-fetch', status: 'SUCCEEDED', progress: 100 }))),
+    );
+    await renderApp('/turn-control');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Fetch live now' }));
+    await waitFor(() => expect(posted).toBe(1));
+    expect(await screen.findByRole('progressbar', { name: 'Fetch live scores progress' })).toBeTruthy();
+  });
+
+  it('hides the testing-only reset where the server does not allow it', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData())));
+    await renderApp('/turn-control');
+    expect(await screen.findByRole('heading', { name: 'Round 16 · Turn 1' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reset to Round 1' })).toBeNull();
+  });
+
+  it('resets the game to Round 1 only after RESET is typed (testing only)', async () => {
+    signedIn();
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ resetAllowed: true }))),
+      http.post(url('/api/engine/reset'), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(job({ id: 52, type: 'reset-season' }), { status: 202 });
+      }),
+      http.get(url('/api/jobs/52'), () =>
+        HttpResponse.json(job({ id: 52, type: 'reset-season', status: 'SUCCEEDED', progress: 100, message: 'Back to Round 1, Turn 1, Trades open. 12 price(s) back to their initial value; 0 team(s) deleted.' })),
+      ),
+    );
+    await renderApp('/turn-control');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Reset to Round 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reset the game to Round 1?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Reset to Round 1' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    await user.type(within(dialog).getByLabelText(/Type RESET to confirm/), 'reset');
+    expect(confirm.disabled).toBe(true);
+    await user.clear(within(dialog).getByLabelText(/Type RESET to confirm/));
+    await user.type(within(dialog).getByLabelText(/Type RESET to confirm/), 'RESET');
+    await user.click(within(dialog).getByRole('checkbox', { name: /Also delete every team/ }));
+    await user.click(confirm);
+
+    await waitFor(() => expect(bodies).toEqual([{ confirm: 'RESET', deleteTeams: true }]));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Back to Round 1, Turn 1, Trades open.'));
+  });
+
+  it('points to Game settings without a current Turn', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json({ ...turnData(), settings: null, turn: null, games: [], status: 'TRADES_OPEN', canComplete: false })));
+    await renderApp('/turn-control');
+    expect(await screen.findByRole('heading', { name: 'No current Turn' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Complete Turn' })).toBeNull();
+  });
+});
+
+describe('EuroLeague API page', () => {
+  it('shows the last runs and starts a part as a job', async () => {
+    signedIn();
+    const started: string[] = [];
+    server.use(
+      http.get(url('/api/euroleague-sync/runs'), () =>
+        HttpResponse.json({
+          parts: ['teams', 'rosters', 'games', 'stats'],
+          labels: {},
+          runs: { 'sync-teams': job({ id: 4, type: 'sync-teams', status: 'FAILED', error: 'HTTP 503 from the API' }), 'sync-rosters': null, 'sync-games': null, 'sync-stats': null },
+        }),
+      ),
+      http.post(url('/api/euroleague-sync/:part'), ({ params }) => {
+        started.push(String(params.part));
+        return HttpResponse.json(job({ id: 60, type: `sync-${String(params.part)}` }), { status: 202 });
+      }),
+      http.get(url('/api/jobs/60'), () => HttpResponse.json(job({ id: 60, status: 'RUNNING' }))),
+    );
+    await renderApp('/euroleague-api');
+    const user = userEvent.setup();
+
+    const teams = await screen.findByRole('region', { name: 'Teams, players and coaches' });
+    expect(await within(teams).findByText('HTTP 503 from the API')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Rosters' })).getByText('Never run from the panel.')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Run Schedule and games' }));
+    await waitFor(() => expect(started).toEqual(['games']));
+  });
+});
+
+describe('New players page', () => {
+  const newPlayer = (id: number, price: number | null): GamePlayer => ({
+    id,
+    seasonCode: 'E2026',
+    playerCode: `P${id}`,
+    teamCode: 'OLY',
+    name: `NEW, PLAYER${id}`,
+    teamName: 'Olympiacos',
+    position: 'F',
+    initialValue: price,
+    price,
+    active: true,
+    availabilityStatus: 'READY',
+    availabilityUpdatedAt: null,
+    availability: { value: 100, label: 'Ready' },
+    locked: false,
+    addedRoundId: 3,
+    addedRound: { number: 16 },
+  });
+
+  it('lists players added during the season, current Round first, and sets a missing price', async () => {
+    signedIn();
+    const queries: string[] = [];
+    const patches: unknown[] = [];
+    server.use(
+      http.get(url('/api/game-settings'), () => HttpResponse.json({ seasonCode: 'E2026', currentRoundId: 3 } as Partial<GameSettings>)),
+      http.get(url('/api/rounds'), () => HttpResponse.json({ season: 'E2026', items: [{ id: 3, name: 'Round 16', turns: [] }], unassigned: [] })),
+      http.get(url('/api/game-players'), ({ request }) => {
+        queries.push(new URL(request.url).search);
+        return HttpResponse.json(page([newPlayer(1, null), newPlayer(2, 7.5)]));
+      }),
+      http.patch(url('/api/game-players/1'), async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json(newPlayer(1, 6.5));
+      }),
+    );
+    await renderApp('/new-players');
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('NEW, PLAYER1')).toBeTruthy();
+    expect(queries[0]).toContain('added=true');
+    await waitFor(() => expect(queries.at(-1)).toContain('addedRound=3'));
+    expect(screen.getByText('7.5 cr')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Save price' }));
+    expect(await screen.findByText('Enter a price.')).toBeTruthy();
+    expect(patches).toEqual([]);
+    await user.type(screen.getByLabelText('Price of NEW, PLAYER1 (credits)'), '6.5');
+    await user.click(screen.getByRole('button', { name: 'Save price' }));
+    await waitFor(() => expect(patches).toEqual([{ initialValue: '6.5', price: '6.5' }]));
+    expect(screen.getByRole('status').textContent).toContain('price set to 6.5 cr');
+  });
+});
+
+describe('Game settings, Phase 6', () => {
+  it('offers Check live scores and saves the live fields', async () => {
+    signedIn();
+    const patches: Record<string, unknown>[] = [];
+    const settings = {
+      id: 1, exists: true, competition: 'E', seasonCode: 'E2026', currentRoundId: null, currentTurnId: null, currentRound: null, currentTurn: null,
+      status: 'GAME_LOCKED', statusChangedAt: null, tradesPerRound: 4, maxPerClub: 4, budget: 100, lateJoinPerRound: 0.3, sponsorText: null, sponsorUrl: null,
+      injuryScraperEnabled: false, injuryScraperMinutes: 60, liveEnabled: true, livePollMinutes: 5, liveGraceMinutes: 30, lastLivePollAt: null,
+      liveError: 'E2026_150: HTTP 503', updatedAt: null,
+    } satisfies GameSettings;
+    server.use(
+      http.get(url('/api/game-settings'), () => HttpResponse.json(settings)),
+      http.get(url('/api/rounds'), () => HttpResponse.json({ season: 'E2026', items: [], unassigned: [] })),
+      http.patch(url('/api/game-settings'), async ({ request }) => {
+        patches.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(settings);
+      }),
+    );
+    await renderApp('/settings');
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole('button', { name: 'Set check live scores' })).toBeTruthy();
+    expect(screen.getByText('Last error: E2026_150: HTTP 503')).toBeTruthy();
+    const poll = screen.getByLabelText(/Fetch every/);
+    await user.clear(poll);
+    await user.type(poll, '3');
+    await user.click(screen.getByLabelText(/Fetch the current Turn's games/));
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(patches[0]).toMatchObject({ liveEnabled: false, livePollMinutes: 3, liveGraceMinutes: '30' }));
+  });
+});
+
+describe('Rounds and turns, game outcome', () => {
+  it('marks a game postponed', async () => {
+    signedIn();
+    const patches: { code: string; body: unknown }[] = [];
+    const rounds: RoundsResponse = {
+      season: 'E2026',
+      items: [
+        {
+          id: 3, seasonCode: 'E2026', number: 16, name: 'Round 16', phase: 'RS', unlimitedTrades: false, status: 'IN_PROGRESS', completedAt: null, locked: false,
+          turns: [
+            {
+              id: 7, roundId: 3, number: 1, gameDate: '2026-12-17', lockAt: '2026-12-17T19:30:00.000Z', status: 'LOCKED', completedAt: null, locked: false,
+              games: [{ gameCode: 'E2026_150', locked: false, outcome: 'PLAYED', game: { homeCode: 'OLY', awayCode: 'PAN', tipOffAt: '2026-12-17T19:30:00.000Z', played: false, date: '2026-12-17', confirmedTime: true } }],
+            },
+          ],
+        },
+      ],
+      unassigned: [],
+    };
+    server.use(
+      http.get(url('/api/rounds'), () => HttpResponse.json(rounds)),
+      http.patch(url('/api/turns/games/:gameCode'), async ({ params, request }) => {
+        patches.push({ code: String(params.gameCode), body: await request.json() });
+        return HttpResponse.json({ gameCode: 'E2026_150', outcome: 'POSTPONED', locked: true });
+      }),
+    );
+    await renderApp('/rounds');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByText('Round 16'));
+    await user.selectOptions(screen.getByLabelText('Outcome of OLY – PAN (E2026_150)'), 'POSTPONED');
+    await waitFor(() => expect(patches).toEqual([{ code: 'E2026_150', body: { outcome: 'POSTPONED' } }]));
+    expect(await screen.findByText('Postponed', { selector: 'span' })).toBeTruthy();
+  });
+});
+
+describe('Userteams, Phase 6', () => {
+  it('shows season score, global rank and the Round score, and sorts by rank', async () => {
+    signedIn();
+    const queries: string[] = [];
+    const row: UserteamRow = {
+      id: 9, name: 'Galis Fans', teamNumber: 1, user: { id: 5, name: 'Nikos Galis', email: 'nikos@example.com' }, complete: true, joinedRound: 16,
+      bank: 0.1, value: 112.1, seasonScore: 312.4, globalRank: 7, roundScore: 88.1, roundRank: 3, createdAt: '2026-12-11T08:00:00.000Z',
+    };
+    server.use(
+      http.get(url('/api/admin-userteams'), ({ request }) => {
+        queries.push(new URL(request.url).search);
+        return HttpResponse.json(page([row]));
+      }),
+    );
+    await renderApp('/userteams');
+    const user = userEvent.setup();
+
+    const tr = (await screen.findByText('Galis Fans')).closest('tr')!;
+    expect(within(tr).getByText('312.4')).toBeTruthy();
+    expect(within(tr).getByText('#7')).toBeTruthy();
+    expect(within(tr).getByText('88.1')).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText('Order'), 'rank');
+    await waitFor(() => expect(queries.at(-1)).toContain('sort=rank'));
+  });
+});

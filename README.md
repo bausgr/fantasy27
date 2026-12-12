@@ -1,6 +1,6 @@
 # Fantasy27
 
-Syncs EuroLeague data from the unofficial `https://api-live.euroleague.net` API into a local PostgreSQL database (`fantasy27`): teams, players and head coaches, season rosters, games (with tip-off times, scores and overtimes) and per-game player stats, into `elg_*` tables. An admin panel shows and edits all of it and runs the fantasy game's setup: game settings, Rounds and Turns, game players with prices and availability, news and prizes. A Nuxt player app in front has the game shell (home with the lock countdown, Leaders, the Round's games and news; news, rules, prizes and contact pages; a status strip and navigation on every page) and player accounts: sign-up (email or Google), email verification, sign-in, password reset and the account page.
+Syncs EuroLeague data from the unofficial `https://api-live.euroleague.net` API into a local PostgreSQL database (`fantasy27`): teams, players and head coaches, season rosters, games (with tip-off times, scores and overtimes) and per-game player stats, into `elg_*` tables. An admin panel shows and edits all of it and runs the fantasy game's setup: game settings, Rounds and Turns, game players with prices and availability, news and prizes. A Nuxt player app in front has the game shell (home with the lock countdown, Leaders, the Round's games and news; news, rules, prizes and contact pages; a status strip and navigation on every page), player accounts (sign-up with email or Google, email verification, sign-in, password reset, the account page), Classic team management, and the Turn/Round engine: the automatic lock, live scores, Turn and Round completion, rankings and price changes.
 
 Stack: TypeScript (strict), Node 22, Prisma 7 (PostgreSQL driver adapter), Zod, fast-xml-parser; API and admin panel: Express 5 + Vue 3 / Vite / Pinia / vue-router / Tailwind 4; player app: Nuxt 4 / Pinia / Tailwind 4 / nuxt-security; email: Brevo; Vitest (+ Testing Library and MSW), ESLint.
 
@@ -39,6 +39,8 @@ The sync is repeatable: every write is an upsert, and stats are fetched once per
 | `SEASON_CODE` | `E2026` | Season to sync; `--season` overrides it |
 | `REQUEST_DELAY_MS` | `1000` | Pause between API requests |
 
+Turn engine variables: `ENGINE_TICKER` (`off` stops this server's ticker), `CRON_SECRET` (for `GET /api/cron/tick`), `ALLOW_GAME_RESET` (testing only: the Reset card in development or on a Preview), `TEST_DATABASE_URL` (`npm run test:db`).
+
 The panel also reads `REDIS_URL` (optional): rate limits and the game settings cache use it when set. Without it they stay in memory in development, and the cache is off in production.
 
 ## Running the apps
@@ -56,19 +58,34 @@ This starts two servers (`scripts/run-both.mjs`, output prefixed `[nuxt]` and `[
 
 ## Player app
 
-Pages at http://localhost:3000, open to visitors and players: `/` (home), `/news` and `/news/<slug>`, `/rules`, `/prizes`, `/contact`. For signed-in players: `/create-team`, `/team` and `/team/<id>` (Classic team management). `/stats`, `/lineups`, `/schedule` and `/standings` are "Coming soon" placeholders for later phases.
+Pages at http://localhost:3000, open to visitors and players: `/` (home), `/news` and `/news/<slug>`, `/rules`, `/prizes`, `/contact`. For signed-in players: `/create-team`, `/team` and `/team/<id>` (Classic team management), `/rankings` and `/teams/<id>` (another team, read-only). `/stats`, `/lineups`, `/schedule` and `/standings` are "Coming soon" placeholders for later phases.
 
-- **Status strip** (every page): Round, Turn, the game status (trades open / game locked / substitutions open) and the time left until the Turn locks; LIVE while locked, TBC while the first tip-off time is not confirmed. It reads `GET /api/public/game-state` every minute while the tab is visible. The status, current Round and Turn and the sponsor come from the admin game settings.
+- **Status strip** (every page): Round, Turn, the game status (trades open / game locked / check live scores / substitutions open) and the time left until the Turn locks (open statuses only), TBC while the first tip-off time is not confirmed. While games are on it shows a live banner with a pulsing red dot ("LIVE · R16 · Turn 1 · 3 games on"); while the final scores are checked, a steady amber one. It reads `GET /api/public/game-state` every minute while the tab is visible. The status, current Round and Turn and the sponsor come from the admin game settings.
 - **Home**: the countdown (or "Games on" while locked), Classic fantasy (create account / sign in, or the player's teams and "Create team"), Leaders of the last played night and of the last played Round, the current Round's games by Turn, the 3 latest news and the sponsor. Leaders use the base score: PIR plus 10% of |PIR| when the player's team won, rounded to one decimal (`src/game/scoring.ts`).
 - **Classic teams**: up to 2 teams per player and season, each with a name (unique in the season) and a favourite team. A new team gets the budget plus the late-join credits for every Round already played before the Round it joins: the Round of its first save (until then the figure follows the current Round). Players are picked only while trades are open.
   - **Credits** work like a bank: a buy takes the player's current price, a sale gives his current price back, and the bank never goes below 0 (the page, the server and a database check all refuse it). Saved slots keep the player's current price.
   - **Trades** (trades open only): a trade is a new player bought, one who wasn't in the team at the start of the Round; up to `trades_per_round` per Round (the coach counts). Sales and buying back a Round player are free. A new team has unlimited trades in the Round it joined; an "unlimited trades" Round removes the cap.
   - **Substitutions** are free and unlimited whenever the game isn't locked: a starter swaps with a player of the same position, the 6th man and the bench swap at any position, and the formation and captain can change. Between Turns (substitutions open) there are no trades, and players whose club has already played this Round stay where they are. Game locked: no changes.
   - **Builder** (`/team/<id>`): court, 6th man, bench and coach, CAP mode, formation, Reset (to the start of the Round while trades are open, otherwise to the saved team), Random team for a new team, the market (search, position, club, sort, max price) and a player card (last and next 5 games, averages). Swap buttons work by keyboard and touch; mouse and pen can also drag a player onto another. Unsaved changes are kept on the server (Redis) until Save or the end of the status window; Save checks everything again and fails with "Your team changed on another device." if another device saved first.
+- **Scores** (team page): while a Turn is locked, a score table (base, multiplier, points per player; captain ×2, bench ×0.5) and each player's Round points in his name plate ("23.4 FPT"), re-read every 60 s while the tab is visible. A player who hasn't played yet shows his price and Turn instead; DNP appears only once his game is final. Between Turns, players who played in Turn 1 keep their Round points on the court and a "T1" tag in the Turn 2 table. The home card shows the Round score (live Turn included) and the global rank.
+- **Rankings** (`/rankings`): Global League by season or by Round (provisional until the Round is completed), search, 50 per page, my teams pinned; each row opens that team at its latest lock (`/teams/<id>`), never its unlocked changes.
 - **Rules**: sections edited in the admin panel (Rules text). `{budget}`, `{formations}`, `{maxPerClub}`, `{tradesPerRound}` and `{lateJoinPerRound}` are filled in from the game settings; the PIR, coach and availability tables come from `src/game/rules.ts`.
 - **Contact**: visitors give a name and email; a signed-in player's come from the account. Messages land in the admin panel's Messages page. 5 messages per hour per address; a hidden honeypot field (`leaveEmpty`) drops bot posts, answered the same way and logged.
 - Public data is cached for 60 seconds; saving game settings, Rounds, Turns, news, prizes or Rules text clears that cache right after the save is answered, so the app shows the change at once (at worst within a minute).
 - **Images** (crests, headshots, news and prize images) load only from `media-cdn.incrowdsports.com` and `media-cdn.cortextech.io` (the app's CSP); the panel's image fields refuse other hosts (`src/shared/images.ts`).
+
+## Turn engine
+
+The game moves from Turn to Turn by itself, except completion, which the admin starts after checking the final stats.
+
+1. **Lock** at the Turn's first tip-off, to the second: every team change is refused from 00:00:00 (the server compares the clock with the lock time on each request), and the ticker writes the lock a few seconds later with a lineup snapshot of every saved team.
+2. **Live**: every `live_poll_minutes` (default 5) the current Turn's games that have tipped off are fetched (a small per-game header call and the stats call) into insert-only snapshots. A game that reports final keeps being fetched for `live_grace_minutes` (default 30), then its final stats are written.
+3. **Check live scores**: once every game of the Turn is final, the status switches by itself.
+4. **Complete Turn** (admin, Turn control; only once every played game has its final stats from after the grace period, or from "Re-fetch final stats"): scores the Turn (player performances, team points, provisional Round ranks, season totals and global ranks) and opens substitutions for the next Turn. The Round's last Turn also completes the Round: final Round ranks, player statistics, new prices (placeholder formula: played → ±(average − price)/10 up to ±1.0; DNP −0.1; coach ±score/50 up to ±0.5; never below 4.0; no change for postponed or cancelled games), then the next Round's Turn 1 with trades open.
+
+A long-running server (`npm run dev`, `npm start`) ticks every 15 seconds; only one server ticks at a time (a Postgres advisory lock). Set `ENGINE_TICKER=off` to keep a second server out. Where nothing runs in the background (Vercel), a cron calls `GET /api/cron/tick` with `Authorization: Bearer <CRON_SECRET>`. Round reminders (opt-in on the account page) go out 24 hours before a Round's first lock, once per Round and user: the tick claims a batch, then sends it after its lock is released, within 20 seconds; a failed send pauses reminders for 5 minutes and that user is tried again later.
+
+**Testing only**: the Turn control page has a "Reset to Round 1" card (type RESET; optionally delete every team). It clears the season's results, prices and live data and puts the game back on Round 1, Turn 1, Trades open. It shows only with `ALLOW_GAME_RESET=true` (in development or on a Preview), and never in Production. A full browser dry run with 8 fake managers is described in the project skill `.claude/skills/f27-dry-run/`.
 
 ## Player accounts
 
@@ -83,7 +100,7 @@ Pages at http://localhost:3000: `/signup` (four steps: account, about you, favou
 
 ## Admin panel
 
-Open http://localhost:3000/admin/ and sign in as an admin. Pages: dashboard (season progress, last sync, top 5 by average PIR, latest games, locked rows, game status, next lock, score check), teams, players (profile, roster stints, game log), rosters, games (tip-off, schedule details and editable box score), player stats; game: settings (status, budget and limits), Rounds and Turns, game players (prices, availability, CSV import of initial values), news, prizes, jobs; player app: Messages (contact messages, with a badge for new ones; reply by email, mark handled, delete) and Rules text (the Rules page sections: edit, add, reorder, delete); and users. The season picker in the top bar filters every page.
+Open http://localhost:3000/admin/ and sign in as an admin. Pages: dashboard (season progress, last sync, top 5 by average PIR, latest games, locked rows, game status, next lock, score check), teams, players (profile, roster stints, game log), rosters, games (tip-off, schedule details and editable box score), player stats; game: settings (status, budget and limits), Rounds and Turns, game players (prices, availability, CSV import of initial values), news, prizes, jobs, Turn control (status, live switch, the current Turn's games with their final-stats state and PIR checks, Fetch live now, Re-fetch final stats, Complete Turn), EuroLeague API (each sync part as a job, last runs), New players (game players added since the previous Round, with inline price entry); player app: Messages (contact messages, with a badge for new ones; reply by email, mark handled, delete) and Rules text (the Rules page sections: edit, add, reorder, delete); and users. The season picker in the top bar filters every page.
 
 **Build jobs.** "Build Rounds and Turns" groups the season's games into Rounds (one per gameday) and Turns (one per Europe/Madrid game day; each Turn locks at its day's first tip-off). "Build game players" makes one game player per active roster stint (position 1/2/3 → G/F/C, head coaches → HC). Both run in the background (`jobs` table, polled every 2 s on the page). Only one job of each type runs at a time, and a job with no result after 10 minutes is marked failed. Locked Rounds, Turns, moved games and game players are kept as they are.
 
@@ -107,16 +124,21 @@ Game tables (edited in the panel or built by the jobs):
 
 | Table | Key | Notes |
 |---|---|---|
-| `game_settings` | `competition` (unique) | Status (trades open / game locked / substitutions open), current Round and Turn, budget, limits, sponsor, injury scraper |
+| `game_settings` | `competition` (unique) | Status (trades open / game locked / check live scores / substitutions open), current Round and Turn, budget, limits, sponsor, injury scraper, live switch, poll and grace minutes |
 | `rounds` | `id`; unique `(competition, season_code, number)` | One per gameday; phase, status |
 | `turns` | `id`; unique `(round_id, number)` | One per game day; `lock_at` = first tip-off |
-| `turn_games` | `game_code` | The Turn a game belongs to; `locked` when the admin moved it |
+| `turn_games` | `game_code` | The Turn a game belongs to; `locked` when the admin moved it; outcome (played / postponed / cancelled), `final_at`, `stats_final_at` |
 | `players` | `id`; unique `(competition, season_code, player_code)` | Game players: team, position (G/F/C/HC), `initial_value` and `price` (credits, one decimal), availability status |
-| `jobs` | `id` | Background jobs: type, status, progress, result or error; one RUNNING job per type (partial unique index) |
+| `jobs` | `id` | Background jobs (builds, Turn completion, live fetch, sync parts, reset): type, status, progress, result or error; one RUNNING job per type (partial unique index) |
 | `news`, `prizes` | `id` | Site content (news slug is unique; prizes per season and rank range) |
-| `userteams` | `id`; unique `(user_id, competition, season_code, team_number)` and `(competition, season_code, name_key)` | Players' Classic teams: name, favourite team, budget, bank (never below 0), formation, captain, joined Round, version |
-| `userteam_slots` | `(userteam_id, slot)` | 11 slots (1–4 G, 5–8 F, 9–10 C, 11 coach): role (starter, 6th man, bench, coach), player, current price |
-| `userteam_rounds` | `(userteam_id, round_id)` | The team at the start of each Round and the trades used in it |
+| `userteams` | `id`; unique `(user_id, competition, season_code, team_number)` and `(competition, season_code, name_key)` | Players' Classic teams: name, favourite team, budget, bank (never below 0), formation, captain, joined Round, version, season score, global rank |
+| `userteam_slots` | `(userteam_id, slot)` | 11 slots (1–4 G, 5–8 F, 9–10 C, 11 coach): role (starter, 6th man, bench, coach), player (prices come from `players`) |
+| `userteam_rounds` | `(userteam_id, round_id)` | The team at the start of each Round, the trades used in it, Round score, rank and whether it is final |
+| `userteam_turns` | `(userteam_id, turn_id)` | Lineup snapshot at the Turn's lock (what other players see) and the Turn score |
+| `players_performance` | `(game_code, player_id)` | Each game player's game: PIR categories, PIR, win, base score, DNP, outcome (written at Turn completion) |
+| `players_statistics` | `(player_id, round_id)` | Per Round: games, score, last 3/5/10 averages, season totals, price before and after |
+| `elg_live_games`, `elg_live_stats` | `id` | Insert-only live snapshots of the current Turn's games (header and stat lines) |
+| `round_reminders_log` | `(round_id, user_id)` | One Round reminder per user and Round |
 
 Player app content:
 
@@ -149,6 +171,7 @@ Column names mirror the API in snake_case, except: `group` → `group_name` (SQL
 | `npm run typecheck` | `tsc`, then `vue-tsc` for the admin SPA and the Nuxt app and server |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest: sync and API tests (`tests/`, fixtures are trimmed real API responses), admin SPA tests (`web/tests/`) and player app tests (`app/tests/`) |
+| `npm run test:db` | The engine's SQL functions against a local `*_test` database (`TEST_DATABASE_URL`) |
 | `npm run db:migrate` | `prisma migrate dev` |
 | `npm run db:seed` | Create or reset the admin login |
 | `npm run db:generate` | Regenerate the Prisma client |

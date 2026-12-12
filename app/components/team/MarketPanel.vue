@@ -3,6 +3,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Market, MarketPlayer, TeamPlayerView } from '@shared/userteams';
 import AvailabilityBar from '~/components/AvailabilityBar.vue';
+import HotBadge from '~/components/team/HotBadge.vue';
 import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import { fixtureLabel, fullName, shortName } from '~/utils/team';
 
@@ -113,7 +114,7 @@ defineExpose({ focusSearch });
         <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer" :aria-label="`Open ${fullName(p)} player card`" @click="emit('open', p)">
           <PlayerPhoto :url="p.headshotUrl" :label="p.position" size="md" />
           <span class="min-w-0">
-            <span class="block font-semibold truncate"><span class="text-(--orange) display font-bold">{{ p.position }}</span> {{ fullName(p) }}</span>
+            <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate">{{ fullName(p) }}</span><HotBadge v-if="p.hot" small /></span>
             <span class="block text-xs text-(--muted)">{{ p.teamCode }} · {{ fixtureLabel(market?.fixtures, p.teamCode) }}<template v-if="p.position !== 'HC'"> · picked by {{ p.pickedPct }}%</template></span>
             <span v-if="p.position !== 'HC'" class="block"><AvailabilityBar :status="p.availabilityStatus" :label="p.availability" /></span>
           </span>

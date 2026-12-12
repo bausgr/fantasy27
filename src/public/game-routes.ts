@@ -6,6 +6,7 @@ import { prisma } from '../db.js';
 import { AVAILABILITY_LABEL, AVAILABILITY_STATUSES, AVAILABILITY_VALUE, COACH_BANDS, EUROLEAGUE, PIR_ACTIONS } from '../game/rules.js';
 import { baseScore, pirFromStats, sideWon } from '../game/scoring.js';
 import { loadGameSettings } from '../game/settings-routes.js';
+import { effectiveStatus } from '../engine/status.js';
 import { cached } from '../lib/cache.js';
 import { NotFound, parseOrThrow } from '../lib/errors.js';
 import { pageInfo } from '../lib/http.js';
@@ -41,12 +42,21 @@ const published = () => ({ publishedAt: { not: null, lte: new Date() } });
 // GET /game-state: the status strip.
 // ---------------------------------------------------------------------------
 
+/**
+ * The strip's data. The status is decided at request time from the cached lock time (effectiveStatus), so the
+ * strip turns to Game locked at the exact second even though the rest is cached for 60 s.
+ */
 export async function gameState() {
+  const state = await cachedGameState();
+  return { ...state, status: effectiveStatus({ status: state.status, currentTurn: state.turn }) };
+}
+
+function cachedGameState() {
   return cached('public:game-state', TTL, async () => {
     const settings = await loadGameSettings();
     const round = settings.currentRound;
     const turn = settings.currentTurn;
-    const [turnCount, first] = await Promise.all([
+    const [turnCount, first, liveGames] = await Promise.all([
       round ? prisma.turn.count({ where: { roundId: round.id } }) : Promise.resolve(0),
       turn
         ? prisma.elgGame.findFirst({
@@ -55,6 +65,10 @@ export async function gameState() {
             select: { tipOffAt: true, confirmedTime: true, home: teamSelect, away: teamSelect },
           })
         : Promise.resolve(null),
+      // "3 games on" in the live banner: the Turn's played games that have tipped off and aren't final yet.
+      turn
+        ? prisma.turnGame.count({ where: { turnId: turn.id, outcome: 'PLAYED', finalAt: null, game: { tipOffAt: { lte: new Date() } } } })
+        : Promise.resolve(0),
     ]);
     const lockAt = turn?.lockAt ?? null;
     const sponsorUrl = settings.sponsorUrl && /^https?:\/\//i.test(settings.sponsorUrl) ? settings.sponsorUrl : null;
@@ -63,6 +77,7 @@ export async function gameState() {
       statusChangedAt: settings.statusChangedAt,
       round: round ? { number: round.number, name: round.name, turnCount } : null,
       turn: turn ? { number: turn.number, lockAt, confirmed: lockAt !== null && first?.confirmedTime === true } : null,
+      liveGames,
       firstGame: first ? { home: team(first.home), away: team(first.away), tipOffAt: first.tipOffAt } : null,
       sponsor: settings.sponsorText ? { text: settings.sponsorText, url: sponsorUrl } : null,
     };

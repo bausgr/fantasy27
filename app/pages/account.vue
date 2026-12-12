@@ -34,15 +34,18 @@ function updated(next: AccountView) {
   if (session.user) session.user.name = [next.firstName, next.lastName].filter(Boolean).join(' ');
 }
 
-async function toggleOptIn(event: Event) {
+const SWITCH_NAME = { marketingOptIn: 'Prize news and offers', roundReminders: 'Round reminders' } as const;
+
+/** Both e-mail switches save as soon as they change. */
+async function toggle(field: keyof typeof SWITCH_NAME, event: Event) {
   if (!account.value) return;
   const input = event.target as HTMLInputElement;
   const wanted = input.checked;
   optInSaving.value = true;
   optInStatus.value = '';
   try {
-    updated(await api<AccountView>('/api/account', { method: 'PATCH', body: { marketingOptIn: wanted } }));
-    optInStatus.value = wanted ? 'E-mail notifications on.' : 'E-mail notifications off.';
+    updated(await api<AccountView>('/api/account', { method: 'PATCH', body: { [field]: wanted } }));
+    optInStatus.value = `${SWITCH_NAME[field]} ${wanted ? 'on' : 'off'}.`;
   } catch (err) {
     input.checked = !wanted;
     optInStatus.value = err instanceof Error ? err.message : 'Not saved. Try again.';
@@ -80,11 +83,28 @@ async function onDeleted() {
 
       <section aria-labelledby="mail-title" class="slab p-5 sm:p-6">
         <h2 id="mail-title" class="display font-bold text-2xl mb-4">E-mail notifications</h2>
-        <label class="flex items-center justify-between gap-4 cursor-pointer min-h-11">
-          <span>Round reminders, prize news and offers</span>
-          <input type="checkbox" role="switch" class="switch" :checked="account.marketingOptIn" :disabled="optInSaving" @change="toggleOptIn" />
-        </label>
-        <p class="text-sm text-(--muted) mt-2">Saved as soon as you switch it. Account emails (like password resets) are always sent.</p>
+        <div class="grid gap-1 divide-y divide-(--line)">
+          <label class="flex items-center justify-between gap-4 cursor-pointer min-h-14 py-2">
+            <span>
+              <span class="block font-semibold">Email me before each Round's deadline</span>
+              <span id="rem-hint" class="block text-sm text-(--muted)">One reminder 24 hours before the Round's first game, while you have a saved team.</span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              class="switch"
+              aria-describedby="rem-hint"
+              :checked="account.roundReminders"
+              :disabled="optInSaving"
+              @change="toggle('roundReminders', $event)"
+            />
+          </label>
+          <label class="flex items-center justify-between gap-4 cursor-pointer min-h-14 py-2">
+            <span class="block font-semibold">Prize news and offers</span>
+            <input type="checkbox" role="switch" class="switch" :checked="account.marketingOptIn" :disabled="optInSaving" @change="toggle('marketingOptIn', $event)" />
+          </label>
+        </div>
+        <p class="text-sm text-(--muted) mt-2">Saved as soon as you switch them. Account emails (like password resets) are always sent.</p>
         <p role="status" class="text-sm font-semibold mt-2 empty:hidden">{{ optInStatus }}</p>
       </section>
 

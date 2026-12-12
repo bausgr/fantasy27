@@ -345,12 +345,16 @@ export interface BuildPlayersResult {
 
 const BATCH = 100;
 
-/** The "Build game players" job: from the season's active roster stints. Locked rows are kept. */
+/**
+ * The "Build game players" job: from the season's active roster stints. Locked rows are kept. Rows it creates get
+ * `addedRoundId` (the Round current at the build; null for the season's first build), for the New players page.
+ */
 export async function buildGamePlayers(
   db: Db,
   seasonCode: string,
   report: JobReport,
   competition: string = DEFAULT_COMPETITION,
+  addedRoundId: number | null = null,
 ): Promise<BuildPlayersResult> {
   const stints = await db.elgSeasonRoster.findMany({
     where: { seasonCode, active: true },
@@ -380,7 +384,7 @@ export async function buildGamePlayers(
   for (const planned of players) {
     const row = existing.get(planned.playerCode);
     if (!row) {
-      writes.push(db.player.create({ data: { competition, seasonCode, ...planned } }));
+      writes.push(db.player.create({ data: { competition, seasonCode, ...planned, addedRoundId } }));
       result.created += 1;
     } else if (row.locked) {
       result.lockedKept += 1;

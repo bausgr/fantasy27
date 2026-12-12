@@ -1,0 +1,223 @@
+// /api/engine: the admin's Turn control page. requireAuth + requireAdmin; bodies parsed with Zod.
+//   GET  /turn                     the current Turn: status, live switch, last poll, games, what blocks completion
+//   POST /live-fetch               fetch the current Turn's live games now (a job)
+//   POST /refetch-final/:gameCode  write one game's final stats again (a job; locked lines keep their edits)
+//   POST /complete-turn            { turnId } → the completion job (409 unless Check live scores and all final)
+//   POST /reset                    TESTING ONLY { confirm: 'RESET', deleteTeams } → back to Round 1 (404 unless allowed)
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { prisma } from '../db.js';
+import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { startJob } from '../jobs/runner.js';
+import { Conflict, NotFound, parseOrThrow } from '../lib/errors.js';
+import { idParam } from '../lib/http.js';
+import { syncGameStats } from '../sync/stats.js';
+import { completionBlockers, pollLive } from './live.js';
+import { resetAllowed, resetSeason } from './reset.js';
+import { clearEngineCaches, completeTurn } from './sql.js';
+import { effectiveStatus } from './status.js';
+import { engineApi } from './ticker.js';
+
+export const engineAdminRouter = Router();
+engineAdminRouter.use(requireAuth, requireAdmin);
+
+/** Settings straight from the database (not the 60 s cache): this page decides on them. */
+function freshSettings() {
+  return prisma.gameSettings.findUnique({
+    where: { competition: DEFAULT_COMPETITION },
+    select: {
+      seasonCode: true,
+      status: true,
+      statusChangedAt: true,
+      liveEnabled: true,
+      livePollMinutes: true,
+      liveGraceMinutes: true,
+      lastLivePollAt: true,
+      liveError: true,
+      currentRound: { select: { id: true, number: true, name: true } },
+      currentTurn: { select: { id: true, number: true, lockAt: true, status: true, roundId: true } },
+    },
+  });
+}
+
+/** Lines whose PIR (as the engine computes it) differs from the API's valuation, per game: worth a look. */
+async function pirMismatches(gameCodes: string[]): Promise<Map<string, number>> {
+  if (gameCodes.length === 0) return new Map();
+  const rows = await prisma.$queryRaw<{ game_code: string; n: number }[]>`
+    SELECT game_code, count(*)::int AS n FROM elg_player_game_stats s
+     WHERE game_code = ANY(${gameCodes}::text[]) AND time_played > 0
+       AND (s.points + s.total_rebounds + s.assistances + s.steals + s.blocks_favour + s.fouls_received
+            - s.turnovers - s.blocks_against - s.fouls_commited
+            - (s.field_goals_attempted_2 - s.field_goals_made_2) - (s.field_goals_attempted_3 - s.field_goals_made_3)
+            - (s.free_throws_attempted - s.free_throws_made)) <> s.valuation
+     GROUP BY game_code`;
+  return new Map(rows.map((r) => [r.game_code, Number(r.n)]));
+}
+
+engineAdminRouter.get('/turn', async (_req, res) => {
+  const settings = await freshSettings();
+  const turn = settings?.currentTurn ?? null;
+  if (!settings || !turn) {
+    res.json({ settings, status: settings?.status ?? 'TRADES_OPEN', turn: null, games: [], blockers: [], warnings: [], canComplete: false, lastRound: false, lastJob: null, resetAllowed: resetAllowed() });
+    return;
+  }
+  const [games, lastPolls, later, lastJob] = await Promise.all([
+    prisma.turnGame.findMany({
+      where: { turnId: turn.id },
+      select: {
+        gameCode: true,
+        outcome: true,
+        finalAt: true,
+        statsFinalAt: true,
+        locked: true,
+        game: {
+          select: {
+            game: true,
+            tipOffAt: true,
+            homeScore: true,
+            awayScore: true,
+            overtimes: true,
+            gameStatus: true,
+            played: true,
+            statsSyncedAt: true,
+            locked: true,
+            home: { select: { code: true, name: true } },
+            away: { select: { code: true, name: true } },
+          },
+        },
+      },
+    }),
+    prisma.elgLiveGame.groupBy({ by: ['gameCode'], where: { game: { turnGame: { turnId: turn.id } } }, _max: { fetchedAt: true } }),
+    prisma.turn.count({ where: { roundId: turn.roundId, number: { gt: turn.number } } }),
+    prisma.job.findFirst({ where: { type: 'complete-turn' }, orderBy: { createdAt: 'desc' } }),
+  ]);
+  const mismatches = await pirMismatches(games.map((g) => g.gameCode));
+  const polled = new Map(lastPolls.map((p) => [p.gameCode, p._max.fetchedAt]));
+  const status = effectiveStatus(settings);
+  const blockers = await completionBlockers(prisma, turn.id);
+  // A played game without a tip-off time is never fetched live, so the Turn can't reach Check live scores by itself.
+  const warnings = games
+    .filter((g) => g.outcome === 'PLAYED' && !g.game.tipOffAt)
+    .map((g) => `${g.gameCode}: no tip-off time, so it is never fetched live and the Turn can't move to Check live scores by itself. Set its tip-off on the game page, or mark it Postponed or Cancelled in Rounds and turns.`);
+  const sorted = [...games].sort((a, b) => (a.game.tipOffAt?.getTime() ?? Infinity) - (b.game.tipOffAt?.getTime() ?? Infinity) || a.gameCode.localeCompare(b.gameCode));
+  res.json({
+    settings,
+    status,
+    turn,
+    games: sorted.map((g) => ({
+      gameCode: g.gameCode,
+      outcome: g.outcome,
+      assignmentLocked: g.locked,
+      finalAt: g.finalAt,
+      statsFinalAt: g.statsFinalAt,
+      lastPolledAt: polled.get(g.gameCode) ?? null,
+      pirMismatches: mismatches.get(g.gameCode) ?? 0,
+      ...g.game,
+    })),
+    blockers,
+    warnings,
+    canComplete: status === 'CHECK_LIVE_SCORES' && blockers.length === 0,
+    /** Completing this Turn also completes the Round (final ranks, statistics, prices). */
+    lastRound: later === 0,
+    lastJob,
+    resetAllowed: resetAllowed(),
+  });
+});
+
+engineAdminRouter.post('/live-fetch', async (req, res) => {
+  const job = await startJob(prisma, 'live-fetch', req.user?.id, async (report) => {
+    await report(10, 'Fetching the current Turn’s live games…');
+    const result = await pollLive(prisma, engineApi());
+    await clearEngineCaches();
+    await report(100, `Fetched ${result.games} game(s), ${result.lines} stat line(s).${result.errors.length ? ` ${result.errors.length} failed.` : ''}`);
+    return { ...result };
+  });
+  res.status(202).json(job);
+});
+
+const gameCodeParam = z.string().trim().regex(/^E\d{4}_\d{1,4}$/);
+
+engineAdminRouter.post('/refetch-final/:gameCode', async (req, res) => {
+  const code = gameCodeParam.safeParse(req.params.gameCode);
+  if (!code.success) throw new NotFound('Game not found.');
+  const tg = await prisma.turnGame.findUnique({
+    where: { gameCode: code.data },
+    select: { gameCode: true, turn: { select: { status: true } }, game: { select: { game: true, seasonCode: true, homeCode: true, awayCode: true } } },
+  });
+  if (!tg) throw new NotFound('This game is in no Turn.');
+  // Its scores were made from the stats it has now: new raw stats would silently disagree with them.
+  if (tg.turn.status === 'COMPLETED') throw new Conflict('This game\'s Turn is completed: its final stats can\'t be fetched again.');
+  const job = await startJob(prisma, 'refetch-final', req.user?.id, async (report) => {
+    await report(10, `Fetching the final stats of ${tg.gameCode}…`);
+    const rows = await syncGameStats(prisma, engineApi(), tg.game.seasonCode, { gameCode: tg.gameCode, ...tg.game });
+    if (rows === null) throw new Error(`The API has no stats for ${tg.gameCode} yet.`);
+    const now = new Date();
+    await prisma.turnGame.update({ where: { gameCode: tg.gameCode }, data: { statsFinalAt: now } });
+    await clearEngineCaches();
+    await report(100, `Final stats of ${tg.gameCode} written: ${rows} line(s).`);
+    return { gameCode: tg.gameCode, lines: rows };
+  });
+  res.status(202).json(job);
+});
+
+const completeBody = z.object({ turnId: idParam });
+
+/** The job's last line: what completion did and what is open now. */
+export function completionMessage(turnNumber: number, roundNumber: number | null, lastTurn: boolean, status: string): string {
+  const done = lastTurn ? `Turn ${turnNumber} and Round ${roundNumber ?? '?'} completed.` : `Turn ${turnNumber} completed.`;
+  const next = lastTurn ? `Round ${(roundNumber ?? 0) + 1}` : `Turn ${turnNumber + 1}`;
+  switch (status) {
+    case 'SUBS_OPEN':
+      return `${done} Substitutions open for Turn ${turnNumber + 1}.`;
+    case 'TRADES_OPEN':
+      return `${done} Trades open for ${next}.`;
+    case 'GAME_LOCKED':
+      return `${done} ${lastTurn ? `${next}, Turn 1` : next} locked at once: its lock time has passed.`;
+    case 'SEASON_OVER':
+      return `${done} The season is over.`;
+    default:
+      return done;
+  }
+}
+
+engineAdminRouter.post('/complete-turn', async (req, res) => {
+  const { turnId } = parseOrThrow(completeBody, req.body);
+  const settings = await freshSettings();
+  const turn = settings?.currentTurn;
+  if (!settings || !turn || turn.id !== turnId) throw new Conflict('This is not the current Turn any more. Reload the page.');
+  if (effectiveStatus(settings) !== 'CHECK_LIVE_SCORES') throw new Conflict('A Turn can be completed only in Check live scores.');
+  const blockers = await completionBlockers(prisma, turn.id);
+  if (blockers.length > 0) throw new Conflict(`Not every game has its final stats: ${blockers.join(' ')}`);
+  const roundNumber = settings.currentRound?.number ?? null;
+  const later = await prisma.turn.count({ where: { roundId: turn.roundId, number: { gt: turn.number } } });
+  const job = await startJob(prisma, 'complete-turn', req.user?.id, async (report) => {
+    await report(10, later === 0 ? `Completing Turn ${turn.number} and Round ${roundNumber}…` : `Completing Turn ${turn.number}…`);
+    const status = await completeTurn(prisma, turn.id);
+    await clearEngineCaches();
+    await report(100, completionMessage(turn.number, roundNumber, later === 0, status));
+    return { turnId: turn.id, turnNumber: turn.number, round: roundNumber, status };
+  });
+  res.status(202).json(job);
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// TESTING ONLY: back to Round 1 so a dry run can start again (src/engine/reset.ts). Hidden and 404 in Production.
+const resetBody = z.object({ confirm: z.literal('RESET'), deleteTeams: z.boolean().default(false) });
+
+engineAdminRouter.post('/reset', async (req, res) => {
+  if (!resetAllowed()) throw new NotFound('Not found.');
+  const { deleteTeams } = parseOrThrow(resetBody, req.body);
+  const job = await startJob(prisma, 'reset-season', req.user?.id, async (report) => {
+    await report(10, 'Resetting the game to Round 1…');
+    const result = await resetSeason(prisma, { deleteTeams });
+    await clearEngineCaches();
+    await report(
+      100,
+      `Back to Round ${result.roundNumber}, Turn ${result.turnNumber}, Trades open. ${result.pricesReset} price(s) back to their initial value; ` +
+        (deleteTeams ? `${result.teamsDeleted} team(s) deleted.` : `${result.teamsKept} team(s) kept with no score.`),
+    );
+    return { ...result };
+  });
+  res.status(202).json(job);
+});

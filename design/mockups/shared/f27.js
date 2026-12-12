@@ -87,17 +87,17 @@
   const turnGames = (gd, t) => (rounds.get(gd) || []).filter((g) => g.turn === t);
   const lockOf = (gd, t) => turnGames(gd, t).map(kickoff).sort((a, b) => a - b)[0];
 
-  // Status from ?status=trades|locked|subs (default trades). The mock clock starts at a fixed moment per status
+  // Status from ?status=trades|locked|check|subs (default trades). Phase 6: check = Check live scores. The mock clock starts at a fixed moment per status
   // and then ticks, so screenshots are stable and the countdown still moves.
-  const statusKey = ['trades', 'locked', 'subs'].includes(params.get('status')) ? params.get('status') : 'trades';
-  const STATUS_LABEL = { trades: 'Trades open', locked: 'Game locked', subs: 'Substitutions open' };
+  const statusKey = ['trades', 'locked', 'check', 'subs'].includes(params.get('status')) ? params.get('status') : 'trades';
+  const STATUS_LABEL = { trades: 'Trades open', locked: 'Game locked', check: 'Check live scores', subs: 'Substitutions open' };
   const turnsNext = rounds.get(nextRound).turns;
   const turn = statusKey === 'subs' ? Math.min(2, turnsNext) : 1;
   const lockAt = lockOf(nextRound, turn);
-  const startOffset = { trades: -(28 * 36e5 + 13 * 6e4), locked: 65 * 6e4, subs: -(7 * 36e5 + 29 * 6e4) }[statusKey];
+  const startOffset = { trades: -(28 * 36e5 + 13 * 6e4), locked: 65 * 6e4, check: 4 * 36e5, subs: -(7 * 36e5 + 29 * 6e4) }[statusKey];
   const t0 = Date.now();
   const now = () => lockAt.getTime() + startOffset + (Date.now() - t0);
-  const status = { key: statusKey, label: STATUS_LABEL[statusKey], round: nextRound, turn, turns: turnsNext, lockAt, live: statusKey === 'locked' };
+  const status = { key: statusKey, label: STATUS_LABEL[statusKey], round: nextRound, turn, turns: turnsNext, lockAt, live: statusKey === 'locked', check: statusKey === 'check', readOnly: statusKey === 'locked' || statusKey === 'check' };
 
   const gameOf = (team, gd) => (rounds.get(gd) || []).find((g) => g.home === team || g.away === team);
   const turnOf = (team, gd = nextRound) => gameOf(team, gd)?.turn ?? null;
@@ -107,6 +107,11 @@
       .slice(0, count)
       .map((g) => ({ ...g, isHome: g.home === team, opp: g.home === team ? g.away : g.home }));
   }
+  /** Home or away in the player's next/current Round game: { code, home } or null. */
+  const fixture = (p, gd = nextRound) => { const g = gameOf(p.team, gd); return g ? { code: g.home === p.team ? g.away : g.home, home: g.home === p.team } : null; };
+  /** Hot (mock): his score beat his own price in each of his last 3 Rounds. The app reads players_statistics. */
+  // Mockup only: the captain also shows the badge, so every screenshot has one.
+  const hot = (p) => !p.isCoach && ((p.log?.length >= 3 && p.log.slice(-3).every((l) => l.pir > p.price)) || state?.current?.captain === p.code);
   const pirIn = (p, gd) => p.log?.find((l) => l.gd === gd)?.pir ?? null;
 
   /* ---------- Scoring ---------- */
@@ -377,7 +382,7 @@
 
   window.Fx = {
     D, RULES, POS_NAME, AVAIL, AVAIL_KEYS, esc, r1, teams, players, coaches, byCode, rounds, roundNumbers, nextRound, lastRound,
-    status, now, kickoff, lockOf, turnGames, gameOf, turnOf, nextGames, pirIn, result, playerScore, coachScore, leaders, standings,
+    status, now, fixture, hot, kickoff, lockOf, turnGames, gameOf, turnOf, nextGames, pirIn, result, playerScore, coachScore, leaders, standings,
     countdown, fmtDate, crest, headshot, availBar, keepParams, params,
     squad, state: () => state, slotOf, roleOf, inSquad, spent, left, tradesUsed, subsLeft, isNew, dirty, teamScore,
     addPlayer, removePlayer, setCaptain, swap, setFormation, resetToBase, resetSubs, randomize, commit, rename,

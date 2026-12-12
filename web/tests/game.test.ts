@@ -27,6 +27,11 @@ const settings = (extra: Partial<GameSettings> = {}): GameSettings => ({
   sponsorUrl: null,
   injuryScraperEnabled: false,
   injuryScraperMinutes: 60,
+  liveEnabled: true,
+  livePollMinutes: 5,
+  liveGraceMinutes: 30,
+  lastLivePollAt: null,
+  liveError: null,
   updatedAt: null,
   ...extra,
 });
@@ -73,6 +78,8 @@ const player: GamePlayer = {
   availabilityUpdatedAt: null,
   availability: { value: 25, label: 'Doubtful' },
   locked: false,
+  addedRoundId: null,
+  addedRound: null,
 };
 
 describe('game players page', () => {

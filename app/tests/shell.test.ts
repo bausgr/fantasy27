@@ -21,6 +21,7 @@ function state(overrides: Partial<GameState> = {}): GameState {
     statusChangedAt: null,
     round: { number: 16, name: 'Round 16', turnCount: 2 },
     turn: { number: 1, lockAt: new Date(NOW.getTime() + (28 * 3600 + 13 * 60 + 5) * 1000).toISOString(), confirmed: true },
+    liveGames: 0,
     firstGame: null,
     sponsor: null,
     ...overrides,
@@ -92,7 +93,7 @@ describe('navigation', () => {
 
   it('lists a signed-in player\'s teams and the team count', () => {
     useUserteamsStore().list = {
-      items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true }],
+      items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null }],
       maxTeams: 2,
       newTeamBudget: 104.5,
       roundsPlayed: 0,

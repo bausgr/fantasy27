@@ -18,7 +18,7 @@ const settings = ref<GameSettings | null>(null);
 const rounds = ref<RoundsResponse['items']>([]);
 const loadError = ref<string | null>(null);
 
-const STATUSES: GameStatus[] = ['TRADES_OPEN', 'GAME_LOCKED', 'SUBS_OPEN'];
+const STATUSES: GameStatus[] = ['TRADES_OPEN', 'GAME_LOCKED', 'CHECK_LIVE_SCORES', 'SUBS_OPEN'];
 
 type Form = {
   seasonCode: string;
@@ -32,6 +32,9 @@ type Form = {
   sponsorUrl: string;
   injuryScraperEnabled: boolean;
   injuryScraperMinutes: string;
+  liveEnabled: boolean;
+  livePollMinutes: string;
+  liveGraceMinutes: string;
 };
 const form = ref<Form | null>(null);
 
@@ -50,6 +53,9 @@ function toForm(s: GameSettings): Form {
     sponsorUrl: text(s.sponsorUrl),
     injuryScraperEnabled: s.injuryScraperEnabled,
     injuryScraperMinutes: text(s.injuryScraperMinutes),
+    liveEnabled: s.liveEnabled,
+    livePollMinutes: text(s.livePollMinutes),
+    liveGraceMinutes: text(s.liveGraceMinutes),
   };
 }
 
@@ -99,7 +105,8 @@ async function submit() {
   toast.show('Game settings saved.');
 }
 
-// Changing the status is a big step (it opens or closes trades for every user): confirm first.
+// The status changes by itself (lock, Check live scores, completion). Changing it here is an override for fixing a
+// mistake, and a big step (it opens or closes trades for every user): confirm first.
 const nextStatus = ref<GameStatus | null>(null);
 const confirmOpen = ref(false);
 const statusChange = useSubmit();
@@ -125,7 +132,8 @@ async function confirmStatus() {
 
 const STATUS_HELP: Record<GameStatus, string> = {
   TRADES_OPEN: 'Users can buy and sell players, make substitutions and change captain and formation.',
-  GAME_LOCKED: 'No trades, substitutions, captain or formation changes. Set it before the first tip-off of each game day.',
+  GAME_LOCKED: 'Games are on: no team changes of any kind. Set by itself at each Turn\'s lock time; live scores are fetched.',
+  CHECK_LIVE_SCORES: 'Every game of the Turn is final: check the final stats on Turn control, then complete the Turn. Still no team changes.',
   SUBS_OPEN: 'Between Turns of a Round: substitutions, captain and formation only, no trades.',
 };
 </script>
@@ -142,14 +150,14 @@ const STATUS_HELP: Record<GameStatus, string> = {
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 id="status-title" class="font-semibold text-slate-900">Game status</h2>
-          <p class="mt-1 text-sm text-slate-600">Set by hand for now. Locking automatically at each Turn's first tip-off comes in a later phase.</p>
+          <p class="mt-1 text-sm text-slate-600">Changes by itself: Game locked at each Turn's lock time, Check live scores when every game is final, then Substitutions or Trades open after you complete the Turn (Turn control page). Set it here only to fix a mistake.</p>
         </div>
         <div class="text-right">
           <ToneBadge :tone="GAME_STATUS_TONE[settings.status]" :label="GAME_STATUS_LABEL[settings.status]" />
           <p v-if="settings.statusChangedAt" class="mt-1 text-xs text-slate-600">since {{ formatDateTime(settings.statusChangedAt) }}</p>
         </div>
       </div>
-      <fieldset class="mt-4 grid gap-3 md:grid-cols-3">
+      <fieldset class="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         <legend class="sr-only">Change the status</legend>
         <div v-for="status in STATUSES" :key="status" class="rounded-lg border p-4" :class="status === settings.status ? 'border-brand-600 bg-brand-50' : 'border-slate-200'">
           <p class="font-medium text-slate-900">{{ GAME_STATUS_LABEL[status] }}</p>
@@ -214,6 +222,19 @@ const STATUS_HELP: Record<GameStatus, string> = {
           <input v-model="form.injuryScraperEnabled" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Enabled (runs only while trades or substitutions are open)
         </label>
         <FormField v-model="form.injuryScraperMinutes" label="Interval (minutes)" type="number" :error="save.errors.value['injuryScraperMinutes']" required />
+      </fieldset>
+
+      <fieldset class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <legend class="mb-2 text-sm font-semibold text-slate-900">Live scores</legend>
+        <label class="flex items-center gap-2 self-end text-sm text-slate-700 lg:col-span-3">
+          <input v-model="form.liveEnabled" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Fetch the current Turn's games while they are on (Game locked and Check live scores only)
+        </label>
+        <FormField v-model="form.livePollMinutes" label="Fetch every (minutes)" type="number" hint="1–60. Two small requests per game in play." :error="save.errors.value['livePollMinutes']" required />
+        <FormField v-model="form.liveGraceMinutes" label="Grace period (minutes)" type="number" hint="0–240. How long a final game keeps being fetched before its final stats are written." :error="save.errors.value['liveGraceMinutes']" required />
+        <div class="text-sm text-slate-700">
+          <p>Last fetch: {{ settings.lastLivePollAt ? formatDateTime(settings.lastLivePollAt) : 'never' }}</p>
+          <p v-if="settings.liveError" class="mt-1 text-rose-800">Last error: {{ settings.liveError }}</p>
+        </div>
       </fieldset>
 
       <div class="flex justify-end">

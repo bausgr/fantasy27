@@ -39,7 +39,7 @@ export const decimal41 = (min: number, max: number) =>
 export const optionalDecimal41 = (min: number, max: number) =>
   z.preprocess(blankToNull, decimal41(min, max).nullable().optional());
 
-export const gameStatus = z.enum(['TRADES_OPEN', 'GAME_LOCKED', 'SUBS_OPEN']);
+export const gameStatus = z.enum(['TRADES_OPEN', 'GAME_LOCKED', 'CHECK_LIVE_SCORES', 'SUBS_OPEN']);
 export const availabilityStatus = z.enum(AVAILABILITY_STATUSES);
 export const gamePosition = z.enum(['G', 'F', 'C', 'HC']);
 export const roundStatus = z.enum(['UPCOMING', 'IN_PROGRESS', 'COMPLETED']);

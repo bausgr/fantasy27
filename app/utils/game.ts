@@ -4,6 +4,7 @@ import type { GameStatus } from '~/types/api';
 export const STATUS_LABEL: Record<GameStatus, string> = {
   TRADES_OPEN: 'Trades open',
   GAME_LOCKED: 'Game locked',
+  CHECK_LIVE_SCORES: 'Check live scores',
   SUBS_OPEN: 'Substitutions open',
 };
 
@@ -11,15 +12,24 @@ export const STATUS_LABEL: Record<GameStatus, string> = {
 export const STATUS_SHORT: Record<GameStatus, string> = {
   TRADES_OPEN: 'Trades',
   GAME_LOCKED: 'Locked',
+  CHECK_LIVE_SCORES: 'Checking',
   SUBS_OPEN: 'Subs open',
 };
 
-/** The strip colours from the mockup: orange, dark red, yellow. */
+/** The strip colours from the mockup: orange, dark red, amber, yellow. */
 export const STATUS_TONE: Record<GameStatus, string> = {
   TRADES_OPEN: 'bg-(--orange) text-(--on-orange)',
   GAME_LOCKED: 'bg-[#4a1d16] text-[#ffd2c9]',
+  CHECK_LIVE_SCORES: 'bg-[#5a4011] text-[#ffe3a3]',
   SUBS_OPEN: 'bg-[#f2d16b] text-(--on-orange)',
 };
+
+/** Game locked and Check live scores: no team changes of any kind. */
+export const isReadOnlyStatus = (status: GameStatus | null | undefined): boolean => status === 'GAME_LOCKED' || status === 'CHECK_LIVE_SCORES';
+
+/** "1,284.5" (scores) and "61,594" (ranks). */
+export const formatScore = (n: number) => n.toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const formatRank = (n: number) => n.toLocaleString('en-GB');
 
 export interface CountdownParts {
   days: number;

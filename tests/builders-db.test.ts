@@ -192,6 +192,16 @@ describe('buildGamePlayers', () => {
     expect(byCode['C1']).toMatchObject({ position: 'HC', teamCode: 'OLY' });
   });
 
+  it('marks players created during a Round as new in that Round (Phase 6), and none in the first build', async () => {
+    const { db, rows } = playersDb([stint('P1', 'PAN', 1), stint('P2', 'OLY', 3)], [{ id: 1, playerCode: 'P1', teamCode: 'PAN', position: 'G', locked: false, active: true }]);
+    await buildGamePlayers(db, 'E2026', report, 'E', 16);
+    expect(rows.find((r) => r.playerCode === 'P2')).toMatchObject({ addedRoundId: 16 });
+    expect(rows.find((r) => r.playerCode === 'P1')).not.toHaveProperty('addedRoundId');
+    const first = playersDb([stint('P3', 'OLY', 2)], []);
+    await buildGamePlayers(first.db, 'E2026', report);
+    expect(first.rows[0]).toMatchObject({ addedRoundId: null });
+  });
+
   it('writes in batches of 100', async () => {
     const stints = Array.from({ length: 250 }, (_, i) => stint(`P${i + 1}`, 'OLY', 1));
     const { db, transaction } = playersDb(stints, []);

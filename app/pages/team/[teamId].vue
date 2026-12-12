@@ -3,20 +3,26 @@
 // Every move is checked at once with the shared rules; the server keeps the draft and checks it again on Save.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Position, Role, Slot } from '@shared/team-rules';
-import type { Market, MarketPlayer, TeamPlayerView } from '@shared/userteams';
+import type { Market, MarketFixture, MarketPlayer, TeamPlayerView } from '@shared/userteams';
 import CourtLines from '~/components/CourtLines.vue';
+import CreateTeamLink from '~/components/CreateTeamLink.vue';
 import FormAlert from '~/components/FormAlert.vue';
+import LiveScores from '~/components/team/LiveScores.vue';
 import MarketPanel from '~/components/team/MarketPanel.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
+import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import PlayerToken from '~/components/team/PlayerToken.vue';
 import ReserveRow from '~/components/team/ReserveRow.vue';
 import ResetDialog from '~/components/team/ResetDialog.vue';
 import TeamStatusCards from '~/components/team/TeamStatusCards.vue';
 import { apiRequest } from '~/composables/useApi';
 import { useDragSlots } from '~/composables/useDragSlots';
+import { useGameState } from '~/composables/useGameState';
 import { useTeamDraft } from '~/composables/useTeamDraft';
+import { useTeamScores } from '~/composables/useTeamScores';
 import { useUserteamsStore } from '~/stores/userteams';
-import { fixtureLabel, shortName } from '~/utils/team';
+import { isReadOnlyStatus } from '~/utils/game';
+import { shortName } from '~/utils/team';
 
 definePageMeta({ layout: 'app', middleware: 'signed-in', key: (route) => route.fullPath });
 
@@ -25,6 +31,7 @@ const teamId = Number(route.params.teamId);
 const store = useUserteamsStore();
 const team = useTeamDraft(() => teamId);
 const { state, draft, players, evaluation, played } = team;
+const { scores, load: loadScores } = useTeamScores(() => teamId);
 
 useHead({ title: () => state.value?.team.name ?? 'My team' });
 
@@ -32,7 +39,6 @@ const market = ref<Market | null>(null);
 const marketError = ref('');
 const message = ref('');
 const capMode = ref(false);
-const picked = ref<number | null>(null);
 const position = ref<'ALL' | Position>('ALL');
 const marketPanel = ref<InstanceType<typeof MarketPanel> | null>(null);
 const resetDialog = ref<InstanceType<typeof ResetDialog> | null>(null);
@@ -45,6 +51,7 @@ onMounted(async () => {
     return;
   }
   await team.load();
+  if (state.value?.team.saved) void loadScores();
   try {
     market.value = await apiRequest<Market>('/api/public/market');
     team.addPlayers(market.value.players);
@@ -54,8 +61,7 @@ onMounted(async () => {
 });
 
 function onKey(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || (picked.value === null && !capMode.value)) return;
-  picked.value = null;
+  if (e.key !== 'Escape' || !capMode.value) return;
   capMode.value = false;
   message.value = 'Cancelled.';
 }
@@ -63,7 +69,23 @@ onMounted(() => document.addEventListener('keydown', onKey));
 onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 
 // --- What the page shows ------------------------------------------------------------------------------
-const status = computed(() => state.value?.status ?? null);
+// The status as of now: it turns to Game locked at the lock second, without a reload.
+const status = team.status;
+const readOnly = computed(() => isReadOnlyStatus(status.value));
+// The lock (or the end of the games) moves the points on: read them again.
+watch(readOnly, (locked) => {
+  if (locked && state.value?.team.saved) void loadScores();
+});
+// Every other move of the game (games final → Check live scores, a completed Turn → Substitutions or Trades open)
+// comes from the server: follow the shared game state (re-read every 60 s and when the tab comes back) and load the
+// team and its points again when the status, Round or Turn changes. The page's own clock covers the lock itself.
+const { state: game } = useGameState();
+const gameKey = computed(() => (game.value ? `${game.value.status}|${game.value.round?.number ?? '-'}|${game.value.turn?.number ?? '-'}` : null));
+watch(gameKey, async (next, previous) => {
+  if (next === null || previous === null || !state.value) return;
+  await team.load();
+  if (state.value?.team.saved) void loadScores();
+});
 const neverSaved = computed(() => !!state.value && !state.value.team.saved);
 const waitingForTrades = computed(() => neverSaved.value && status.value !== 'TRADES_OPEN');
 const inTeam = computed(() => new Set(draft.value?.slots.map((s) => s.playerId).filter((id): id is number => id !== null) ?? []));
@@ -74,9 +96,20 @@ const value = computed(() => {
   return Math.round(sum * 10) / 10;
 });
 const playerOf = (s: Slot) => (s.playerId === null ? undefined : players.value.get(s.playerId));
-const fixture = (s: Slot) => {
+const fixturesOf = (s: Slot): MarketFixture[] | undefined => {
   const p = playerOf(s);
-  return p ? fixtureLabel(market.value?.fixtures, p.teamCode) : '';
+  return p ? market.value?.fixtures[p.teamCode] : undefined;
+};
+/**
+ * Round points on the court and the bench, from the latest locked lineup: while the Turn is locked, and in
+ * Substitutions open for the players who have played (a Turn 1 player keeps his points through Turn 2).
+ */
+const scoreOf = (s: Slot) => {
+  const current = scores.value?.current;
+  if (!current || s.playerId === null) return undefined;
+  if (!readOnly.value && !(status.value === 'SUBS_OPEN' && isPlayed(s))) return undefined;
+  const scored = current.slots.find((x) => x.player?.id === s.playerId);
+  return scored ? { points: scored.roundPoints, dnp: scored.roundDnp } : undefined;
 };
 const isPlayed = (s: Slot) => s.playerId !== null && played.value.has(s.playerId);
 const ofRole = (role: Role) => draft.value?.slots.filter((s) => s.role === role) ?? [];
@@ -93,16 +126,16 @@ const courtSpots = computed(() =>
 
 const hint = computed(() => {
   if (!team.canEdit.value) return '';
-  if (picked.value !== null) return 'Pick the player to swap with (Escape cancels).';
   if (capMode.value) return 'Captain mode: pick a starter.';
-  return 'Swap moves players between court and bench.';
+  return 'Drag a player onto another to swap them (on a phone, press and hold first), or open his card and use Move to.';
 });
 const saveHint = computed(() => {
   if (!state.value?.round) return 'Team building opens soon.';
   if (evaluation.value && !evaluation.value.complete) return 'Pick 10 players, a head coach and a captain to save.';
   return '';
 });
-const closedText = computed(() => (status.value === 'SUBS_OPEN' ? 'No trades between Turns' : status.value === 'GAME_LOCKED' ? 'Game locked' : ''));
+const CLOSED_TEXT: Record<string, string> = { SUBS_OPEN: 'No trades between Turns', GAME_LOCKED: 'Game locked', CHECK_LIVE_SCORES: 'Final scores being checked' };
+const closedText = computed(() => CLOSED_TEXT[status.value ?? ''] ?? '');
 
 // --- Moves ------------------------------------------------------------------------------------------------
 const bankText = () => `${evaluation.value?.bank.toFixed(1) ?? '–'} credits left.`;
@@ -113,25 +146,12 @@ function buy(p: MarketPlayer | TeamPlayerView) {
 function sell(p: TeamPlayerView) {
   message.value = team.sell(p.id) ?? `${shortName(p)} sold. ${bankText()}`;
 }
-function swapWith(slot: number) {
-  if (picked.value === null) {
-    picked.value = slot;
-    message.value = 'Now pick the player to swap with. Press Escape to cancel.';
-  } else if (picked.value === slot) {
-    picked.value = null;
-    message.value = 'Swap cancelled.';
-  } else {
-    message.value = team.swap(picked.value, slot) ?? 'Players swapped.';
-    picked.value = null;
-  }
-}
 function makeCaptain(p: TeamPlayerView) {
   capMode.value = false;
   message.value = team.setCaptain(p.id) ?? `${shortName(p)} is your captain.`;
 }
 function toggleCaptainMode() {
   capMode.value = !capMode.value;
-  picked.value = null;
   message.value = capMode.value ? 'Captain mode on: pick a starter.' : 'Captain mode off.';
 }
 function changeFormation(e: Event) {
@@ -149,7 +169,6 @@ function randomTeam() {
 }
 function reset() {
   team.reset();
-  picked.value = null;
   message.value = status.value === 'TRADES_OPEN' && !neverSaved.value ? 'Team reset to the start of the Round.' : 'Changes reset.';
 }
 async function save() {
@@ -158,20 +177,51 @@ async function save() {
   if (!error) void store.load(true);
 }
 
+// --- Drag and drop, and the card's "Move to" (the same swap) ------------------------------------------
+const slotOf = (no: number) => draft.value?.slots.find((s) => s.slot === no);
+/** A player who can be moved: on my team, not the coach, not played this Round, while I can edit. */
+const movable = (s: Slot | undefined) => !!s && s.playerId !== null && s.role !== 'COACH' && !isPlayed(s) && team.canEdit.value;
 const drag = useDragSlots(
   (from, to) => {
-    picked.value = null;
+    // A drop anywhere but a lit-up slot does nothing.
+    if (!validTargets.value.has(to)) return;
     message.value = team.swap(from, to) ?? 'Players swapped.';
   },
-  () => team.canEdit.value,
+  (slot) => !capMode.value && movable(slotOf(slot)),
 );
-const isTarget = (s: Slot) => drag.over.value === s.slot && drag.dragging.value !== s.slot;
-watch(
-  () => draft.value,
-  () => {
-    if (!team.canEdit.value) picked.value = null;
-  },
-);
+const validTargets = computed(() => {
+  const from = drag.dragging.value;
+  if (from === null || !draft.value) return new Set<number>();
+  // A player who has played this Round stays where he is: never a drop target either.
+  return new Set(draft.value.slots.filter((s) => s.slot !== from && !isPlayed(s) && team.canSwap(from, s.slot)).map((s) => s.slot));
+});
+const isTarget = (s: Slot) => validTargets.value.has(s.slot);
+const isOver = (s: Slot) => drag.over.value === s.slot && validTargets.value.has(s.slot);
+const draggedPlayer = computed(() => {
+  const s = drag.dragging.value === null ? undefined : slotOf(drag.dragging.value);
+  return s ? playerOf(s) : undefined;
+});
+const ghostStyle = computed(() => (drag.point.value ? { left: `${drag.point.value.x}px`, top: `${drag.point.value.y}px` } : {}));
+
+const ROLE_WORD: Record<Role, string> = { STARTER: 'Starter', SIXTH: '6th man', BENCH: 'Bench', COACH: 'Head coach' };
+const cardMoves = computed(() => {
+  const player = cardPlayer.value;
+  const from = player && draft.value?.slots.find((s) => s.playerId === player.id);
+  if (!from || !movable(from) || !draft.value) return [];
+  return draft.value.slots
+    .filter((s) => s.slot !== from.slot && !isPlayed(s) && team.canSwap(from.slot, s.slot))
+    .map((s) => {
+      const other = playerOf(s);
+      return { slot: s.slot, label: `${ROLE_WORD[s.role]} ${s.position}: ${other ? `swap with ${shortName(other)}` : 'empty'}` };
+    });
+});
+function moveFromCard(to: number) {
+  const player = cardPlayer.value;
+  const from = player && draft.value?.slots.find((s) => s.playerId === player.id);
+  if (!from) return;
+  message.value = team.swap(from.slot, to) ?? 'Players swapped.';
+  cardPlayer.value = null;
+}
 </script>
 
 <template>
@@ -189,7 +239,7 @@ watch(
         >
           {{ t.name }}
         </NuxtLink>
-        <NuxtLink v-if="store.canCreate" to="/create-team" class="chip tag px-3 grid place-items-center">+ Create team</NuxtLink>
+        <CreateTeamLink v-if="store.canCreate" class="chip tag px-3 grid place-items-center">+ Create team</CreateTeamLink>
       </nav>
 
       <div class="flex flex-wrap items-center gap-3 mb-4">
@@ -217,10 +267,13 @@ watch(
           New team: pick 10 players (4 guards, 4 forwards, 2 centers) and a head coach for {{ state.team.budget.toFixed(1) }} credits. Trades are unlimited in your first Round.
         </p>
         <p v-if="status === 'GAME_LOCKED' && !neverSaved" class="bg-[#3a1712] border-l-4 border-[#ff5c5c] px-4 py-3">
-          <strong>Game locked.</strong> No trades, substitutions or captain changes until this Turn's scores are verified.
+          <strong>Game locked.</strong> Your team is read-only while Turn {{ state.turn?.number }} is played. Live scores update by themselves.
+        </p>
+        <p v-if="status === 'CHECK_LIVE_SCORES' && !neverSaved" class="bg-[#3a2a0e] border-l-4 border-[#f2b53c] px-4 py-3">
+          <strong>Final scores being checked.</strong> Your team stays read-only until Turn {{ state.turn?.number }} is completed; then points and rankings are updated.
         </p>
         <p v-if="status === 'SUBS_OPEN' && !neverSaved" class="bg-(--panel-2) border-l-4 border-(--orange) px-4 py-3">
-          <strong>Substitutions open.</strong> Swap players, pick your captain and formation as often as you like. Players who have played this Round stay where they are. No trades until the next Round.
+          <strong>Substitutions open.</strong> Drag players to swap them, pick your captain and formation as often as you like. Players who have played this Round stay where they are. No trades until the next Round.
         </p>
         <p v-if="!state.draftsKept && team.canEdit.value" class="text-sm text-(--muted)">Unsaved changes are lost if you leave this page.</p>
         <FormAlert v-if="team.syncError.value" :message="team.syncError.value" />
@@ -230,7 +283,7 @@ watch(
       </div>
 
       <p class="sr-only" aria-live="polite">{{ message }}</p>
-      <TeamStatusCards :state="state" :evaluation="evaluation" :value="value" class="mb-6" />
+      <TeamStatusCards :state="state" :status="status" :evaluation="evaluation" :value="value" :scores="scores" class="mb-6" />
 
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <section aria-labelledby="squad-h" class="min-w-0">
@@ -282,15 +335,16 @@ watch(
                     :player="playerOf(slot)"
                     :captain="slot.playerId !== null && slot.playerId === draft.captainPlayerId"
                     :played="isPlayed(slot)"
-                    :picked="picked === slot.slot || drag.dragging.value === slot.slot"
+                    :picked="drag.dragging.value === slot.slot"
                     :target="isTarget(slot)"
+                    :over="isOver(slot)"
                     :cap-mode="capMode"
                     :can-trade="team.canTrade.value"
                     :can-edit="team.canEdit.value"
-                    :fixture="fixture(slot)"
+                    :fixtures="fixturesOf(slot)"
+                    :score="scoreOf(slot)"
                     @open="cardPlayer = $event"
                     @sell="sell"
-                    @swap="swapWith"
                     @captain="makeCaptain"
                     @find="findPlayer"
                   />
@@ -309,14 +363,15 @@ watch(
                     label="6th man"
                     :player="playerOf(s)"
                     :played="isPlayed(s)"
-                    :picked="picked === s.slot || drag.dragging.value === s.slot"
+                    :picked="drag.dragging.value === s.slot"
                     :target="isTarget(s)"
+                    :over="isOver(s)"
                     :can-trade="team.canTrade.value"
                     :can-edit="team.canEdit.value"
-                    :fixture="fixture(s)"
+                    :fixtures="fixturesOf(s)"
+                    :score="scoreOf(s)"
                     @open="cardPlayer = $event"
                     @sell="sell"
-                    @swap="swapWith"
                     @find="findPlayer"
                   />
                 </ul>
@@ -331,14 +386,15 @@ watch(
                     label="Bench"
                     :player="playerOf(s)"
                     :played="isPlayed(s)"
-                    :picked="picked === s.slot || drag.dragging.value === s.slot"
+                    :picked="drag.dragging.value === s.slot"
                     :target="isTarget(s)"
+                    :over="isOver(s)"
                     :can-trade="team.canTrade.value"
                     :can-edit="team.canEdit.value"
-                    :fixture="fixture(s)"
+                    :fixtures="fixturesOf(s)"
+                    :score="scoreOf(s)"
                     @open="cardPlayer = $event"
                     @sell="sell"
-                    @swap="swapWith"
                     @find="findPlayer"
                   />
                 </ul>
@@ -357,7 +413,8 @@ watch(
                     :target="false"
                     :can-trade="team.canTrade.value"
                     :can-edit="team.canEdit.value"
-                    :fixture="fixture(s)"
+                    :fixtures="fixturesOf(s)"
+                    :score="scoreOf(s)"
                     @open="cardPlayer = $event"
                     @sell="sell"
                     @find="findPlayer"
@@ -366,6 +423,7 @@ watch(
               </div>
             </div>
           </div>
+          <LiveScores v-if="scores && !neverSaved" class="mt-6" :scores="scores" :status="status" />
         </section>
 
         <MarketPanel
@@ -383,7 +441,13 @@ watch(
       </div>
 
       <ResetDialog ref="resetDialog" :mode="status === 'TRADES_OPEN' && !neverSaved ? 'round' : 'saved'" :round-number="state.round?.number ?? null" @confirm="reset" />
-      <PlayerCardDialog :player="cardPlayer" @close="cardPlayer = null" />
+      <PlayerCardDialog :player="cardPlayer" :moves="cardMoves" @close="cardPlayer = null" @move="moveFromCard" />
+      <div v-if="drag.point.value && draggedPlayer" class="drag-ghost" :style="ghostStyle" aria-hidden="true">
+        <span class="flex items-center gap-2 bg-(--ink) border-2 border-(--orange) rounded-full pr-3 shadow-lg">
+          <PlayerPhoto :url="draggedPlayer.headshotUrl" :label="draggedPlayer.position" size="sm" />
+          <span class="display font-bold">{{ shortName(draggedPlayer) }}</span>
+        </span>
+      </div>
     </template>
   </div>
 </template>

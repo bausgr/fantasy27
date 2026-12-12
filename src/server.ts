@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type Express } from 'express';
 import { createApp } from './create-app.js';
+import { startTicker, tickerEnabled } from './engine/ticker.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dev = import.meta.url.endsWith('.ts');
@@ -47,6 +48,11 @@ const app: Express = createApp({ dev, frontend: dev ? await viteFrontend() : bui
 const port = Number(process.env['PORT'] || 3001);
 app.listen(port, () => {
   console.log(`Fantasy27 API and admin running at http://localhost:${port}${dev ? ' (development)' : ''}`);
+  // The Turn engine's clock (lock, live scores, Check live scores, reminders): every 15 s, one server at a time.
+  if (tickerEnabled()) {
+    startTicker();
+    console.log('Turn engine ticker running (every 15 s; ENGINE_TICKER=off to stop it).');
+  }
 });
 
 export default app;
