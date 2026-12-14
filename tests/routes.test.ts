@@ -402,6 +402,36 @@ describe('game players', () => {
     expect((await errorBody(res)).fields?.price).toBeDefined();
   });
 
+  it('with ifNoPrice saves only while the price is still empty (one conditional write)', async () => {
+    mocked('player').findUnique.mockResolvedValueOnce({ availabilityStatus: 'OUT' }).mockResolvedValueOnce({ ...row, price: new Prisma.Decimal('6.5') });
+    mocked('player').updateMany.mockResolvedValue({ count: 1 });
+    const res = await call('PATCH', '/api/game-players/1?ifNoPrice=true', { initialValue: '6,5', price: '6,5' });
+    expect(res.status).toBe(200);
+    expect(mocked('player').updateMany).toHaveBeenCalledWith({
+      where: { id: 1, price: null },
+      data: { initialValue: 6.5, price: 6.5, locked: true },
+    });
+    expect(mocked('player').update).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ price: 6.5 });
+  });
+
+  it('with ifNoPrice answers 409 when a price was set meanwhile, and 404 for a missing player', async () => {
+    mocked('player').findUnique.mockResolvedValue({ availabilityStatus: 'OUT' });
+    mocked('player').updateMany.mockResolvedValue({ count: 0 });
+    mocked('player').count.mockResolvedValueOnce(1);
+    const taken = await call('PATCH', '/api/game-players/1?ifNoPrice=true', { initialValue: 7, price: 7 });
+    expect(taken.status).toBe(409);
+    expect((await errorBody(taken)).error).toContain('already has a price');
+
+    mocked('player').count.mockResolvedValueOnce(0);
+    expect((await call('PATCH', '/api/game-players/1?ifNoPrice=true', { price: 7 })).status).toBe(404);
+    expect(mocked('player').update).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown ifNoPrice value', async () => {
+    expect((await call('PATCH', '/api/game-players/1?ifNoPrice=yes', { price: 7 })).status).toBe(400);
+  });
+
   it('previews an import without writing, then saves (price too when it was empty)', async () => {
     mocked('player').findMany.mockResolvedValue([
       { id: 1, playerCode: 'P1', teamCode: 'OLY', initialValue: null, price: null, elgPlayer: { name: 'ONE, PLAYER' } },

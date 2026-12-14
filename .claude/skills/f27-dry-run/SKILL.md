@@ -1,6 +1,6 @@
 ---
 name: f27-dry-run
-description: Browser dry run of the Fantasy27 Turn/Round engine on the local database with 8 fake managers and a throwaway player account. Prices from season averages, the engine replays the Rounds before a chosen one, then a real past Round is played live in the browser (lock at the exact second, live scores, Check live scores, Complete Turn, Substitutions open, Complete Turn and Round, next Round trades open), with independent SQL checks of the scores and prices, and a backup and restore. Use this whenever Chris wants to test or retest the game flow, the live scores, the Turn engine, Round completion, prices or rankings "for real", to "play a Round", "simulate a Round", "test with fake players/managers/teams", "do the dry run again", or check a change to the engine, the team page or the scores in the running app, even if he doesn't say "dry run".
+description: Browser dry run of the Fantasy27 Turn/Round engine on the local database with 8 fake managers and a throwaway player account. Prices start from the imported initial values (never overwritten), the engine replays the Rounds before a chosen one, then a real past Round is played live in the browser (lock at the exact second, live scores, Check live scores, Complete Turn, Substitutions open, Complete Turn and Round, next Round trades open), with independent SQL checks of the scores and prices, and a backup and restore. Use this whenever Chris wants to test or retest the game flow, the live scores, the Turn engine, Round completion, prices or rankings "for real", to "play a Round", "simulate a Round", "test with fake players/managers/teams", "do the dry run again", or check a change to the engine, the team page or the scores in the running app, even if he doesn't say "dry run".
 ---
 
 # Fantasy27 dry run with 8 fake managers
@@ -24,7 +24,7 @@ Run everything from the project root. `$S` below stands for `.claude/skills/f27-
 | `scripts/backup.mjs <file.dump>` | `pg_dump` custom format. Read-only. |
 | `scripts/restore.mjs <file.dump> --yes` | `pg_restore --clean --if-exists --no-owner` in one transaction. Destructive. |
 | `scripts/user.mjs` / `--delete` | Creates / deletes `preview-user@example.com`; the random password goes to a file in the OS temp folder. |
-| `sql/setup.sql` | Prices, the 8 managers and their teams, target Round moved to the future, replay of earlier Rounds. |
+| `sql/setup.sql` | Prices back to the imported initial values (it stops if fewer than 200 have one; it never writes `initial_value`), the 8 managers and their teams, target Round moved to the future, replay of earlier Rounds. |
 | `sql/status.sql` | Status, current Turn, the target Rounds' Turn ids, lock times and final counts. Read-only. |
 | `sql/move-turn.sql` | One Turn's lock to N minutes from now, its tip-offs after it. |
 | `sql/snapshot-prices.sql` | Prices just before the Round is completed (for the price check). |
@@ -45,6 +45,11 @@ the season) and get his OK for the dry run (it changes local data). Then back up
 ```bash
 node $S/scripts/backup.mjs "C:/Claude Code/fantasy27-backups/fantasy27-<YYYY-MM-DD>-before-dry-run.dump"
 ```
+
+The game players' initial values (imported 2026-12-14 from the official site) must survive every run: the setup
+and the Reset never write `initial_value`, and you restore only the backup taken in this step. Never restore a
+dump older than 2026-12-14 (it has no initial values); if that ever happens, re-import
+`prisma/data/initial-values-E2026.csv` (in the repo) in the panel (Game players → Import initial values).
 
 ### 2. Clean season
 

@@ -145,19 +145,31 @@ gamePlayersRouter.post('/', async (req, res) => {
   }
 });
 
+/** `?ifNoPrice=true` (the Missing prices and New players pages): save only while the player still has no price. */
+const patchQuery = z.object({ ifNoPrice: queryBool });
+
 gamePlayersRouter.patch('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   if (!id.success) throw new NotFound('Game player not found.');
   const body = parseOrThrow(playerUpdate, req.body);
+  const { ifNoPrice } = parseOrThrow(patchQuery, req.query, 'Invalid options.');
   const stored = await prisma.player.findUnique({ where: { id: id.data }, select: { availabilityStatus: true } });
   if (!stored) throw new NotFound('Game player not found.');
   const availabilityChanged = body.availabilityStatus !== undefined && body.availabilityStatus !== stored.availabilityStatus;
+  const data = { ...body, ...(availabilityChanged && { availabilityUpdatedAt: new Date() }), locked: true };
   try {
-    const row = await prisma.player.update({
-      where: { id: id.data },
-      data: { ...body, ...(availabilityChanged && { availabilityUpdatedAt: new Date() }), locked: true },
-      include,
-    });
+    if (ifNoPrice) {
+      // One conditional write, so a price set meanwhile (another admin, a stale list, the import) is never overwritten.
+      const { count } = await prisma.player.updateMany({ where: { id: id.data, price: null }, data });
+      if (count === 0) {
+        const exists = await prisma.player.count({ where: { id: id.data } });
+        if (!exists) throw new NotFound('Game player not found.');
+        throw new Conflict('This player already has a price. Reload the list.');
+      }
+      res.json(toDto((await prisma.player.findUnique({ where: { id: id.data }, include }))!));
+      return;
+    }
+    const row = await prisma.player.update({ where: { id: id.data }, data, include });
     res.json(toDto(row));
   } catch (err) {
     if (isNotFound(err)) throw new NotFound('Game player not found.');

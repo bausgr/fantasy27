@@ -1,5 +1,5 @@
 -- Dry-run setup (--set season=E2026 --set target=15). Local database only, after a backup.
--- Prices from season PIR averages, 8 fake managers with a saved team each, the target Round and the next one moved
+-- Prices from the imported initial values, 8 fake managers with a saved team each, the target Round and the next one moved
 -- into the future (locks AND tip-offs), then the real engine replays every Round before the target, Turn by Turn.
 -- Ends with the target Round's Turn 1 open for trades. One transaction: an error leaves nothing behind.
 BEGIN;
@@ -19,22 +19,16 @@ BEGIN
   END IF;
 END $$;
 
--- 1. Starting prices from each player's season PIR average (coaches 6.0). Not locked, like the CSV import.
-UPDATE players p SET initial_value = v.price, price = v.price, updated_at = now()
-  FROM (
-    SELECT p2.id,
-           CASE WHEN p2.position = 'HC' THEN 6.0
-                ELSE least(18, greatest(4, round(4 + coalesce(a.avg_pir, 0) * 0.45, 1))) END AS price
-      FROM players p2
-      LEFT JOIN (
-        SELECT s.player_code, avg(s.valuation) AS avg_pir
-          FROM elg_player_game_stats s JOIN elg_games g ON g.game_code = s.game_code
-         WHERE g.season_code = ':season' AND s.time_played > 0
-         GROUP BY s.player_code
-      ) a ON a.player_code = p2.player_code
-     WHERE p2.season_code = ':season'
-  ) v
- WHERE p.id = v.id;
+-- 1. Starting prices = the imported initial values (official Round 1 CR, Chris 2026-12-14). Never overwrite
+--    initial_value here: it is the season's real starting point. Players without one stay out of the market.
+DO $$
+BEGIN
+  IF (SELECT count(*) FROM players WHERE season_code = ':season' AND initial_value IS NOT NULL) < 200 THEN
+    RAISE EXCEPTION 'Fewer than 200 game players of :season have an initial value. Import them first (Game players, Import initial values).';
+  END IF;
+END $$;
+UPDATE players SET price = initial_value, updated_at = now()
+ WHERE season_code = ':season' AND initial_value IS NOT NULL AND price IS DISTINCT FROM initial_value;
 
 -- 2. Eight fake managers (no password: they never sign in) with a saved team each, joined in Round 1.
 --    Favourite clubs must be real club codes of the season (foreign key).
