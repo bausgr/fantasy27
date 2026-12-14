@@ -1,19 +1,17 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { api } from '@/api/client';
 import type { GamePlayer, GameSettings, RoundsResponse } from '@/api/types';
 import LoadState from '@/components/LoadState.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
-import ToneBadge from '@/components/ToneBadge.vue';
+import PriceEntry from '@/components/PriceEntry.vue';
 import { useList } from '@/composables/useList';
 import { seasonLabel } from '@/lib/format';
 import { credits, POSITIONS } from '@/lib/game';
 import { useSeasonStore } from '@/stores/season';
-import { useToastStore } from '@/stores/toast';
 
 // Players who joined a club during the season: the Build game players job marks each row it creates with the
 // Round current at the time. They need a price before they show in the market (buying still needs Trades open).
-const toast = useToastStore();
 const season = useSeasonStore();
 
 const rounds = ref<{ id: number; name: string }[]>([]);
@@ -44,29 +42,6 @@ const { data, loading, error, page, reload } = useList<GamePlayer>('/api/game-pl
 
 const positionLabel = (code: string) => POSITIONS.find((p) => p.value === code)?.label ?? code;
 
-// Inline price entry: sets the initial value and the price together (and locks the row, as every panel edit does).
-const prices = reactive<Record<number, string>>({});
-const errors = reactive<Record<number, string | undefined>>({});
-const saving = reactive<Record<number, boolean>>({});
-async function savePrice(player: GamePlayer) {
-  const value = (prices[player.id] ?? '').trim();
-  errors[player.id] = undefined;
-  if (!value) {
-    errors[player.id] = 'Enter a price.';
-    return;
-  }
-  saving[player.id] = true;
-  try {
-    await api<GamePlayer>(`/api/game-players/${player.id}`, { method: 'PATCH', body: { initialValue: value, price: value } });
-    toast.show(`${player.name}: price set to ${Number(value).toFixed(1)} cr.`);
-    delete prices[player.id];
-    void reload();
-  } catch (err) {
-    errors[player.id] = err instanceof Error ? err.message : 'Could not save the price.';
-  } finally {
-    saving[player.id] = false;
-  }
-}
 </script>
 
 <template>
@@ -115,23 +90,7 @@ async function savePrice(player: GamePlayer) {
               <div v-if="p.price !== null" class="flex items-center gap-2">
                 <span class="num font-medium text-slate-900">{{ credits(p.price) }}</span>
               </div>
-              <form v-else class="flex flex-wrap items-start gap-2" novalidate @submit.prevent="savePrice(p)">
-                <ToneBadge tone="warn" label="No price" class="mt-2" />
-                <div>
-                  <label :for="`np-price-${p.id}`" class="sr-only">Price of {{ p.name }} (credits)</label>
-                  <input
-                    :id="`np-price-${p.id}`"
-                    v-model="prices[p.id]"
-                    class="field h-9 w-24"
-                    inputmode="decimal"
-                    placeholder="e.g. 6.5"
-                    :aria-invalid="errors[p.id] ? true : undefined"
-                    :aria-describedby="errors[p.id] ? `np-price-${p.id}-error` : undefined"
-                  />
-                  <p v-if="errors[p.id]" :id="`np-price-${p.id}-error`" class="mt-1 text-xs text-rose-800">{{ errors[p.id] }}</p>
-                </div>
-                <button type="submit" class="btn-secondary h-9" :disabled="saving[p.id]">Save price</button>
-              </form>
+              <PriceEntry v-else :player="p" id-prefix="np" @saved="reload()" />
             </td>
           </tr>
         </tbody>

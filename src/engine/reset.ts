@@ -5,7 +5,9 @@
 //
 // One transaction for the current season: deletes scores, ranks, player performances and statistics, the live
 // snapshots and the reminder log; clears the games' final flags; Rounds and Turns back to UPCOMING; prices back to
-// their initial values; the game on Round 1, Turn 1, Trades open. Teams stay (players, credits left, captain) with
+// their initial values; the game on Round 1, Turn 1, Trades open. Game players are never deleted and keep everything
+// else (initial value, club, position, availability, active, locked): the imported initial values are the season's
+// starting point and must survive any number of resets (Chris, 2026-12-14; a test guards this). Teams stay (players, credits left, captain) with
 // their scores zeroed and joined from Round 1, unless `deleteTeams` removes them. Lock times are not touched:
 // Round 1's is in the past, so the engine locks it at the next tick. EuroLeague data (elg_*) stays, except the
 // live snapshots.

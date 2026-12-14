@@ -295,9 +295,75 @@ describe('New players page', () => {
     expect(await screen.findByText('Enter a price.')).toBeTruthy();
     expect(patches).toEqual([]);
     await user.type(screen.getByLabelText('Price of NEW, PLAYER1 (credits)'), '6.5');
+    const before = queries.length;
     await user.click(screen.getByRole('button', { name: 'Save price' }));
     await waitFor(() => expect(patches).toEqual([{ initialValue: '6.5', price: '6.5' }]));
     expect(screen.getByRole('status').textContent).toContain('price set to 6.5 cr');
+    // The saved row reloads the list; wait for it so the request doesn't leak into the next test.
+    await waitFor(() => expect(queries.length).toBeGreaterThan(before));
+  });
+
+  it('Missing prices lists every unpriced game player, filters them, and a saved price takes the row off', async () => {
+    signedIn();
+    const queries: URLSearchParams[] = [];
+    const patches: unknown[] = [];
+    let priced = false;
+    server.use(
+      http.get(url('/api/game-players'), ({ request }) => {
+        queries.push(new URL(request.url).searchParams);
+        return HttpResponse.json(page(priced ? [newPlayer(2, null)] : [newPlayer(1, null), newPlayer(2, null)]));
+      }),
+      http.patch(url('/api/game-players/1'), async ({ request }) => {
+        expect(new URL(request.url).searchParams.get('ifNoPrice')).toBe('true');
+        patches.push(await request.json());
+        priced = true;
+        return HttpResponse.json(newPlayer(1, 8));
+      }),
+    );
+    await renderApp('/missing-prices');
+    const user = userEvent.setup();
+
+    expect(await screen.findByText('NEW, PLAYER1')).toBeTruthy();
+    const first = queries[0]!;
+    expect(first.get('noPrice')).toBe('true');
+    expect(first.get('active')).toBe('true');
+    expect(first.has('added')).toBe(false);
+    expect(screen.getByRole('heading', { name: /Missing prices .* 2$/ })).toBeTruthy();
+
+    await user.selectOptions(screen.getByLabelText('Position'), 'C');
+    await waitFor(() => expect(queries.at(-1)!.get('position')).toBe('C'));
+    await user.click(screen.getByLabelText('Active players only'));
+    await waitFor(() => expect(queries.at(-1)!.get('active')).toBeFalsy());
+
+    await user.type(screen.getByLabelText('Price of NEW, PLAYER1 (credits)'), '8');
+    const row = screen.getByText('NEW, PLAYER1').closest('tr')!;
+    await user.click(within(row).getByRole('button', { name: 'Save price' }));
+    await waitFor(() => expect(patches).toEqual([{ initialValue: '8', price: '8' }]));
+    await waitFor(() => expect(screen.queryByText('NEW, PLAYER1')).toBeNull());
+    expect(screen.getByText('NEW, PLAYER2')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('price set to 8.0 cr');
+  });
+
+  it('Missing prices shows the server refusal when a price was set meanwhile, and the empty state', async () => {
+    signedIn();
+    let rows = [newPlayer(1, null)];
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page(rows))),
+      http.patch(url('/api/game-players/1'), () =>
+        HttpResponse.json({ error: 'This player already has a price. Reload the list.' }, { status: 409 }),
+      ),
+    );
+    await renderApp('/missing-prices');
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText('Price of NEW, PLAYER1 (credits)'), '6,5');
+    await user.click(screen.getByRole('button', { name: 'Save price' }));
+    expect(await screen.findByText('This player already has a price. Reload the list.')).toBeTruthy();
+    expect(screen.getByText('NEW, PLAYER1')).toBeTruthy();
+
+    rows = [];
+    await user.click(screen.getByLabelText('Active players only'));
+    expect(await screen.findByText('Every game player has a price.')).toBeTruthy();
   });
 });
 

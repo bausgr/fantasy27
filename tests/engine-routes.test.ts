@@ -433,6 +433,22 @@ describe('/api/engine/reset (testing only)', () => {
     expect(m('job').update.mock.calls.map((c) => c[0].data.message).filter(Boolean).at(-1)).toMatch(/^Back to Round 1, Turn 1, Trades open\. 3 price/);
   });
 
+  it('never deletes game players and changes nothing on them but price = initial_value (imported values survive)', async () => {
+    // The fake client has no `player` model, so any Prisma call on game players would fail the job here as well.
+    for (const deleteTeams of [false, true]) {
+      (db.$executeRaw as Fn).mockClear();
+      m('job').update.mockClear();
+      expect((await call('POST', '/api/engine/reset', { confirm: 'RESET', deleteTeams }, 'admin')).status).toBe(202);
+      await vi.waitFor(() => expect(m('job').update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUCCEEDED' }) })));
+      const flat = executed().map((q) => q.replace(/\s+/g, ' ').trim());
+      expect(flat.some((q) => /DELETE FROM players\b/.test(q))).toBe(false);
+      const playerUpdates = flat.filter((q) => /UPDATE players\b/.test(q));
+      expect(playerUpdates).toHaveLength(1);
+      expect(playerUpdates[0]).toMatch(/^UPDATE players SET price = initial_value WHERE /);
+      expect(flat.some((q) => /initial_value\s*=/.test(q.replace('price = initial_value', '')))).toBe(false);
+    }
+  });
+
   it('deletes the season\'s teams when asked', async () => {
     expect((await call('POST', '/api/engine/reset', { confirm: 'RESET', deleteTeams: true }, 'admin')).status).toBe(202);
     await vi.waitFor(() => expect(m('job').update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUCCEEDED' }) })));
