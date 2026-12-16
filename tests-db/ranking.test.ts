@@ -93,8 +93,8 @@ describe('rankings', () => {
     expect((await roundRows(r1)).some((x) => x.userteam_id === ids.F)).toBe(false);
     const f = (await teams()).find((t) => t.id === ids.F)!;
     expect(f).toMatchObject({ season_score: '5.0', global_rank: 6 });
-    // Round 2: E 10.0 (captain), then five teams on 5.0 ordered by value (after the Round 1 price change the
-    // scorer is worth 10.1): A 64.1, B 63.1 (bank 4), C and D 63.1 (bank 2, C first), F 59.1.
+    // Round 2: E 10.0 (captain), then five teams on 5.0 ordered by value (the scorer's 11.0 in Round 1 is exactly
+    // 110% of his 10.0, so his price stays): A 64.0, B 63.0 (bank 4), C and D 63.0 (bank 2, C first), F 59.0.
     const r = await roundRows(r2);
     expect(r.map((x) => x.userteam_id)).toEqual([ids.E, ids.A, ids.B, ids.C, ids.D, ids.F]);
   });
@@ -112,7 +112,7 @@ describe('rankings', () => {
     expect(num(byId.get(ids.E)!.season_score)).toBe(22 + 10); // captain: 5.0 × 2
     expect(num(byId.get(ids.A)!.season_score)).toBe(16);
     expect((await roundRows(r2)).map((x) => x.rank)).toEqual([1, 2, 3, 4, 5]);
-    // Final Round 1 ranks were set at the prices it was played with: the scorer's rise after it changes nothing.
+    // Final Round 1 ranks were set at the prices it was played with and stay as they were.
     expect((await roundRows(r1)).map((x) => x.userteam_id)).toEqual([ids.E, ids.A, ids.B, ids.C, ids.D]);
   });
 });
