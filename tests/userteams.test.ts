@@ -446,6 +446,38 @@ describe('POST /api/userteams/:id/save', () => {
     expect(roundRows.get(`${t.id}:3`)).toMatchObject({ tradesUsed: 0 });
   });
 
+  it('answers with the saved team\'s state, the same as a following GET', async () => {
+    const t = newTeam();
+    const res = await call('POST', `/api/userteams/${t.id}/save`, fullDraft(), 'me');
+    expect(res.status).toBe(200);
+    const body = await json<{ version: number; state: { team: { version: number; saved: boolean }; saved: Draft; draft: Draft | null } }>(res);
+    expect(body.state.team).toMatchObject({ version: 1, saved: true });
+    expect(body.state.saved.captainPlayerId).toBe(1);
+    expect(body.state.draft).toBeNull();
+    const again = await json(await call('GET', `/api/userteams/${t.id}`, undefined, 'me'));
+    expect(body.state).toEqual(again);
+  });
+
+  it('still answers a committed save when its new state can\'t be read (state null)', async () => {
+    const t = newTeam();
+    const ut = m('userteam');
+    const findFirst = ut.findFirst.getMockImplementation()!;
+    let reads = 0;
+    ut.findFirst.mockImplementation(async (args: never) => {
+      if (++reads === 2) throw new Error('database blip'); // the re-read after the commit
+      return findFirst(args);
+    });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const res = await call('POST', `/api/userteams/${t.id}/save`, fullDraft(), 'me');
+      expect(res.status).toBe(200);
+      expect(await json(res)).toMatchObject({ version: 1, state: null });
+      expect(teams.get(t.id)!.version).toBe(1);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('gives a new team the late-join budget of the Round it joins, not the one it was created in', async () => {
     const t = newTeam({ budget: D(104.5), bank: D(104.5) }); // created when 15 Rounds had been played
     m('round').count.mockResolvedValue(16); // first saved a Round later

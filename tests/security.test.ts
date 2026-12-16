@@ -169,6 +169,17 @@ describe('rate limiting', () => {
       expect((await fetch(`${url}/api/public/market`)).status).toBe(429);
     }));
 
+  it('counts routes with a limiter of their own only there, not against the whole API', () =>
+    withApp(async (url) => {
+      // 60 cards and 120 drafts stay under their own limits; counted twice they would bring the next 121
+      // requests past the API's 300.
+      for (let i = 0; i < 60; i++) await fetch(`${url}/api/public/players/bad-${i}/card`);
+      for (let i = 0; i < 120; i++) await send(`${url}/api/userteams/1/draft`, 'PUT', valid);
+      let last = 0;
+      for (let i = 0; i < 121; i++) last = (await fetch(`${url}/api/health`)).status;
+      expect(last).toBe(200);
+    }));
+
   it('throttles team drafts and saves after 120 requests a minute (one counter)', () =>
     withApp(async (url) => {
       const statuses: number[] = [];
