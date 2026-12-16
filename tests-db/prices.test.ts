@@ -1,4 +1,5 @@
 // Price formula (f27_price_change) and Round statistics and prices (f27_complete_round).
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { connect, num, one, pirLine, reset, rows, World, type Client } from './helpers.js';
 
@@ -18,40 +19,76 @@ beforeEach(async () => {
 });
 
 describe('f27_price_change', () => {
+  // 0.1 × round((FPT − 1.1 × price) / 2.5), capped at ±1.0; the EFC rows are official prices before and after a Round.
   it.each([
-    // price, average, games, club played, coach → new price
-    ['20 cr scoring 30: +1.0', 20, 30, 1, true, false, 21],
-    ['8 cr scoring 12: +0.4', 8, 12, 1, true, false, 8.4],
-    ['capped at +1.0', 10, 40, 1, true, false, 11],
-    ['capped at −1.0', 10, -5, 1, true, false, 9],
-    ['half away from zero: +0.55 → +0.6', 10, 15.5, 2, true, false, 10.6],
+    // price, score (FPT), games, club played, coach → new price
+    ['EFC Hifi: 30.0 on 13.5 → +0.6', 13.5, 30, 1, true, false, 14.1],
+    ['EFC Nunn: 40.0 on 16.5 → +0.9', 16.5, 40, 1, true, false, 17.4],
+    ['EFC Okobo: 13.2 on 12.6 is under 110% → 0', 12.6, 13.2, 1, true, false, 12.6],
+    ['EFC Francisco: 16.5 on 16.8 → −0.1', 16.8, 16.5, 1, true, false, 16.7],
+    ['EFC Moneke: 24.2 on 16.7 → +0.2', 16.7, 24.2, 1, true, false, 16.9],
+    ['EFC Ojeleye: 16.5 on 9.0 → +0.3 (same difference, cheaper, gains more)', 9, 16.5, 1, true, false, 9.3],
+    ['EFC Mitoglou: −9.0 on 8.3 → −0.7', 8.3, -9, 1, true, false, 7.6],
+    ['exactly 110% of the price: no change', 10, 11, 1, true, false, 10],
+    ['capped at +1.0', 4, 40, 1, true, false, 5],
+    ['capped at −1.0', 20, -10, 1, true, false, 19],
+    ['half step up rounds away from zero: +0.5 → +0.1', 4.5, 6.2, 1, true, false, 4.6],
+    ['half step down rounds away from zero: −0.5 → −0.1', 4.5, 3.7, 1, true, false, 4.4],
     ['DNP: −0.1', 4.2, null, 0, true, false, 4.1],
+    ['DNP: −0.1 for an expensive player too', 14, null, 0, true, false, 13.9],
     ['floor: DNP at 4.0 stays 4.0', 4, null, 0, true, false, 4],
-    ['floor: 4.3 scoring 0 stops at 4.0', 4.3, 0, 1, true, false, 4],
+    ['floor: 4.1 scoring 0 stops at 4.0', 4.1, 0, 1, true, false, 4],
     ['an admin price below 4.0 is not raised by the floor', 3.5, null, 0, true, false, 3.5],
-    ['an admin price below 4.0 still rises with a good score', 3.5, 10, 1, true, false, 4.2],
+    ['an admin price below 4.0 still rises with a good score', 3.5, 10, 1, true, false, 3.7],
     ['club without a played game: no change', 10, null, 0, false, false, 10],
     ['no price yet: stays empty', null, 20, 1, true, false, null],
-    ['coach: +0.2', 5, 10, 1, true, true, 5.2],
-    ['coach: capped at +0.5', 5, 30, 1, true, true, 5.5],
-    ['coach: −0.1', 5, -5, 1, true, true, 4.9],
+    ['coach 5.0, narrow win (+10): +0.2', 5, 10, 1, true, true, 5.2],
+    ['coach 9.9, narrow win (+10): no change', 9.9, 10, 1, true, true, 9.9],
+    ['coach 5.0, narrow loss (−5): −0.4', 5, -5, 1, true, true, 4.6],
+    ['coach 6.0, big loss (−20): capped at −1.0', 6, -20, 1, true, true, 5],
     ['coach: floor 4.0', 4, -20, 1, true, true, 4],
     ['coach whose club had no played game: no change', 5, null, 0, false, true, 5],
   ])('%s', async (_label, price, avg, games, clubPlayed, coach, expected) => {
     const row = await one<{ p: string | null }>(c, `SELECT f27_price_change($1, $2, $3, $4, $5) AS p`, [price, avg, games, clubPlayed, coach]);
     expect(num(row.p)).toBe(expected);
   });
+
+  // 146 official EuroLeague Fantasy Challenge rows from one Round: score, price before and the official change.
+  it('matches every official change in the EFC sample', async () => {
+    const lines = readFileSync(new URL('./fixtures/efc-price-changes-sample.csv', import.meta.url), 'utf8').trim().split('\n');
+    expect(lines[0]).toBe('player,team,position,fpt,price_before,change');
+    const sample = lines.slice(1).map((line) => {
+      const [player, , , fpt, before, change] = line.split(',');
+      return { player, fpt: Number(fpt), before: Number(before), change: Number(change) };
+    });
+    expect(sample).toHaveLength(146);
+    const got = await rows<{ i: number; p: string }>(
+      c,
+      `SELECT s.i, f27_price_change(s.before, s.fpt, 1, true, false) AS p
+         FROM unnest($1::numeric[], $2::numeric[]) WITH ORDINALITY AS s(before, fpt, i)`,
+      [sample.map((s) => s.before), sample.map((s) => s.fpt)],
+    );
+    expect(got).toHaveLength(146);
+    const misses = got.flatMap((g) => {
+      const s = sample[Number(g.i) - 1];
+      const change = s ? Math.round((Number(num(g.p)) - s.before) * 10) / 10 : NaN;
+      return s && change === s.change ? [] : [{ row: Number(g.i), ...s, got: change }];
+    });
+    expect(misses).toEqual([]);
+  });
 });
 
 describe('Round completion', () => {
   /**
    * R1: T1 AAA 80–70 BBB; T2 AAA 70–75 CCC and DDD–EEE postponed. R2: T1 BBB 80–70 AAA.
-   *   a  (AAA, 10.0): 11.0 (won) + 20.0 (lost) → 2 games, 31.0, avg 15.5 → +0.6 → 10.6; R2 5.0 → −0.6 → 10.0
-   *   b  (AAA, 8.0, locked row): DNP, then 4.0 → 1 game, avg 4.0 → −0.4 → 7.6
+   * Price change: 0.1 × round((avg − 1.1 × price) / 2.5), capped at ±1.0.
+   *   a  (AAA, 10.0): 11.0 (won) + 20.0 (lost) → 2 games, 31.0, avg 15.5 → (15.5 − 11) / 2.5 = 1.8 → +0.2 → 10.2;
+   *      R2 5.0 → (5 − 11.22) / 2.5 = −2.49 → −0.2 → 10.0
+   *   b  (AAA, 8.0, locked row): DNP, then 4.0 → 1 game, avg 4.0 → (4 − 8.8) / 2.5 = −1.92 → −0.2 → 7.8
    *   c  (AAA, 4.2): DNP twice → −0.1 → 4.1; DNP again in R2 → 4.0
    *   d  (ZZZ, 6.0): no game → unchanged, no stats games
    *   e  (DDD, 7.0): postponed, no history → 0.0, price unchanged
-   *   hc (AAA coach, 5.0): +10, −5 → 5.0, avg 2.5 → +0.05 → +0.1 → 5.1
+   *   hc (AAA coach, 5.0): +10, −5 → 5.0, avg 2.5 → (2.5 − 5.5) / 2.5 = −1.2 → −0.1 → 4.9
    *   np (AAA, no price): DNP → still no price
    */
   async function season() {
@@ -106,17 +143,17 @@ describe('Round completion', () => {
     expect(await w.lockAndComplete(t2)).toBe('TRADES_OPEN');
     const s = await stats(r1);
     expect(s.size).toBe(7);
-    expect(s.get(ids.a)).toMatchObject({ games: 2, round_score: '31.0', price_before: '10.0', price_after: '10.6', price_change: '0.6' });
-    expect(s.get(ids.b)).toMatchObject({ games: 1, round_score: '4.0', price_after: '7.6', price_change: '-0.4' });
+    expect(s.get(ids.a)).toMatchObject({ games: 2, round_score: '31.0', price_before: '10.0', price_after: '10.2', price_change: '0.2' });
+    expect(s.get(ids.b)).toMatchObject({ games: 1, round_score: '4.0', price_after: '7.8', price_change: '-0.2' });
     expect(s.get(ids.c)).toMatchObject({ games: 0, round_score: '0.0', price_after: '4.1', price_change: '-0.1' });
     expect(s.get(ids.d)).toMatchObject({ games: 0, price_after: '6.0', price_change: '0.0' });
     expect(s.get(ids.e)).toMatchObject({ round_score: '0.0', price_after: '7.0', price_change: '0.0' });
-    expect(s.get(ids.hc)).toMatchObject({ round_score: '5.0', price_after: '5.1' });
+    expect(s.get(ids.hc)).toMatchObject({ round_score: '5.0', price_after: '4.9' });
     expect(s.get(ids.np)).toMatchObject({ price_before: null, price_after: null, price_change: null });
 
     const p = await prices();
     expect([p.get(ids.a), p.get(ids.b), p.get(ids.c), p.get(ids.d), p.get(ids.e), p.get(ids.hc), p.get(ids.np)]).toEqual([
-      10.6, 7.6, 4.1, 6, 7, 5.1, null,
+      10.2, 7.8, 4.1, 6, 7, 4.9, null,
     ]);
   });
 
@@ -126,7 +163,7 @@ describe('Round completion', () => {
     await w.lockAndComplete(t2);
     expect(await w.lockAndComplete(r2t1)).toBe('SEASON_OVER');
     const s = await stats(r2);
-    // a: Rounds 31.0 and 5.0 → avg 18.0; 36.0 over 3 games → 12.0; 5.0 at 10.6 → −0.56 → −0.6
+    // a: Rounds 31.0 and 5.0 → avg 18.0; 36.0 over 3 games → 12.0; 5.0 at 10.2 → −2.49 steps → −0.2
     expect(s.get(ids.a)).toMatchObject({ games: 1, avg_last3: '18.0', season_total: '36.0', season_avg: '12.0', price_after: '10.0' });
     // c never played: no average, total 0, and the floor stops him at 4.0
     expect(s.get(ids.c)).toMatchObject({ games: 0, avg_last3: null, season_total: '0.0', season_avg: null, price_after: '4.0' });
