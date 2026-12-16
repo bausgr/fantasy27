@@ -11,6 +11,49 @@ interface MemoryEntry {
 
 const memory = new Map<string, MemoryEntry>();
 
+/**
+ * In-process copy (L1) in front of Redis, so a warm request skips the Redis round trip. Another instance's write
+ * reaches this one only through Redis, so L1 keeps a value at most a few seconds: 5 s for the settings and the game
+ * state (statuses and lock times), 30 s for everything else. `invalidate` clears it at once on the instance that
+ * wrote. Only for `cached()`: `kv` (drafts) always goes to the store.
+ */
+const l1 = new Map<string, MemoryEntry>();
+export const L1_SHORT_SECONDS = 5;
+export const L1_LONG_SECONDS = 30;
+const L1_SWEEP_AT = 500;
+export const L1_MAX_ENTRIES = 1000;
+const SHORT_L1 = [`${CACHE_PREFIX}settings:`, `${CACHE_PREFIX}public:game-state`];
+
+function l1Seconds(fullKey: string, ttlSeconds: number): number {
+  const cap = SHORT_L1.some((p) => fullKey.startsWith(p)) ? L1_SHORT_SECONDS : L1_LONG_SECONDS;
+  return Math.min(ttlSeconds, cap);
+}
+
+function l1Read(fullKey: string): string | null {
+  const entry = l1.get(fullKey);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    l1.delete(fullKey);
+    return null;
+  }
+  return entry.value;
+}
+
+function l1Write(fullKey: string, value: string, ttlSeconds: number): void {
+  const seconds = l1Seconds(fullKey, ttlSeconds);
+  if (seconds <= 0) return;
+  const now = Date.now();
+  // Expired entries go only when read again; sweep them now and then so rarely read keys don't pile up. Past the
+  // hard cap the oldest writes go first (a Map keeps insertion order; a rewrite moves its key to the end).
+  if (l1.size >= L1_SWEEP_AT) for (const [k, e] of l1) if (e.expiresAt <= now) l1.delete(k);
+  l1.delete(fullKey);
+  for (const k of l1.keys()) {
+    if (l1.size < L1_MAX_ENTRIES) break;
+    l1.delete(k);
+  }
+  l1.set(fullKey, { value, expiresAt: now + seconds * 1000 });
+}
+
 type Backend = { kind: 'redis'; url: string } | { kind: 'memory' } | { kind: 'none' };
 
 /**
@@ -54,17 +97,29 @@ async function write(key: string, value: string, ttlSeconds: number, store: Back
 export async function cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>, keep: (value: T) => boolean | number = () => true): Promise<T> {
   const store = backend();
   const fullKey = CACHE_PREFIX + key;
+  const useL1 = store.kind === 'redis';
+  if (useL1) {
+    const local = l1Read(fullKey);
+    if (local !== null) return JSON.parse(local) as T;
+  }
   try {
     const hit = await read(fullKey, store);
-    if (hit !== null) return JSON.parse(hit) as T;
+    if (hit !== null) {
+      // The Redis key's remaining life isn't known here: the cap alone bounds how long L1 keeps it.
+      if (useL1) l1Write(fullKey, hit, ttlSeconds);
+      return JSON.parse(hit) as T;
+    }
   } catch (err) {
     console.error('Cache read failed:', (err as Error).message);
   }
   const value = await load();
   const decision = keep(value);
   if (decision === false) return JSON.parse(JSON.stringify(value ?? null)) as T;
+  const ttl = typeof decision === 'number' ? decision : ttlSeconds;
+  const json = JSON.stringify(value);
+  if (useL1) l1Write(fullKey, json, ttl);
   try {
-    await write(fullKey, JSON.stringify(value), typeof decision === 'number' ? decision : ttlSeconds, store);
+    await write(fullKey, json, ttl, store);
   } catch (err) {
     console.error('Cache write failed:', (err as Error).message);
   }
@@ -75,6 +130,7 @@ export async function cached<T>(key: string, ttlSeconds: number, load: () => Pro
 export async function invalidate(prefix: string): Promise<void> {
   const store = backend();
   const pattern = CACHE_PREFIX + prefix;
+  for (const key of l1.keys()) if (key.startsWith(pattern)) l1.delete(key);
   if (store.kind === 'memory') {
     for (const key of memory.keys()) if (key.startsWith(pattern)) memory.delete(key);
     return;
@@ -116,9 +172,10 @@ export const kv = {
   },
 };
 
-/** Tests only: empties the in-memory cache. */
+/** Tests only: empties the in-memory cache and the L1 copy. */
 export function clearMemoryCache(): void {
   memory.clear();
+  l1.clear();
 }
 
 /**

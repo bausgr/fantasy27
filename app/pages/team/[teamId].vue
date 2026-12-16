@@ -50,14 +50,20 @@ onMounted(async () => {
     team.loadError.value = 'This team does not exist.';
     return;
   }
+  // The market doesn't depend on the team: ask for both at once. Its players join the known ones as soon as it
+  // answers (a later team load keeps them); players the team's state already brought keep their fresher data.
+  const marketLoad = apiRequest<Market>('/api/public/market').then(
+    (m) => {
+      market.value = m;
+      team.addPlayers(m.players, { keepKnown: true });
+    },
+    (err: unknown) => {
+      marketError.value = err instanceof Error ? err.message : 'The players could not be loaded.';
+    },
+  );
   await team.load();
   if (state.value?.team.saved) void loadScores();
-  try {
-    market.value = await apiRequest<Market>('/api/public/market');
-    team.addPlayers(market.value.players);
-  } catch (err) {
-    marketError.value = err instanceof Error ? err.message : 'The players could not be loaded.';
-  }
+  await marketLoad;
 });
 
 function onKey(e: KeyboardEvent) {

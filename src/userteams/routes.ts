@@ -13,7 +13,7 @@ import { AppError, Conflict, NotFound, Validation, parseOrThrow } from '../lib/e
 import { idParam, isUniqueError } from '../lib/http.js';
 import { effectiveStatus } from '../engine/status.js';
 import { evaluate, formationOf, isLockedStatus, type Draft, type Evaluation, type TeamError } from '../shared/team-rules.js';
-import { createTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
+import { createTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, type SaveResult, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
 import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
 import { buildContext, draftPlayerIds, findOwnTeam, isSaved, lateJoin, loadPlayers, teamSetup, type RoundBase, type UserteamRow } from './state.js';
 
@@ -212,13 +212,19 @@ function closedFor(team: UserteamRow, status: string): string | null {
 const baseDraft = (base: RoundBase | null, version: number): Draft | null =>
   base ? { slots: base.slots, captainPlayerId: base.captainPlayerId, baseVersion: version } : null;
 
-userteamsRouter.get('/:id', async (req, res) => {
-  const team = await findOwnTeam(req.user!.id, teamId(req.params.id));
-  const setup = await teamSetup(team);
+/**
+ * The builder's whole state for one of the user's teams (GET /:id, and the Save answer). Reads that don't depend on
+ * each other run at the same time: each one may wait on a Redis or database round trip.
+ */
+async function loadTeamState(userId: number, team: UserteamRow): Promise<UserteamState> {
+  const [setup, stored] = await Promise.all([teamSetup(team), getDraft(team.id)]);
   const key = windowKey(setup.settings);
-  const stored = await getDraft(team.id);
   let draft = stored && stored.windowKey === key && stored.draft.baseVersion === team.version ? stored.draft : null;
-  const { ctx, views } = await buildContext(team, setup, draft);
+  const [{ ctx, views }, list, joined] = await Promise.all([
+    buildContext(team, setup, draft),
+    summaries(userId, setup.budget),
+    team.joinedRoundId ? prisma.round.findUnique({ where: { id: team.joinedRoundId }, select: { number: true } }) : null,
+  ]);
   let evaluation: Evaluation = evaluate(draft ?? setup.saved, ctx);
   // A stored draft that no longer passes (prices moved, a player deactivated) is dropped.
   if (draft && evaluation.errors.length > 0) {
@@ -226,10 +232,9 @@ userteamsRouter.get('/:id', async (req, res) => {
     evaluation = evaluate(setup.saved, ctx);
     await deleteDraft(team.id);
   }
-  const [summary] = (await summaries(req.user!.id, setup.budget)).filter((s) => s.id === team.id);
-  const joined = team.joinedRoundId ? await prisma.round.findUnique({ where: { id: team.joinedRoundId }, select: { number: true } }) : null;
+  const summary = list.find((s) => s.id === team.id);
   const turn = setup.settings.currentTurn;
-  const state: UserteamState = {
+  return {
     team: { ...summary!, budget: setup.budget, version: team.version, joinedRoundNumber: joined?.number ?? null },
     saved: setup.saved,
     roundBase: baseDraft(setup.roundBase, team.version),
@@ -245,7 +250,11 @@ userteamsRouter.get('/:id', async (req, res) => {
     players: views,
     draftsKept: draftsEnabled(),
   };
-  res.json(state);
+}
+
+userteamsRouter.get('/:id', async (req, res) => {
+  const team = await findOwnTeam(req.user!.id, teamId(req.params.id));
+  res.json(await loadTeamState(req.user!.id, team));
 });
 
 /**
@@ -414,6 +423,15 @@ userteamsRouter.post('/:id/save', async (req, res) => {
       data: draft.slots.map((s) => ({ userteamId: team.id, slot: s.slot, position: s.position, role: s.role, playerId: s.playerId! })),
     });
   });
+  // The new state comes with the answer, so the page needs no second request. The team is saved by now: if reading
+  // the state fails, the answer still says so (state null) and the page loads the team itself.
   await deleteDraft(team.id);
-  res.json({ version: team.version + 1, evaluation });
+  let state: UserteamState | null = null;
+  try {
+    state = await loadTeamState(req.user!.id, await findOwnTeam(req.user!.id, team.id));
+  } catch (err) {
+    console.error('Team state after save failed:', (err as Error).message);
+  }
+  const result: SaveResult = { version: team.version + 1, evaluation, state };
+  res.json(result);
 });

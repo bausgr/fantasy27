@@ -114,10 +114,13 @@ export function createLimiter(options: {
   windowMs: number;
   limit: number;
   message?: string;
+  /** Requests this limiter doesn't count (no store call at all), e.g. ones a stricter limiter of their own counts. */
+  skip?: (req: Request, res: Response) => boolean;
 }): RequestHandler {
   return rateLimit({
     windowMs: options.windowMs,
     limit: options.limit,
+    ...(options.skip && { skip: options.skip }),
     store: limiterStore(options.name),
     standardHeaders: 'draft-7',
     legacyHeaders: false,

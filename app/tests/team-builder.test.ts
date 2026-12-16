@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Evaluation, type Position, type Role } from '@shared/team-rules';
@@ -104,15 +104,32 @@ function savedState(over: Partial<UserteamState> = {}): UserteamState {
   });
 }
 
+/** What Save answers: the sent team, saved (version 4), with its players. */
+function stateAfterSave(sent: Draft): UserteamState {
+  const saved = { ...sent, baseVersion: 4 };
+  const base = savedState();
+  return { ...base, team: { ...base.team, version: 4 }, saved, roundBase: saved, players: MARKET.players.filter((p) => sent.slots.some((s) => s.playerId === p.id)) };
+}
+
 const NO_SCORES: TeamScores = { round: null, turns: [], current: null, roundScore: null, roundRank: null, final: false, seasonScore: 0, globalRank: null };
 
-function show(teamState: UserteamState, scores: TeamScores = NO_SCORES) {
+function show(teamState: UserteamState, scores: TeamScores = NO_SCORES, options: { teamDelayMs?: number; saveWithoutState?: boolean } = {}) {
   const drafts: Draft[] = [];
   const saves: Draft[] = [];
+  /** Requests as they arrive ('team', 'market') and 'team answered' when the team's answer leaves. */
+  const events: string[] = [];
   server.use(
     http.get(url('/api/userteams'), () => HttpResponse.json({ items: [], maxTeams: 2, newTeamBudget: 100, roundsPlayed: 0, joiningRound: null, budget: 100, lateJoinPerRound: 0.3, maxPerClub: 4 })),
-    http.get(url('/api/userteams/7'), () => HttpResponse.json(teamState)),
-    http.get(url('/api/public/market'), () => HttpResponse.json(MARKET)),
+    http.get(url('/api/userteams/7'), async () => {
+      events.push('team');
+      if (options.teamDelayMs) await delay(options.teamDelayMs);
+      events.push('team answered');
+      return HttpResponse.json(teamState);
+    }),
+    http.get(url('/api/public/market'), () => {
+      events.push('market');
+      return HttpResponse.json(MARKET);
+    }),
     http.get(url('/api/userteams/7/scores'), () => HttpResponse.json(scores)),
     http.get(url('/api/public/game-state'), () => HttpResponse.json({ status: teamState.status, statusChangedAt: null, round: null, turn: null, liveGames: 0, firstGame: null, sponsor: null })),
     http.put(url('/api/userteams/7/draft'), async ({ request }) => {
@@ -121,14 +138,25 @@ function show(teamState: UserteamState, scores: TeamScores = NO_SCORES) {
     }),
     http.delete(url('/api/userteams/7/draft'), () => new HttpResponse(null, { status: 204 })),
     http.post(url('/api/userteams/7/save'), async ({ request }) => {
-      saves.push((await request.json()) as Draft);
-      return HttpResponse.json({ version: 1, evaluation: evaluation({ complete: true }) });
+      const sent = (await request.json()) as Draft;
+      saves.push(sent);
+      return HttpResponse.json({ version: 4, evaluation: evaluation({ bank: 12, complete: true }), state: options.saveWithoutState ? null : stateAfterSave(sent) });
     }),
     http.get(url('/api/health'), () => new HttpResponse(null, { status: 200, headers: { 'Set-Cookie': `csrf_token=${'c'.repeat(43)}; Path=/` } })),
   );
   document.cookie = `csrf_token=${'c'.repeat(43)}; path=/`;
   render(TeamPage, { global: { plugins: [createPinia()] } });
-  return { drafts, saves };
+  return { drafts, saves, events };
+}
+
+/** A player's token on the court or bench. The market lists him too (it loads together with the team), so the
+ * card button alone can match twice. */
+function courtToken(id: number): Promise<HTMLElement> {
+  return waitFor(() => {
+    const button = screen.getAllByRole('button', { name: new RegExp(`^Open Test Player${id} player card`) }).find((b) => b.closest('[data-slot]'));
+    expect(button).toBeTruthy();
+    return button!.closest('[data-slot]') as HTMLElement;
+  });
 }
 
 describe('team builder', () => {
@@ -154,6 +182,45 @@ describe('team builder', () => {
     await vi.waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]!.slots.every((s) => s.playerId !== null)).toBe(true);
     expect(saves[0]!.captainPlayerId).not.toBeNull();
+  });
+
+  it('shows the saved team from the Save answer, without loading it again, and still buys from the market', async () => {
+    const user = userEvent.setup();
+    const { saves, events } = show(state());
+
+    await user.click(await screen.findByRole('button', { name: 'Random team' }));
+    await user.click(screen.getByRole('button', { name: 'Save team' }));
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull());
+    expect(events.filter((e) => e === 'team')).toHaveLength(1);
+
+    // Sell a guard of the saved team, then buy a guard from the market who isn't in it.
+    const inTeam = new Set(saves[0]!.slots.map((s) => s.playerId));
+    const sold = G.find((p) => inTeam.has(p.id))!;
+    const bought = G.find((p) => !inTeam.has(p.id))!;
+    await user.click(screen.getAllByRole('button', { name: `Sell Player${sold.id} for 8.0 credits` })[0]!);
+    await user.click(screen.getByRole('button', { name: `Buy Player${bought.id} for 8.0 credits` }));
+    expect(screen.queryByText('This player is not in the game.')).toBeNull();
+    expect(screen.getAllByRole('button', { name: `Sell Player${bought.id} for 8.0 credits` }).length).toBeGreaterThan(0);
+  });
+
+  it('loads the team itself when the Save answer carries no state', async () => {
+    const user = userEvent.setup();
+    const { saves, events } = show(state(), NO_SCORES, { saveWithoutState: true });
+
+    await user.click(await screen.findByRole('button', { name: 'Random team' }));
+    await user.click(screen.getByRole('button', { name: 'Save team' }));
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    await vi.waitFor(() => expect(events.filter((e) => e === 'team')).toHaveLength(2));
+    expect(screen.queryByText('Your team was not saved. Try again.')).toBeNull();
+  });
+
+  it('asks for the market while the team is still loading', async () => {
+    const { events } = show(state(), NO_SCORES, { teamDelayMs: 150 });
+
+    expect(await screen.findByRole('button', { name: `Buy Player${G[0]!.id} for 8.0 credits` })).toBeTruthy();
+    expect(events.indexOf('market')).toBeGreaterThan(-1);
+    expect(events.indexOf('market')).toBeLessThan(events.indexOf('team answered'));
   });
 
   it('refuses a buy the credits cannot cover', async () => {
@@ -278,7 +345,7 @@ describe('team builder, Phase 6', () => {
     const turnOne = { ...scored, turns: [{ number: 1, status: 'COMPLETED' as const, score: 46, live: false }], current: { ...scored.current!, live: false } };
     show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [G[0]!.id] }), turnOne);
 
-    const captain = (await screen.findByRole('button', { name: `Open Test Player${G[0]!.id} player card` })).closest('[data-slot]')!;
+    const captain = await courtToken(G[0]!.id);
     await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('30.0'));
     // Only the player who has played shows points; the rest keep the price row.
     expect(screen.getAllByTestId('token-points')).toHaveLength(1);
@@ -319,9 +386,15 @@ describe('team builder, Phase 6', () => {
       http.get(url('/api/public/game-state'), () => HttpResponse.json({ status: 'SUBS_OPEN', statusChangedAt: null, round: null, turn: null, liveGames: 0, firstGame: null, sponsor: null })),
       http.get(url('/api/userteams/7'), () => HttpResponse.json(savedState({ status: 'SUBS_OPEN' }))),
     );
-    document.dispatchEvent(new Event('visibilitychange'));
-
-    await waitFor(() => expect(document.querySelector('.token-grab')).not.toBeNull());
+    // A read asked while the first one is still on its way shares that first answer: send the event until a fresh
+    // read comes back.
+    await waitFor(
+      () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        expect(document.querySelector('.token-grab')).not.toBeNull();
+      },
+      { timeout: 3000 },
+    );
     expect(screen.queryByText(/Final scores being checked\./)).toBeNull();
   });
 
@@ -348,7 +421,7 @@ describe('team builder, Phase 6', () => {
     const team = savedState();
     show({ ...team, players: team.players.map((p) => (p.id === hot.id ? hot : p)) });
 
-    const token = (await screen.findByRole('button', { name: new RegExp(`Open Test Player${hot.id} player card`) })).closest('[data-slot]')!;
+    const token = await courtToken(hot.id);
     expect(within(token as HTMLElement).getByTitle('Hot: beat his price 3 Rounds in a row')).toBeTruthy();
     // His club (PAN) plays away at OLY in Turn 1 (the market's fixtures).
     expect(hot.teamCode).toBe('PAN');

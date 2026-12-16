@@ -18,7 +18,7 @@ import {
   type TeamPlayer,
   type TeamStatus,
 } from '@shared/team-rules';
-import type { TeamPlayerView, UserteamState } from '@shared/userteams';
+import type { SaveResult, TeamPlayerView, UserteamState } from '@shared/userteams';
 import { ApiError, apiRequest } from '~/composables/useApi';
 
 export const DRAFT_SYNC_MS = 1000;
@@ -71,9 +71,13 @@ export function useTeamDraft(teamId: () => number) {
     }, delay);
   }
 
-  function addPlayers(list: readonly TeamPlayerView[]) {
+  /**
+   * Adds players to the known ones. `keepKnown` (the market, cached up to 60 s) leaves players already known from
+   * the team's own state alone, so the rules here use the fresher prices.
+   */
+  function addPlayers(list: readonly TeamPlayerView[], options: { keepKnown?: boolean } = {}) {
     const next = new Map(players.value);
-    for (const p of list) next.set(p.id, p);
+    for (const p of list) if (!options.keepKnown || !next.has(p.id)) next.set(p.id, p);
     players.value = next;
   }
 
@@ -107,15 +111,22 @@ export function useTeamDraft(teamId: () => number) {
   });
   const played = computed(() => new Set(state.value?.playedPlayerIds ?? []));
 
+  /**
+   * Takes the server's state of the team (a load or a Save). Its players update the known ones; the rest (the
+   * market's, added with `addPlayers`) stay, so buying still works after a save or a reload.
+   */
+  function applyState(next: UserteamState) {
+    addPlayers(next.players);
+    state.value = next;
+    draft.value = next.draft ?? next.saved;
+    watchLock(next);
+    syncError.value = '';
+  }
+
   async function load() {
     loadError.value = '';
     try {
-      const next = await apiRequest<UserteamState>(`/api/userteams/${teamId()}`);
-      players.value = new Map(next.players.map((p) => [p.id, p]));
-      state.value = next;
-      draft.value = next.draft ?? next.saved;
-      watchLock(next);
-      syncError.value = '';
+      applyState(await apiRequest<UserteamState>(`/api/userteams/${teamId()}`));
     } catch (err) {
       loadError.value = errorText(err, 'Your team could not be loaded.');
     }
@@ -200,11 +211,13 @@ export function useTeamDraft(teamId: () => number) {
     pending = false;
     saving.value = true;
     try {
-      await apiRequest<{ version: number }>(`/api/userteams/${teamId()}/save`, {
+      const result = await apiRequest<SaveResult>(`/api/userteams/${teamId()}/save`, {
         method: 'POST',
         body: draft.value as unknown as Record<string, unknown>,
       });
-      await load();
+      // The answer carries the saved team's state: no second request (unless the server couldn't read it).
+      if (result.state) applyState(result.state);
+      else await load();
       return null;
     } catch (err) {
       const message = errorText(err, 'Your team was not saved. Try again.');

@@ -112,6 +112,16 @@ export interface UserteamState {
   draftsKept: boolean;
 }
 
+/**
+ * POST /api/userteams/:id/save: the new version, the server's check of the saved team and the builder's new state
+ * (null when it couldn't be read after the save: the team is saved, the page loads it itself).
+ */
+export interface SaveResult {
+  version: number;
+  evaluation: Evaluation;
+  state: UserteamState | null;
+}
+
 export interface MarketFixture {
   turn: number;
   opponentCode: string;

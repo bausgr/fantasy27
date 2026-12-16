@@ -59,7 +59,18 @@ export function createApp(options: AppOptions = {}) {
   app.use(securityHeaders({ dev: options.dev }));
   // Limiters run before body parsing and the CSRF check, so malformed, oversized or forged
   // requests are throttled too.
-  app.use('/api', createLimiter({ name: 'api', windowMs: 60_000, limit: 300 }));
+  // Routes with a stricter limiter of their own (below) don't also count against the global one: one Redis round
+  // trip per request instead of two. Marked with the same path lists the limiters are mounted on, so Express's
+  // matching (case, trailing slash, sub-paths) decides both alike.
+  const MARKET_PATHS = ['/api/public/market', '/api/public/players'];
+  const RANKINGS_PATHS = ['/api/public/rankings', '/api/userteam-views'];
+  const CRON_PATHS = ['/api/cron'];
+  const EDIT_PATHS = ['/api/userteams/:id/draft', '/api/userteams/:id/save'];
+  app.use([...MARKET_PATHS, ...RANKINGS_PATHS, ...CRON_PATHS, ...EDIT_PATHS], (_req, res, next) => {
+    res.locals.ownLimiter = true;
+    next();
+  });
+  app.use('/api', createLimiter({ name: 'api', windowMs: 60_000, limit: 300, skip: (_req, res) => res.locals.ownLimiter === true }));
   // One limiter (one counter per IP) for password sign-in and finishing a Google sign-up.
   app.use(
     ['/api/auth/login', '/api/auth/google/complete'],
@@ -88,12 +99,12 @@ export function createApp(options: AppOptions = {}) {
   app.post('/api/userteams', createLimiter({ name: 'userteam-create', windowMs: 60 * 60_000, limit: 10, message: 'Too many teams created from here. Try again in an hour.' }));
   // The market and player cards are public and read the season's stats on a cache miss: 60 a minute per IP
   // (the builder loads the market once and a card per click).
-  app.use(['/api/public/market', '/api/public/players'], createLimiter({ name: 'market', windowMs: 60_000, limit: 60 }));
+  app.use(MARKET_PATHS, createLimiter({ name: 'market', windowMs: 60_000, limit: 60 }));
   // Rankings (public, a search box) and team views: 60 a minute per IP; the cron tick: 10 a minute.
-  app.use(['/api/public/rankings', '/api/userteam-views'], createLimiter({ name: 'rankings', windowMs: 60_000, limit: 60 }));
-  app.use('/api/cron', createLimiter({ name: 'cron', windowMs: 60_000, limit: 10 }));
+  app.use(RANKINGS_PATHS, createLimiter({ name: 'rankings', windowMs: 60_000, limit: 60 }));
+  app.use(CRON_PATHS, createLimiter({ name: 'cron', windowMs: 60_000, limit: 10 }));
   // Drafts are sent at most once a second while a player edits; saves are rare. One counter for both.
-  app.use(['/api/userteams/:id/draft', '/api/userteams/:id/save'], createLimiter({ name: 'userteam-edit', windowMs: 60_000, limit: 120 }));
+  app.use(EDIT_PATHS, createLimiter({ name: 'userteam-edit', windowMs: 60_000, limit: 120 }));
   // API responses carry session data: never let a shared cache store them.
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
