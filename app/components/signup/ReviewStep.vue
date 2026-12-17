@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { countryOptions } from '@shared/countries';
 import type { PublicTeam } from '~/types/api';
 import type { SignupDraft } from '~/utils/signup-draft';
+import { NAME_SHOWN_NOTE } from '~/utils/privacy-notes';
 
 const props = defineProps<{ draft: SignupDraft; teams: PublicTeam[] }>();
 const emit = defineEmits<{ edit: [step: number] }>();
@@ -26,6 +27,7 @@ const rows = computed<Array<{ label: string; value: string; step?: number; note?
 </script>
 
 <template>
+  <p class="text-sm text-(--muted) mb-3">{{ NAME_SHOWN_NOTE }}</p>
   <dl class="slab divide-y divide-(--line)">
     <div v-for="row in rows" :key="row.label" class="grid grid-cols-[9rem_1fr_auto] sm:grid-cols-[12rem_1fr_auto] items-center gap-3 px-4 py-2.5">
       <dt class="text-sm text-(--muted) uppercase tracking-wide">{{ row.label }}</dt>

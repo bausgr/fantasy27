@@ -191,12 +191,13 @@ async function signOut() {
               ref="menuButton"
               type="button"
               class="flex items-center gap-2 rounded-full p-1 hover:bg-slate-100"
-              aria-label="Account menu"
+              :aria-label="`${userName}, account menu`"
               aria-controls="account-menu"
               :aria-expanded="menuOpen"
               @click="menuOpen = !menuOpen"
             >
-              <span class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-800" aria-hidden="true">{{ initials(userName) }}</span>
+              <!-- Initials drawn by CSS, not text: the button's name ("<name>, account menu") must contain all its visible text. -->
+              <span class="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-800 before:content-[attr(data-initials)]" :data-initials="initials(userName)" aria-hidden="true"></span>
               <span class="hidden text-sm font-medium text-slate-700 sm:block">{{ userName }}</span>
               <i class="fa-solid fa-chevron-down hidden text-xs text-slate-500 sm:block" aria-hidden="true"></i>
             </button>

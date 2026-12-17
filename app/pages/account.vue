@@ -7,6 +7,7 @@ import { useApi } from '~/composables/useApi';
 import { useGoogleSignIn, useSeasonTeams } from '~/composables/usePublicData';
 import { useSessionStore } from '~/stores/session';
 import type { AccountView } from '~/types/api';
+import { NAME_SHOWN_NOTE } from '~/utils/privacy-notes';
 
 definePageMeta({ middleware: 'signed-in' });
 useHead({ title: 'My account' });
@@ -77,7 +78,8 @@ async function onDeleted() {
     <p v-if="!account && !loadError" role="status" class="text-(--muted)">Loading your account…</p>
     <template v-if="account">
       <section aria-labelledby="profile-title" class="slab p-5 sm:p-6">
-        <h2 id="profile-title" class="display font-bold text-2xl mb-4">Profile</h2>
+        <h2 id="profile-title" class="display font-bold text-2xl mb-2">Profile</h2>
+        <p class="text-sm text-(--muted) mb-4">{{ NAME_SHOWN_NOTE }}</p>
         <ProfileForm :account="account" :teams="teams" @saved="updated" />
       </section>
 

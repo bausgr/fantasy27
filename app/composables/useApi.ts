@@ -34,14 +34,17 @@ function readCookie(name: string): string | undefined {
     ?.slice(name.length + 1);
 }
 
-/** Express sets the CSRF cookie on its responses; pages rendered by Nuxt don't carry it, so fetch one first. */
+/** Express sets the CSRF cookie on its responses; pages rendered by Nuxt don't carry it, so fetch one first.
+ * One fetch for every caller: each cookie-less request gets a token of its own from the server. */
+let priming: Promise<unknown> | undefined;
 async function csrfToken(): Promise<string> {
-  let token = readCookie(CSRF_COOKIE);
-  if (!token) {
-    await fetch(absolute('/api/health'), { credentials: 'same-origin' });
-    token = readCookie(CSRF_COOKIE);
+  if (!readCookie(CSRF_COOKIE)) {
+    priming ??= fetch(absolute('/api/health'), { credentials: 'same-origin' }).finally(() => {
+      priming = undefined;
+    });
+    await priming;
   }
-  return token ?? '';
+  return readCookie(CSRF_COOKIE) ?? '';
 }
 
 /** Same origin, spelled out (fetch outside a browser page, e.g. in tests, needs an absolute URL). */
@@ -53,17 +56,23 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler;
 }
 
-async function send(path: string, options: ApiOptions): Promise<Response> {
+async function send(path: string, options: ApiOptions, retried = false): Promise<Response> {
   const method = options.method ?? 'GET';
   const headers: Record<string, string> = { Accept: 'application/json' };
-  if (method !== 'GET') headers['X-CSRF-Token'] = await csrfToken();
+  const token = method === 'GET' ? undefined : await csrfToken();
+  if (token !== undefined) headers['X-CSRF-Token'] = token;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
-  return fetch(absolute(path), {
+  const res = await fetch(absolute(path), {
     method,
     headers,
     credentials: 'same-origin',
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
+  // On a first visit, requests still in flight without a cookie each bring back a token of their own, and a later
+  // one can replace the cookie this request read its header from: the server then refuses it (403) before the route
+  // runs. Once, and only when the cookie changed meanwhile, send it again with the current token.
+  if (res.status === 403 && token !== undefined && !retried && readCookie(CSRF_COOKIE) !== token) return send(path, options, true);
+  return res;
 }
 
 // One refresh at a time: the refresh token rotates, and a second concurrent refresh with the old token

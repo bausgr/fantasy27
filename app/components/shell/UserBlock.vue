@@ -12,7 +12,7 @@ const emit = defineEmits<{ signOut: [] }>();
   <div class="border-t border-(--line) min-h-[4.25rem]">
     <div v-if="checked && user" class="flex items-center gap-3 px-4 py-3">
       <span class="w-10 h-10 rounded-full bg-(--orange) text-(--on-orange) grid place-items-center display font-extrabold shrink-0" aria-hidden="true">{{ initials(user.name) }}</span>
-      <NuxtLink to="/account" class="min-w-0 flex-1 hover:text-(--orange)" :aria-label="`${user.name}, my account`">
+      <NuxtLink to="/account" class="min-w-0 flex-1 hover:text-(--orange)">
         <span class="block font-semibold truncate">{{ user.name }}</span>
         <span class="block text-xs text-(--muted)">My account</span>
       </NuxtLink>

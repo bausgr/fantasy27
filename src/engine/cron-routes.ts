@@ -6,7 +6,7 @@ import { Router } from 'express';
 import { AppError } from '../lib/errors.js';
 import { runTick } from './tick.js';
 import { prisma } from '../db.js';
-import { engineApi } from './ticker.js';
+import { cleanupAfterTick, engineApi } from './ticker.js';
 
 export const cronRouter = Router();
 
@@ -20,6 +20,7 @@ export function cronAuthorized(header: string | undefined, secret: string | unde
 cronRouter.get('/tick', async (req, res) => {
   if (!cronAuthorized(req.get('authorization'), process.env.CRON_SECRET)) throw new AppError(401, 'Unauthorized.');
   const result = await runTick(prisma, engineApi());
+  await cleanupAfterTick();
   res.json({
     skipped: result.skipped ?? null,
     locked: result.locked ?? null,

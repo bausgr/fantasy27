@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Prisma } from '../src/generated/prisma/client.js';
 import { clearMemoryCache, kv } from '../src/lib/cache.js';
 import { emptyDraft, type Draft } from '../src/shared/team-rules.js';
+import { teamNameKey } from '../src/shared/userteams.js';
 import { stubFrontend } from './helpers.js';
 
 type Fn = ReturnType<typeof vi.fn>;
@@ -336,6 +337,28 @@ describe('POST /api/userteams', () => {
     const team = await call('POST', '/api/userteams', { name: 'Fine name', favouriteTeamCode: 'ZZZ' }, 'me');
     expect(await json(team)).toMatchObject({ fields: { favouriteTeamCode: ['Pick your favourite team.'] } });
     expect((await call('POST', '/api/userteams', { name: 'ab', favouriteTeamCode: 'AAA' }, 'me')).status).toBe(400);
+  });
+
+  it('refuses a look-alike of a taken name (Greek letters, accents, double spaces)', async () => {
+    newTeam({ userId: OTHER.id, name: 'Olympiacos Fans', nameKey: 'olympiacos fans' });
+    // Greek capital Omicron and alpha, an accent and two spaces: shown the same, so it must clash.
+    const lookalike = await call('POST', '/api/userteams', { name: '\u039Flympi\u03B1cós  Fans', favouriteTeamCode: 'AAA' }, 'me');
+    expect(await json(lookalike)).toMatchObject({ fields: { name: ['This name is taken. Try another one.'] } });
+  });
+});
+
+describe('teamNameKey', () => {
+  it('folds case, accents, spacing and Greek/Cyrillic look-alikes', () => {
+    expect(teamNameKey('Galis  Fans')).toBe('galis fans');
+    expect(teamNameKey('\u039F\u039B\u03A5MPIACOS')).toBe('o\u03BBympiacos'); // Λ is not a Latin look-alike
+    expect(teamNameKey('\u0410EK')).toBe('aek'); // Cyrillic A
+    expect(teamNameKey('\u0391\u0395\u039A')).toBe('aek'); // Greek capitals
+    expect(teamNameKey('Žalgiris Fans')).toBe('zalgiris fans');
+    expect(teamNameKey('\uFF26ans')).toBe('fans'); // full-width F
+  });
+
+  it('leaves letters with no Latin look-alike alone', () => {
+    expect(teamNameKey('\u03A0\u0391\u039F')).toBe('\u03C0ao'); // ΠΑΟ: Π stays Greek
   });
 });
 

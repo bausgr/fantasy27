@@ -370,6 +370,21 @@ describe('POST /api/auth/login', () => {
     expect((await login({ password: 'Wrong#2026x' })).status).toBe(401);
   });
 
+  it('blocks an account after 20 wrong passwords in an hour, whatever the IP (createApp wiring)', async () => {
+    m('user').findUnique.mockResolvedValue(user());
+    // Its own email, so this counter never touches the other tests; one IP per attempt stays under the per-IP limit.
+    const spray = (i: number, password: string) => {
+      clientIp = `203.0.113.${i}`;
+      return call('POST', '/api/auth/login', { email: 'Sprayed@Example.com ', password });
+    };
+    for (let i = 1; i <= 20; i++) expect((await spray(i, 'Wrong#2026x')).status).toBe(401);
+    const blocked = await spray(21, GOOD_PASSWORD);
+    expect(blocked.status).toBe(429);
+    expect((await json(blocked)).error).toBe('Too many sign-in attempts for this account. Try again in an hour.');
+    // Another account from the same IP is not affected.
+    expect((await call('POST', '/api/auth/login', { email: 'other@example.com', password: GOOD_PASSWORD })).status).toBe(200);
+  });
+
   it('gives Google-only accounts and players at the admin login the generic error', async () => {
     m('user').findUnique.mockResolvedValue(user({ passwordHash: null }));
     expect(await (await login({})).json()).toEqual({ error: 'Incorrect email or password.' });

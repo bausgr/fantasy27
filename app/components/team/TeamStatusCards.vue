@@ -81,13 +81,8 @@ const trades = computed(() => {
         <dd v-else-if="locked" class="num text-3xl leading-tight">
           <span class="live"><span class="live-dot" aria-hidden="true"></span>Live</span>
         </dd>
-        <dd
-          v-else-if="state.turn?.lockAt"
-          class="num text-3xl leading-tight"
-          role="timer"
-          :aria-label="`Locks in ${words}`"
-        >
-          <span aria-hidden="true">{{ text }}</span>
+        <dd v-else-if="state.turn?.lockAt" class="num text-3xl leading-tight">
+          <span role="timer" :aria-label="`Locks in ${words}`"><span aria-hidden="true">{{ text }}</span></span>
         </dd>
         <dd v-else class="num text-3xl leading-tight">TBC</dd>
         <dd class="text-xs text-(--muted) truncate">

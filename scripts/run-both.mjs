@@ -11,7 +11,8 @@ const NUXT = 'node_modules/nuxt/bin/nuxt.mjs';
 
 const mode = process.argv[2];
 const watch = !process.argv.includes('--no-watch');
-const NUXT_PORT = '3000';
+// NUXT_PORT moves the player app (the e2e servers use 3100 next to a running npm run dev).
+const NUXT_PORT = process.env.NUXT_PORT || '3000';
 
 /** Express keeps PORT (default 3001); Nuxt gets its own port so a PORT in the environment can't move it. */
 const nuxtEnv = { ...process.env, PORT: NUXT_PORT, NITRO_PORT: NUXT_PORT, NUXT_PORT };

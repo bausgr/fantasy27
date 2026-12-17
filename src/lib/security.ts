@@ -106,7 +106,7 @@ export function limiterStore(name: string, env: NodeJS.ProcessEnv = process.env)
 }
 
 /**
- * Per-IP rate limiter answering 429 JSON. `name` keeps each limiter's Redis keys apart.
+ * Rate limiter answering 429 JSON, per client IP unless `key` says otherwise. `name` keeps each limiter's Redis keys apart.
  * If Redis is unreachable the request fails (500) instead of skipping the limit.
  */
 export function createLimiter(options: {
@@ -116,11 +116,20 @@ export function createLimiter(options: {
   message?: string;
   /** Requests this limiter doesn't count (no store call at all), e.g. ones a stricter limiter of their own counts. */
   skip?: (req: Request, res: Response) => boolean;
+  /** Counter key instead of the client IP (e.g. a hashed account), for limiters mounted after body parsing. */
+  key?: (req: Request) => string;
+  /** Count only the requests that end with this status (e.g. 401 for a wrong password). */
+  countStatus?: number;
 }): RequestHandler {
   return rateLimit({
     windowMs: options.windowMs,
     limit: options.limit,
     ...(options.skip && { skip: options.skip }),
+    ...(options.key && { keyGenerator: options.key }),
+    ...(options.countStatus !== undefined && {
+      skipSuccessfulRequests: true,
+      requestWasSuccessful: (_req: Request, res: Response) => res.statusCode !== options.countStatus,
+    }),
     store: limiterStore(options.name),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
@@ -181,4 +190,14 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction) 
     return;
   }
   next();
+}
+
+/** The per-account sign-in counter key: SHA-256 of the email as the login schema reads it (trimmed, lower case).
+ * Empty when the body has no usable email (the limiter then skips; the route answers 400). */
+export function accountLimitKey(req: Request): string {
+  const email: unknown = (req.body as { email?: unknown } | undefined)?.email;
+  if (typeof email !== 'string') return '';
+  const normalised = email.trim().toLowerCase();
+  if (!normalised || normalised.length > 254) return '';
+  return crypto.createHash('sha256').update(normalised).digest('hex');
 }

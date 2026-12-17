@@ -110,7 +110,7 @@ const pastRound = (n: number) => {
               class="chip shrink-0 tag px-3"
               :class="{ 'text-(--muted)': pastRound(r.number) && r.number !== shownRound.number }"
               :aria-pressed="r.number === shownRound.number"
-              :aria-label="r.name"
+              :aria-label="`${chipText(r)}, ${r.name}`"
               @click="picked = r.number"
             >
               {{ chipText(r) }}

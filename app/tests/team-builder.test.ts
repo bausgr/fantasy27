@@ -113,7 +113,7 @@ function stateAfterSave(sent: Draft): UserteamState {
 
 const NO_SCORES: TeamScores = { round: null, turns: [], current: null, roundScore: null, roundRank: null, final: false, seasonScore: 0, globalRank: null };
 
-function show(teamState: UserteamState, scores: TeamScores = NO_SCORES, options: { teamDelayMs?: number; saveWithoutState?: boolean } = {}) {
+function show(teamState: UserteamState, scores: TeamScores = NO_SCORES, options: { teamDelayMs?: number; marketDelayMs?: number; saveWithoutState?: boolean } = {}) {
   const drafts: Draft[] = [];
   const saves: Draft[] = [];
   /** Requests as they arrive ('team', 'market') and 'team answered' when the team's answer leaves. */
@@ -126,8 +126,9 @@ function show(teamState: UserteamState, scores: TeamScores = NO_SCORES, options:
       events.push('team answered');
       return HttpResponse.json(teamState);
     }),
-    http.get(url('/api/public/market'), () => {
+    http.get(url('/api/public/market'), async () => {
       events.push('market');
+      if (options.marketDelayMs) await delay(options.marketDelayMs);
       return HttpResponse.json(MARKET);
     }),
     http.get(url('/api/userteams/7/scores'), () => HttpResponse.json(scores)),
@@ -160,6 +161,14 @@ function courtToken(id: number): Promise<HTMLElement> {
 }
 
 describe('team builder', () => {
+  it('keeps Random team off until the market has loaded (it picks from the market)', async () => {
+    show(state(), NO_SCORES, { marketDelayMs: 300 });
+    const random = await screen.findByRole('button', { name: 'Random team' });
+    expect(random.hasAttribute('disabled')).toBe(true);
+    await waitFor(() => expect(random.hasAttribute('disabled')).toBe(false), { timeout: 3000 });
+  });
+
+
   it('builds a new team while trades are open: buys spend credits, Random fills the rest, Save sends the team', async () => {
     const user = userEvent.setup();
     const { drafts, saves } = show(state());
@@ -338,6 +347,33 @@ describe('team builder, Phase 6', () => {
     const status = screen.getByRole('region', { name: 'Team status' });
     expect(within(status).getByRole('link', { name: '61,594' }).getAttribute('href')).toBe('/rankings');
     expect(within(status).getByText('Season total 312.4')).toBeTruthy();
+  });
+
+  it('keeps asking for the points after the lock until the server has locked the Turn', async () => {
+    // The dry run of 2026-12-17: the page asks at the lock second, before the tick has locked the Turn, so the first
+    // answer has no live Turn; the 60 s re-read must still run and bring the points in without a reload.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let tickLocked = false;
+      let asked = 0;
+      show(savedState({ status: 'GAME_LOCKED' }));
+      server.use(
+        http.get(url('/api/userteams/7/scores'), () => {
+          asked += 1;
+          return HttpResponse.json(tickLocked ? lockedScores() : NO_SCORES);
+        }),
+      );
+      expect(await screen.findByText(/Game locked\./)).toBeTruthy();
+      await waitFor(() => expect(asked).toBeGreaterThan(0));
+      expect(screen.queryByTestId('turn-total')).toBeNull();
+      // The tick locks the Turn; the page learns it from its next re-read only.
+      tickLocked = true;
+      await vi.advanceTimersByTimeAsync(61_000);
+      await waitFor(() => expect(screen.getByTestId('turn-total').textContent).toBe('46.0'));
+      expect(screen.getAllByTestId('token-points').some((t) => t.textContent?.includes('30.0'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps a Turn 1 player\'s Round points on the court during Substitutions open; the others show their price', async () => {
