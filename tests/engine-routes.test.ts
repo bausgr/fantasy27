@@ -213,6 +213,60 @@ describe('/api/engine (Turn control)', () => {
     expect((await call('POST', '/api/engine/refetch-final/E2026_1', undefined, 'admin')).status).toBe(409);
   });
 
+  describe('POST /mark-final', () => {
+    const game = (over: Record<string, unknown> = {}) => ({ gameCode: 'E2026_1', turnId: 7, outcome: 'PLAYED', finalAt: null, game: { tipOffAt: new Date(Date.now() - 3_600_000) }, ...over });
+    beforeEach(() => {
+      settings = settingsRow({ status: 'GAME_LOCKED' });
+      m('turnGame').findUnique.mockResolvedValue(game());
+      m('turnGame').updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it('is for admins only', async () => {
+      expect((await call('POST', '/api/engine/mark-final/E2026_1', undefined, 'me')).status).toBe(403);
+      expect(m('turnGame').updateMany).not.toHaveBeenCalled();
+    });
+
+    it('sets final_at only while it is still empty, never touches elg_games, and logs who did it', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const res = await call('POST', '/api/engine/mark-final/E2026_1', undefined, 'admin');
+      expect(res.status).toBe(200);
+      expect(log.mock.calls.some(([line]) => /E2026_1 marked final by user \d+/.test(String(line)))).toBe(true);
+      log.mockRestore();
+      const arg = m('turnGame').updateMany.mock.calls[0]![0] as { where: Record<string, unknown>; data: { finalAt: Date } };
+      expect(arg.where).toEqual({ gameCode: 'E2026_1', finalAt: null });
+      expect(arg.data.finalAt).toBeInstanceOf(Date);
+      expect(m('elgGame').update).not.toHaveBeenCalled();
+      expect(m('elgGame').updateMany).not.toHaveBeenCalled();
+    });
+
+    it('409 when already final (also when another request won the race)', async () => {
+      m('turnGame').updateMany.mockResolvedValue({ count: 0 });
+      expect((await call('POST', '/api/engine/mark-final/E2026_1', undefined, 'admin')).status).toBe(409);
+    });
+
+    it('409 outside the current Turn, before the lock, for a postponed game or one not tipped off', async () => {
+      const cases: [Record<string, unknown>, Record<string, unknown>][] = [
+        [{}, { turnId: 8 }],
+        [{ status: 'TRADES_OPEN', currentTurn: { id: 7, number: 1, status: 'UPCOMING', roundId: 3, lockAt: new Date(Date.now() + 3_600_000) } }, {}],
+        [{}, { outcome: 'POSTPONED' }],
+        [{}, { game: { tipOffAt: new Date(Date.now() + 3_600_000) } }],
+        [{}, { game: { tipOffAt: null } }],
+      ];
+      for (const [s, g] of cases) {
+        settings = settingsRow({ status: 'GAME_LOCKED', ...s });
+        m('turnGame').findUnique.mockResolvedValue(game(g));
+        expect((await call('POST', '/api/engine/mark-final/E2026_1', undefined, 'admin')).status, JSON.stringify([s, g])).toBe(409);
+      }
+      expect(m('turnGame').updateMany).not.toHaveBeenCalled();
+    });
+
+    it('404 for a game in no Turn or a bad code', async () => {
+      m('turnGame').findUnique.mockResolvedValue(null);
+      expect((await call('POST', '/api/engine/mark-final/E2026_99', undefined, 'admin')).status).toBe(404);
+      expect((await call('POST', '/api/engine/mark-final/DROP', undefined, 'admin')).status).toBe(404);
+    });
+  });
+
   it('POST /refetch-final: 404 for a game in no Turn', async () => {
     m('turnGame').findUnique.mockResolvedValue(null);
     expect((await call('POST', '/api/engine/refetch-final/E2026_99', undefined, 'admin')).status).toBe(404);

@@ -8,7 +8,7 @@ import { allGamesFinal, completionBlockers, pollLive } from '../src/engine/live.
 import { lineupScores } from '../src/engine/live-scores.js';
 import { claimRoundReminders, deliverRoundReminders, formatDeadline, REMINDER_LEAD_MS, resetReminderPause, sendRoundReminders } from '../src/engine/reminders.js';
 import { effectiveStatus, lockReached } from '../src/engine/status.js';
-import { runTick, TICK_LOCK_KEY, tickSteps } from '../src/engine/tick.js';
+import { runTick, TICK_CLAIM_TIMEOUT_MS, TICK_LOCK_KEY, tickClaims, tickSteps } from '../src/engine/tick.js';
 import { startTicker, tickerEnabled } from '../src/engine/ticker.js';
 import { gameStatsResponseSchema, seasonGameSchema } from '../src/euroleague/schemas.js';
 import { coachScore, lineupPoints } from '../src/game/scoring.js';
@@ -123,7 +123,23 @@ describe('pollLive', () => {
     db.turnGame.findMany.mockResolvedValue([]);
     await pollLive(asDb(db), createFakeApi({}), NOW);
     expect(db.turnGame.findMany.mock.calls[0]![0].where).toEqual({ turnId: 7, outcome: 'PLAYED', statsFinalAt: null, game: { tipOffAt: { lte: NOW } } });
-    expect(db.gameSettings.update).toHaveBeenCalledWith({ where: { competition: 'E' }, data: { lastLivePollAt: NOW, liveError: null } });
+  });
+
+  it('records the poll\'s end as the last poll, so the next claim counts the interval from there', async () => {
+    db.turnGame.findMany.mockResolvedValue([]);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      // A poll that started at NOW and ended 90 s later.
+      vi.setSystemTime(new Date(NOW.getTime() + 90_000));
+      await pollLive(asDb(db), createFakeApi({}), NOW);
+      expect(db.gameSettings.update).toHaveBeenCalledWith({ where: { competition: 'E' }, data: { lastLivePollAt: new Date(NOW.getTime() + 90_000), liveError: null } });
+      // Never before the poll's own start (a test or a server clock behind the tick's `now`).
+      vi.setSystemTime(new Date(NOW.getTime() - 60_000));
+      await pollLive(asDb(db), createFakeApi({}), NOW);
+      expect(db.gameSettings.update).toHaveBeenLastCalledWith({ where: { competition: 'E' }, data: { lastLivePollAt: NOW, liveError: null } });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does nothing without a current Turn', async () => {
@@ -312,12 +328,60 @@ describe('the tick', () => {
     vi.mocked(console.error).mockRestore();
   });
 
-  it('runs under a transaction-level advisory lock, and skips when another server holds it', async () => {
+  it('runs its claims under a short transaction-level advisory lock, and skips when another server holds it', async () => {
     db.$queryRaw.mockResolvedValueOnce([{ locked: false }]);
     expect(await runTick(asDb(db), createFakeApi({}), () => NOW)).toEqual({ skipped: 'busy', errors: [] });
     expect(sqlCalls()[0]).toContain('pg_try_advisory_xact_lock');
     expect(db.$queryRaw.mock.calls[0]![1]).toBe(TICK_LOCK_KEY);
-    expect(db.$transaction.mock.calls[0]![1]).toMatchObject({ timeout: 600_000 });
+    expect(db.$transaction.mock.calls[0]![1]).toMatchObject({ timeout: TICK_CLAIM_TIMEOUT_MS });
+    expect(TICK_CLAIM_TIMEOUT_MS).toBeLessThanOrEqual(30_000);
+  });
+
+  it('claims no second poll while one claimed within the interval is still running', async () => {
+    // A poll was claimed at NOW (last_live_poll_at = NOW) and is still running two minutes later.
+    settings = { ...settings, status: 'GAME_LOCKED', lastLivePollAt: NOW };
+    const claims = await tickClaims(asDb(db), minutes(2));
+    expect(claims.liveDue).toBeUndefined();
+    expect(db.gameSettings.updateMany).not.toHaveBeenCalledWith(expect.objectContaining({ data: { lastLivePollAt: minutes(2) } }));
+  });
+
+  it('claims the live poll by moving last_live_poll_at forward, and polls only when the claim won', async () => {
+    settings = { ...settings, status: 'GAME_LOCKED', lastLivePollAt: minutes(-5) };
+    const claims = await tickClaims(asDb(db), NOW);
+    expect(claims.liveDue).toBe(true);
+    expect(db.gameSettings.updateMany).toHaveBeenCalledWith({
+      where: { competition: 'E', OR: [{ lastLivePollAt: null }, { lastLivePollAt: { lte: new Date(NOW.getTime() - 5 * 60_000 + 5_000) } }] },
+      data: { lastLivePollAt: NOW },
+    });
+    db.gameSettings.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect((await tickSteps(asDb(db), createFakeApi({}), NOW)).live).toBeUndefined();
+  });
+
+  it('runs the claims on the transaction client, and the live poll and Check live scores after the commit', async () => {
+    settings = { ...settings, status: 'GAME_LOCKED', lastLivePollAt: null };
+    const order: string[] = [];
+    const tx = fakeDb();
+    tx.gameSettings.findUnique.mockImplementation(async () => {
+      order.push('claims');
+      return settings;
+    });
+    tx.gameSettings.updateMany.mockResolvedValue({ count: 1 });
+    tx.$queryRaw.mockResolvedValue([{ locked: true }]);
+    db.$transaction = vi.fn(async (fn: (client: unknown) => unknown) => {
+      const out = await fn(tx);
+      order.push('commit');
+      return out;
+    });
+    db.turnGame.findMany.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => {
+      order.push('outcome' in where ? 'poll' : 'check');
+      return 'outcome' in where ? [] : [{ outcome: 'PLAYED', finalAt: NOW }];
+    });
+    const result = await runTick(asDb(db), createFakeApi({}), () => NOW);
+    expect(order[0]).toBe('claims');
+    expect(order.slice(order.indexOf('commit'))).toEqual(['commit', 'poll', 'check']);
+    expect(result.live).toMatchObject({ games: 0 });
+    expect(result.checkLiveScores).toBe(true);
+    expect(db.gameSettings.findUnique).toHaveBeenCalledTimes(1); // pollLive's own read only
   });
 });
 

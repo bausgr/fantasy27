@@ -2,6 +2,7 @@
 //   GET  /turn                     the current Turn: status, live switch, last poll, games, what blocks completion
 //   POST /live-fetch               fetch the current Turn's live games now (a job)
 //   POST /refetch-final/:gameCode  write one game's final stats again (a job; locked lines keep their edits)
+//   POST /mark-final/:gameCode     a game the API never reports as played → final (its Turn can then move on)
 //   POST /complete-turn            { turnId } → the completion job (409 unless Check live scores and all final)
 //   POST /reset                    TESTING ONLY { confirm: 'RESET', deleteTeams } → back to Round 1 (404 unless allowed)
 import { Router } from 'express';
@@ -159,6 +160,32 @@ engineAdminRouter.post('/refetch-final/:gameCode', async (req, res) => {
     return { gameCode: tg.gameCode, lines: rows };
   });
   res.status(202).json(job);
+});
+
+// A game the API never reports as played keeps its Turn in Game locked. "Mark final" stands in for the API's final
+// whistle: it sets turn_games.final_at, so the tick moves to Check live scores once every game is final, and the
+// poller writes the final stats after the grace period (or Re-fetch final stats does it at once). It never touches
+// elg_games (score, played): the sync and the poller keep those as the API reports them.
+engineAdminRouter.post('/mark-final/:gameCode', async (req, res) => {
+  const code = gameCodeParam.safeParse(req.params.gameCode);
+  if (!code.success) throw new NotFound('Game not found.');
+  const [settings, tg] = await Promise.all([
+    freshSettings(),
+    prisma.turnGame.findUnique({ where: { gameCode: code.data }, select: { gameCode: true, turnId: true, outcome: true, finalAt: true, game: { select: { tipOffAt: true } } } }),
+  ]);
+  if (!tg) throw new NotFound('This game is in no Turn.');
+  if (!settings?.currentTurn || settings.currentTurn.id !== tg.turnId) throw new Conflict('Only games of the current Turn can be marked final.');
+  const status = effectiveStatus(settings);
+  if (status !== 'GAME_LOCKED' && status !== 'CHECK_LIVE_SCORES') throw new Conflict('Games can be marked final only after the lock.');
+  if (tg.outcome !== 'PLAYED') throw new Conflict('This game is postponed or cancelled.');
+  if (!tg.game.tipOffAt || tg.game.tipOffAt.getTime() > Date.now()) throw new Conflict('This game hasn\'t tipped off yet.');
+  const now = new Date();
+  const { count } = await prisma.turnGame.updateMany({ where: { gameCode: tg.gameCode, finalAt: null }, data: { finalAt: now } });
+  if (count === 0) throw new Conflict('This game is already final.');
+  // No job row for this one: the server log records who did it.
+  console.log(`Turn control: ${tg.gameCode} marked final by user ${req.user?.id ?? '?'} at ${now.toISOString()}`);
+  await clearEngineCaches();
+  res.json({ gameCode: tg.gameCode, finalAt: now });
 });
 
 const completeBody = z.object({ turnId: idParam });

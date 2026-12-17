@@ -128,9 +128,12 @@ export async function pollLive(db: Db, api: EuroleagueApi, now: Date = new Date(
     }
   }
 
+  // The poll's end (never before its start): the tick's next claim counts the interval from here, so a slow poll is
+  // only overlapped by the next one when it alone takes longer than the whole interval.
+  const endedAt = new Date(Math.max(now.getTime(), Date.now()));
   await db.gameSettings.update({
     where: { competition: DEFAULT_COMPETITION },
-    data: { lastLivePollAt: now, liveError: result.errors.length > 0 ? result.errors.join('; ').slice(0, 1000) : null },
+    data: { lastLivePollAt: endedAt, liveError: result.errors.length > 0 ? result.errors.join('; ').slice(0, 1000) : null },
   });
   return result;
 }

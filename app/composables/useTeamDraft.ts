@@ -48,6 +48,11 @@ export function useTeamDraft(teamId: () => number) {
   /** A problem keeping the draft on the server (shown next to Save). */
   const syncError = ref('');
   const saving = ref(false);
+  /**
+   * The last reload that replaced unsaved changes (the page tells the player; watch it for a change): `count` goes up
+   * each time, `movedOn` says whether the game had moved on (status, Round or Turn) or the team changed elsewhere.
+   */
+  const droppedChanges = ref<{ count: number; movedOn: boolean }>({ count: 0, movedOn: false });
   /** The browser clock, moved forward when the Turn's lock time comes (the page turns read-only at 00:00:00). */
   const clock = ref(Date.now());
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
@@ -115,12 +120,17 @@ export function useTeamDraft(teamId: () => number) {
    * Takes the server's state of the team (a load or a Save). Its players update the known ones; the rest (the
    * market's, added with `addPlayers`) stay, so buying still works after a save or a reload.
    */
-  function applyState(next: UserteamState) {
+  function applyState(next: UserteamState, options: { saved?: boolean } = {}) {
+    const before = !options.saved && dirty.value ? draft.value : null;
+    const prev = state.value;
+    const movedOn = !!prev && (prev.status !== next.status || prev.round?.number !== next.round?.number || prev.turn?.number !== next.turn?.number);
     addPlayers(next.players);
     state.value = next;
     draft.value = next.draft ?? next.saved;
     watchLock(next);
     syncError.value = '';
+    // A reload replaced changes that were never saved (the lock, the game moving on, another device's Save).
+    if (before && !sameTeam(draft.value, before)) droppedChanges.value = { count: droppedChanges.value.count + 1, movedOn };
   }
 
   async function load() {
@@ -216,7 +226,7 @@ export function useTeamDraft(teamId: () => number) {
         body: draft.value as unknown as Record<string, unknown>,
       });
       // The answer carries the saved team's state: no second request (unless the server couldn't read it).
-      if (result.state) applyState(result.state);
+      if (result.state) applyState(result.state, { saved: true });
       else await load();
       return null;
     } catch (err) {
@@ -234,6 +244,7 @@ export function useTeamDraft(teamId: () => number) {
     players,
     evaluation,
     dirty,
+    droppedChanges,
     status,
     isNewTeam,
     canTrade,

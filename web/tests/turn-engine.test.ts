@@ -208,6 +208,54 @@ describe('Turn control', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Back to Round 1, Turn 1, Trades open.'));
   });
 
+  it('marks a game final after confirmation, only for a tipped-off game that is not final yet', async () => {
+    signedIn();
+    let marked: string[] = [];
+    let done = false;
+    const stuck = game('E2026_152', { tipOffAt: '2026-01-01T19:00:00.000Z', finalAt: null, statsFinalAt: null, statsSyncedAt: null, played: false, gameStatus: 'Live', home: { code: 'RMB', name: 'Real Madrid' }, away: { code: 'BAR', name: 'Barcelona' } });
+    const upcoming = game('E2026_153', { finalAt: null, statsFinalAt: null, statsSyncedAt: null, tipOffAt: '2999-01-01T19:00:00.000Z', home: { code: 'MCO', name: 'Monaco' }, away: { code: 'PAR', name: 'Paris' } });
+    server.use(
+      http.get(url('/api/engine/turn'), () =>
+        HttpResponse.json(turnData({ status: 'GAME_LOCKED', canComplete: false, games: [game('E2026_150'), done ? { ...stuck, finalAt: '2026-12-17T23:00:00.000Z' } : stuck, upcoming] })),
+      ),
+      http.post(url('/api/engine/mark-final/:gameCode'), ({ params }) => {
+        marked = [...marked, String(params.gameCode)];
+        done = true;
+        return HttpResponse.json({ gameCode: params.gameCode, finalAt: '2026-12-17T23:00:00.000Z' });
+      }),
+    );
+    await renderApp('/turn-control');
+    const user = userEvent.setup();
+
+    // Final games get Re-fetch, a game not tipped off gets nothing, the stuck one gets Mark final.
+    const button = await screen.findByRole('button', { name: 'Mark final RMB–BAR' });
+    expect(screen.getAllByRole('button', { name: /^Mark final/ })).toHaveLength(1);
+    await user.click(button);
+    const dialog = await screen.findByRole('dialog', { name: 'Mark RMB–BAR final?' });
+    expect(within(dialog).getByText(/Postponed or Cancelled/)).toBeTruthy();
+    expect(marked).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Mark final' }));
+
+    await waitFor(() => expect(marked).toEqual(['E2026_152']));
+    expect(await screen.findByRole('button', { name: 'Re-fetch final stats of RMB–BAR' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Mark final/ })).toBeNull();
+  });
+
+  it('shows the server\'s refusal of Mark final in the dialog', async () => {
+    signedIn();
+    server.use(
+      http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ status: 'GAME_LOCKED', games: [game('E2026_152', { tipOffAt: '2026-01-01T19:00:00.000Z', finalAt: null, statsFinalAt: null })] }))),
+      http.post(url('/api/engine/mark-final/:gameCode'), () => HttpResponse.json({ error: 'This game is already final.' }, { status: 409 })),
+    );
+    await renderApp('/turn-control');
+    const user = userEvent.setup();
+    await screen.findByRole('heading', { name: 'Round 16 · Turn 1' });
+    await user.click(await screen.findByRole('button', { name: 'Mark final OLY–PAN' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Mark OLY–PAN final?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Mark final' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('This game is already final.');
+  });
+
   it('points to Game settings without a current Turn', async () => {
     signedIn();
     server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json({ ...turnData(), settings: null, turn: null, games: [], status: 'TRADES_OPEN', canComplete: false })));

@@ -1,14 +1,22 @@
-// One tick: a short check of the clock (Chris asked for the explanation in the Phase 6 plan). In order:
+// One tick: a short check of the clock (Chris asked for the explanation in the Phase 6 plan). In two parts.
+// Under the lock (database only, a few milliseconds, on one connection):
 //   1. the current Turn's lock time has passed in an open status → lock it (statuses, lineup snapshots);
-//   2. games on (Game locked or Check live scores), live switch on, poll interval gone → fetch the live games;
-//   3. every game of the Turn final → Check live scores;
-//   4. a Round's first lock less than 24 h away → claim the next batch of Round reminders; runTick sends it after
-//      the advisory lock is released, within a time budget, so emails never delay steps 1–3;
-//   5. injury scraper on, an open status (Trades open or Substitutions open) and its interval gone → claim a run
-//      (Phase 7); runTick fetches the report after the advisory lock, like the reminders.
-// Most ticks do nothing and take a few milliseconds. Only one runs at a time across servers: each tick holds a
-// Postgres transaction-level advisory lock, and a second server's tick finds it taken and skips.
-import type { Db } from '../db.js';
+//   2. games on (Game locked or Check live scores), live switch on, poll interval gone → claim a live poll by moving
+//      last_live_poll_at forward;
+//   3. a Round's first lock less than 24 h away → claim the next batch of Round reminders;
+//   4. injury scraper on, an open status (Trades open or Substitutions open) and its interval gone → claim a run.
+// After the lock (network, may take minutes, holds no transaction open):
+//   5. the claimed live poll, then every game of the Turn final → Check live scores (a conditional update, safe
+//      without the lock);
+//   6. the claimed reminder emails, within a time budget;
+//   7. the claimed injury run.
+// Most ticks do nothing and take a few milliseconds. Only one server runs the claims at a time: they hold a Postgres
+// transaction-level advisory lock, and a second server's tick finds it taken and skips. Each claim is a conditional
+// write: a claimed reminder batch or injury run is never started twice. The next live poll is due one interval after
+// the previous poll ended (pollLive writes its end time), so polls overlap only when one poll alone takes longer than
+// the whole interval (at least 1 minute); that costs duplicate snapshots and API calls, not wrong scores (live scores
+// read the newest snapshot, final stats are upserts).
+import type { Db, DbClient } from '../db.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { allGamesFinal, pollLive, type LiveResult } from './live.js';
@@ -19,6 +27,8 @@ import { isLockedStatus, lockReached } from './status.js';
 
 /** The advisory lock key of the tick (any fixed bigint; "F27" + 1). */
 export const TICK_LOCK_KEY = 4_627_001;
+/** The claims only touch the database: a claim transaction this long means something is stuck. */
+export const TICK_CLAIM_TIMEOUT_MS = 30_000;
 const MINUTE = 60_000;
 
 export interface TickResult {
@@ -27,13 +37,27 @@ export interface TickResult {
   live?: LiveResult;
   checkLiveScores?: boolean;
   reminders?: number;
-  /** Claimed in the tick, sent by runTick after the lock (not part of the result it returns). */
-  reminderBatch?: ReminderBatch;
-  /** An injury run was claimed in the tick; runTick runs it after the lock. */
-  injuryDue?: boolean;
   injuries?: InjuryRunResult;
   errors: string[];
 }
+
+/** What the claims under the lock leave for the slow steps after it. */
+export interface TickClaims {
+  locked?: { turnId: number; snapshots: number };
+  /** A live poll was claimed (last_live_poll_at moved forward). */
+  liveDue?: boolean;
+  /** The current Turn and status at the end of the claims (for the Check live scores switch). */
+  turnId?: number;
+  status?: string;
+  reminderBatch?: ReminderBatch;
+  injuryDue?: boolean;
+  errors: string[];
+}
+
+export interface TickDeps {
+  runInjuries: (db: Db) => Promise<InjuryRunResult>;
+}
+const defaultDeps: TickDeps = { runInjuries: (d) => runInjuries(d) };
 
 async function step<T>(name: string, errors: string[], run: () => Promise<T>): Promise<T | undefined> {
   try {
@@ -46,7 +70,7 @@ async function step<T>(name: string, errors: string[], run: () => Promise<T>): P
   }
 }
 
-const loadSettings = (db: Db) =>
+const loadSettings = (db: DbClient) =>
   db.gameSettings.findUnique({
     where: { competition: DEFAULT_COMPETITION },
     select: {
@@ -60,42 +84,92 @@ const loadSettings = (db: Db) =>
     },
   });
 
-/** The steps of one tick, without the advisory lock (tests call this directly). */
-export async function tickSteps(db: Db, api: EuroleagueApi, now: Date = new Date()): Promise<TickResult> {
-  const result: TickResult = { errors: [] };
+/** Steps 1–4: the database-only claims (runTick runs them under the advisory lock, on the transaction's client). */
+export async function tickClaims(db: DbClient, now: Date = new Date()): Promise<TickClaims> {
+  const claims: TickClaims = { errors: [] };
   let settings = await loadSettings(db);
-  if (!settings) return result;
+  if (!settings) return claims;
 
   // 1. The lock, at its time (users were already refused from that second by effectiveStatus).
   const turn = settings.currentTurn;
   if (turn && !isLockedStatus(settings.status) && lockReached(turn.lockAt, now)) {
-    const snapshots = await step('lock', result.errors, () => lockTurn(db, turn.id));
+    const snapshots = await step('lock', claims.errors, () => lockTurn(db, turn.id));
     if (snapshots !== undefined) {
-      result.locked = { turnId: turn.id, snapshots };
-      await clearEngineCaches();
+      claims.locked = { turnId: turn.id, snapshots };
       settings = await loadSettings(db);
-      if (!settings) return result;
+      if (!settings) return claims;
     }
   }
+  claims.turnId = settings.currentTurn?.id;
+  claims.status = settings.status;
 
-  // 2. Live scores while games are on or their final stats are still coming in.
-  const due =
-    settings.lastLivePollAt === null || now.getTime() - new Date(settings.lastLivePollAt).getTime() >= settings.livePollMinutes * MINUTE - 5_000;
+  // 2. A live poll while games are on or their final stats are still coming in: claimed here, run after the lock.
+  const pollMs = settings.livePollMinutes * MINUTE - 5_000;
+  const due = settings.lastLivePollAt === null || now.getTime() - new Date(settings.lastLivePollAt).getTime() >= pollMs;
   if (settings.currentTurn && isLockedStatus(settings.status) && settings.liveEnabled && due) {
+    const claimed = await step('live', claims.errors, async () => {
+      const cutoff = new Date(now.getTime() - pollMs);
+      const { count } = await db.gameSettings.updateMany({
+        where: { competition: DEFAULT_COMPETITION, OR: [{ lastLivePollAt: null }, { lastLivePollAt: { lte: cutoff } }] },
+        data: { lastLivePollAt: now },
+      });
+      return count > 0;
+    });
+    if (claimed) claims.liveDue = true;
+  }
+
+  // 3. Round reminders: claimed here, sent once the lock is released.
+  const batch = await step('reminders', claims.errors, () => claimRoundReminders(db, now));
+  if (batch) claims.reminderBatch = batch;
+
+  // 4. Injuries: only while users can act on them (an open status before the lock). The claim moves
+  //    injury_last_run_at forward first, so a second server (or a slow run) never starts the same run twice. So the
+  //    panel's "Last run" shows the claim while the run is still going, and a crash after the claim waits a full
+  //    interval for the next try (Run now starts one at once). The run writes the time again when it ends.
+  const open = (settings.status === 'TRADES_OPEN' || settings.status === 'SUBS_OPEN') && !lockReached(settings.currentTurn?.lockAt, now);
+  if (settings.injuryScraperEnabled && open) {
+    const minutes = settings.injuryScraperMinutes;
+    const injuryDue = await step('injuries', claims.errors, async () => {
+      const cutoff = new Date(now.getTime() - minutes * MINUTE + 5_000);
+      const { count } = await db.gameSettings.updateMany({
+        where: { competition: DEFAULT_COMPETITION, injuryScraperEnabled: true, OR: [{ injuryLastRunAt: null }, { injuryLastRunAt: { lte: cutoff } }] },
+        data: { injuryLastRunAt: now },
+      });
+      return count > 0;
+    });
+    if (injuryDue) claims.injuryDue = true;
+  }
+  return claims;
+}
+
+/** Steps 5–7: what the claims left, outside any transaction (network calls, emails). */
+export async function tickAfterClaims(
+  db: Db,
+  api: EuroleagueApi,
+  claims: TickClaims,
+  now: Date = new Date(),
+  deps: TickDeps = defaultDeps,
+): Promise<TickResult> {
+  const result: TickResult = { errors: [...claims.errors] };
+  if (claims.locked) {
+    result.locked = claims.locked;
+    await clearEngineCaches();
+  }
+
+  // 5. The live poll, then every game final → Check live scores (only from Game locked; Chris starts the completion).
+  if (claims.liveDue) {
     const live = await step('live', result.errors, () => pollLive(db, api, now));
     if (live) {
       result.live = live;
       await clearEngineCaches();
     }
   }
-
-  // 3. Every game final → Check live scores (only from Game locked; Chris starts the completion).
-  const current = settings.currentTurn;
-  if (current && settings.status === 'GAME_LOCKED') {
+  const turnId = claims.turnId;
+  if (turnId !== undefined && claims.status === 'GAME_LOCKED') {
     const switched = await step('check', result.errors, async () => {
-      if (!(await allGamesFinal(db, current.id))) return false;
+      if (!(await allGamesFinal(db, turnId))) return false;
       const { count } = await db.gameSettings.updateMany({
-        where: { competition: DEFAULT_COMPETITION, status: 'GAME_LOCKED', currentTurnId: current.id },
+        where: { competition: DEFAULT_COMPETITION, status: 'GAME_LOCKED', currentTurnId: turnId },
         data: { status: 'CHECK_LIVE_SCORES', statusChangedAt: now },
       });
       return count > 0;
@@ -106,57 +180,47 @@ export async function tickSteps(db: Db, api: EuroleagueApi, now: Date = new Date
     }
   }
 
-  // 4. Round reminders: claimed here, sent by runTick once the lock is released.
-  const claimed = await step('reminders', result.errors, () => claimRoundReminders(db, now));
-  if (claimed) result.reminderBatch = claimed;
-
-  // 5. Injuries: only while users can act on them (an open status before the lock). The claim moves
-  //    injury_last_run_at forward first, so a second server (or a slow run) never starts the same run twice. So the
-  //    panel's "Last run" shows the claim while the run is still going, and a crash after the claim waits a full
-  //    interval for the next try (Run now starts one at once). The run writes the time again when it ends.
-  const open = (settings.status === 'TRADES_OPEN' || settings.status === 'SUBS_OPEN') && !lockReached(settings.currentTurn?.lockAt, now);
-  if (settings.injuryScraperEnabled && open) {
-    const due = await step('injuries', result.errors, async () => {
-      const cutoff = new Date(now.getTime() - settings!.injuryScraperMinutes * MINUTE + 5_000);
-      const { count } = await db.gameSettings.updateMany({
-        where: { competition: DEFAULT_COMPETITION, injuryScraperEnabled: true, OR: [{ injuryLastRunAt: null }, { injuryLastRunAt: { lte: cutoff } }] },
-        data: { injuryLastRunAt: now },
-      });
-      return count > 0;
-    });
-    if (due) result.injuryDue = true;
+  // 6. The reminder emails (their log rows are already claimed).
+  const batch = claims.reminderBatch;
+  if (batch) {
+    const sent = await step('reminders', result.errors, () => deliverRoundReminders(db, batch));
+    if (sent) result.reminders = sent;
+  }
+  // 7. The injury report (a slow page never holds up the next tick's claims).
+  if (claims.injuryDue) {
+    const injuries = await step('injuries', result.errors, () => deps.runInjuries(db));
+    if (injuries) result.injuries = injuries;
   }
   return result;
 }
 
-/** One tick under the advisory lock. A tick that finds the lock taken answers { skipped: 'busy' }. */
+/** All steps of one tick, without the advisory lock (tests call this directly). */
+export async function tickSteps(db: Db, api: EuroleagueApi, now: Date = new Date(), deps: TickDeps = defaultDeps): Promise<TickResult> {
+  return tickAfterClaims(db, api, await tickClaims(db, now), now, deps);
+}
+
+/**
+ * One tick: the claims in a short transaction under the advisory lock (one connection, released within
+ * milliseconds), then the slow steps with no transaction open. A tick that finds the lock taken answers
+ * { skipped: 'busy' }.
+ */
 export async function runTick(
   db: Db,
   api: EuroleagueApi,
   now: () => Date = () => new Date(),
-  deps: { runInjuries: (db: Db) => Promise<InjuryRunResult> } = { runInjuries: (d) => runInjuries(d) },
+  deps: TickDeps = defaultDeps,
 ): Promise<TickResult> {
-  const result: TickResult = await db.$transaction(
+  const at = now();
+  const claims = await db.$transaction(
     async (tx) => {
       const [row] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${TICK_LOCK_KEY}::bigint) AS locked`;
-      if (!row?.locked) return { skipped: 'busy', errors: [] } satisfies TickResult;
-      return tickSteps(db, api, now());
+      if (!row?.locked) return null;
+      return tickClaims(tx, at);
     },
-    // A live poll makes a few API calls per game (with the request delay): allow minutes, not Prisma's 5 s.
-    { maxWait: 10_000, timeout: 10 * MINUTE },
+    { maxWait: 10_000, timeout: TICK_CLAIM_TIMEOUT_MS },
   );
-  // The reminder emails, outside the transaction and its advisory lock (their log rows are already claimed).
-  const { reminderBatch, injuryDue, ...rest } = result;
-  if (reminderBatch) {
-    const sent = await step('reminders', rest.errors, () => deliverRoundReminders(db, reminderBatch));
-    if (sent) rest.reminders = sent;
-  }
-  // The injury report, also outside the lock (a slow page never holds up the next tick's lock check).
-  if (injuryDue) {
-    const injuries = await step('injuries', rest.errors, () => deps.runInjuries(db));
-    if (injuries) rest.injuries = injuries;
-  }
-  return rest;
+  if (!claims) return { skipped: 'busy', errors: [] };
+  return tickAfterClaims(db, api, claims, at, deps);
 }
 
 /** A short line for the log when a tick did something; null when it didn't. */

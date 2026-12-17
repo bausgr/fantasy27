@@ -21,7 +21,7 @@ import { useGameState } from '~/composables/useGameState';
 import { useTeamDraft } from '~/composables/useTeamDraft';
 import { useTeamScores } from '~/composables/useTeamScores';
 import { useUserteamsStore } from '~/stores/userteams';
-import { isReadOnlyStatus } from '~/utils/game';
+import { isReadOnlyStatus, STATUS_LABEL } from '~/utils/game';
 import { shortName } from '~/utils/team';
 
 definePageMeta({ layout: 'app', middleware: 'signed-in', key: (route) => route.fullPath });
@@ -91,6 +91,14 @@ watch(gameKey, async (next, previous) => {
   if (next === null || previous === null || !state.value) return;
   await team.load();
   if (state.value?.team.saved) void loadScores();
+});
+// Unsaved changes never outlive their status window (with or without Redis): say so when a reload drops them.
+watch(team.droppedChanges, (dropped) => {
+  const now = status.value;
+  message.value =
+    dropped.movedOn && now
+      ? `The game moved on to ${STATUS_LABEL[now]}: your unsaved changes were dropped.`
+      : 'Your team changed on another page or device: your unsaved changes were dropped.';
 });
 const neverSaved = computed(() => !!state.value && !state.value.team.saved);
 const waitingForTrades = computed(() => neverSaved.value && status.value !== 'TRADES_OPEN');

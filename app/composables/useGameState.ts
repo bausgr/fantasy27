@@ -14,9 +14,11 @@ const failed = ref(false);
 let users = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 let inflight: Promise<void> | undefined;
+/** A refresh was asked for while a request was running: that request may predate the change, so read again. */
+let again = false;
 
-function refresh(): Promise<void> {
-  inflight ??= apiRequest<GameState>('/api/public/game-state')
+function fetchOnce(): Promise<void> {
+  return apiRequest<GameState>('/api/public/game-state')
     .then((next) => {
       state.value = next;
       failed.value = false;
@@ -26,8 +28,29 @@ function refresh(): Promise<void> {
     })
     .finally(() => {
       loaded.value = true;
-      inflight = undefined;
     });
+}
+
+/**
+ * Reads the game state. A call while a request is running doesn't start a second one at once: it queues one more
+ * read after it (at most one, however many calls came in), so a tab coming back or a countdown reaching zero mid-
+ * request never keeps the old status until the next 60 s refresh. The promise settles after that extra read.
+ */
+function refresh(): Promise<void> {
+  if (inflight) {
+    again = true;
+    return inflight;
+  }
+  inflight = (async () => {
+    try {
+      do {
+        again = false;
+        await fetchOnce();
+      } while (again);
+    } finally {
+      inflight = undefined;
+    }
+  })();
   return inflight;
 }
 
@@ -68,4 +91,5 @@ export function resetGameState() {
   loaded.value = false;
   failed.value = false;
   inflight = undefined;
+  again = false;
 }
