@@ -5,6 +5,7 @@ import { prisma } from '../db.js';
 import { createEuroleagueApi, EUROLEAGUE_BASE_URL, type EuroleagueApi } from '../euroleague/client.js';
 import { createHttpClient } from '../euroleague/http.js';
 import { loadConfig } from '../config.js';
+import { cleanupIfDue, describeCleanup } from './cleanup.js';
 import { describeTick, runTick } from './tick.js';
 
 export const TICK_INTERVAL_MS = 15_000;
@@ -21,11 +22,23 @@ export function tickerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.ENGINE_TICKER !== 'off' && !env.VERCEL && !env.VITEST && env.NODE_ENV !== 'test';
 }
 
-/** One tick from the ticker or the cron route, logged only when it did something. */
+/** One tick from the ticker, logged only when it did something; then the hourly clean-up when it is due. */
 export async function tickOnce(): Promise<void> {
   const result = await runTick(prisma, engineApi());
   const line = describeTick(result);
   if (line) console.log(line);
+  await cleanupAfterTick();
+}
+
+/** The hourly clean-up (cleanup.ts) after a tick; a failure is logged and never fails the tick. */
+export async function cleanupAfterTick(): Promise<void> {
+  try {
+    const done = await cleanupIfDue(prisma);
+    const line = done && describeCleanup(done);
+    if (line) console.log(line);
+  } catch (error) {
+    console.error('Clean-up failed:', error instanceof Error ? error.message.split('\n')[0] : error);
+  }
 }
 
 /**

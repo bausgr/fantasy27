@@ -13,7 +13,7 @@ import { AppError, Conflict, NotFound, Validation, parseOrThrow } from '../lib/e
 import { idParam, isUniqueError } from '../lib/http.js';
 import { effectiveStatus } from '../engine/status.js';
 import { evaluate, formationOf, isLockedStatus, type Draft, type Evaluation, type TeamError } from '../shared/team-rules.js';
-import { createTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, type SaveResult, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
+import { createTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, type SaveResult, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
 import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
 import { buildContext, draftPlayerIds, findOwnTeam, isSaved, lateJoin, loadPlayers, teamSetup, type RoundBase, type UserteamRow } from './state.js';
 
@@ -136,7 +136,7 @@ userteamsRouter.post('/', async (req, res) => {
   const free = [1, 2].find((n) => !mine.some((t) => t.teamNumber === n));
   if (mine.length >= MAX_TEAMS || free === undefined) throw new Conflict(`You already have ${MAX_TEAMS} teams.`);
   const { budget } = await lateJoin(settings);
-  const nameKey = body.name.toLowerCase();
+  const nameKey = teamNameKey(body.name);
   const nameTaken = async () =>
     (await prisma.userteam.findFirst({ where: { competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, nameKey }, select: { id: true } })) !== null;
   if (await nameTaken()) throw new Validation({ name: ['This name is taken. Try another one.'] });
@@ -176,7 +176,7 @@ userteamsRouter.patch('/:id', async (req, res) => {
     await prisma.userteam.update({
       where: { id: team.id },
       data: {
-        ...(body.name !== undefined && { name: body.name, nameKey: body.name.toLowerCase() }),
+        ...(body.name !== undefined && { name: body.name, nameKey: teamNameKey(body.name) }),
         ...(body.favouriteTeamCode !== undefined && { favouriteTeamCode: body.favouriteTeamCode }),
       },
     });

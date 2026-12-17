@@ -506,14 +506,14 @@ describe('Schedule page', () => {
     server.use(http.get(url('/api/public/schedule'), () => HttpResponse.json(schedule())));
     render(SchedulePage, { global: { plugins: [createPinia()] } });
     const user = userEvent.setup();
-    const r2 = await screen.findByRole('button', { name: 'Round 2' });
+    const r2 = await screen.findByRole('button', { name: /, Round 2$/ });
     expect(r2.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('Bravo 75, Alpha 90, final')).toBeTruthy();
     const keys = await screen.findByRole('list', { name: 'Alpha key players' });
     expect(within(keys).getByText('N. Papadakis')).toBeTruthy();
     expect(within(keys).getByText('4.4')).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Round 3' }));
+    await user.click(screen.getByRole('button', { name: /, Round 3$/ }));
     expect(screen.getByText('Bravo against Charlie, time to be confirmed')).toBeTruthy();
     expect(within(screen.getByRole('list', { name: 'Alpha key players' })).getAllByText('avg FPT')).toHaveLength(3);
   });

@@ -13,6 +13,30 @@ export const teamNameField = z
   .max(TEAM_NAME_MAX, `Use at most ${TEAM_NAME_MAX} characters.`)
   .regex(/^[\p{L}\p{N}][\p{L}\p{N} .'&-]*$/u, 'Use letters, numbers, spaces and . \' & -');
 
+// Greek and Cyrillic letters that look like Latin ones (upper and lower case), folded for the uniqueness key only.
+const LOOK_ALIKES: Record<string, string> = {
+  Α: 'a', Β: 'b', Ε: 'e', Ζ: 'z', Η: 'h', Ι: 'i', Κ: 'k', Μ: 'm', Ν: 'n', Ο: 'o', Ρ: 'p', Τ: 't', Υ: 'y', Χ: 'x',
+  α: 'a', ι: 'i', κ: 'k', ν: 'v', ο: 'o', ρ: 'p', υ: 'u', χ: 'x',
+  А: 'a', В: 'b', Е: 'e', К: 'k', М: 'm', Н: 'h', О: 'o', Р: 'p', С: 'c', Т: 't', У: 'y', Х: 'x', І: 'i', Ј: 'j', Ѕ: 's',
+  а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x', і: 'i', ј: 'j', ѕ: 's',
+};
+
+/**
+ * The key that makes team names unique per season (`userteams.name_key`): compatibility forms folded (NFKD),
+ * accents dropped, look-alike Greek/Cyrillic letters read as Latin, lower case, one space between words. So
+ * "Οlympiacos" with a Greek Omicron, "OLYMPIACOS" and "Olympiacós" all clash with "Olympiacos". The name itself is
+ * shown as typed.
+ */
+export function teamNameKey(name: string): string {
+  return name
+    .normalize('NFKD')
+    .replace(/\p{M}+/gu, '')
+    .replace(/./gu, (ch) => LOOK_ALIKES[ch] ?? ch)
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const favouriteTeamField = z.string({ error: 'Pick your favourite team.' }).trim().toUpperCase().regex(/^[A-Z0-9]{2,5}$/, 'Pick your favourite team.');
 
 export const createTeamSchema = z.object({ name: teamNameField, favouriteTeamCode: favouriteTeamField });

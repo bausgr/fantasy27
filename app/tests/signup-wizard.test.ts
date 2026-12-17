@@ -65,6 +65,7 @@ describe('SignupWizard', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Check your details');
     expect(screen.getByText('Panathinaikos')).toBeTruthy();
     expect(screen.getByText('Greece')).toBeTruthy();
+    expect(screen.getByText(/name are shown next to your team in the public rankings/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Finish' }));
 
     expect(emitted('submit')).toEqual([

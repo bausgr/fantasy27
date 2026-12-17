@@ -31,7 +31,8 @@ const teamId = Number(route.params.teamId);
 const store = useUserteamsStore();
 const team = useTeamDraft(() => teamId);
 const { state, draft, players, evaluation, played } = team;
-const { scores, load: loadScores } = useTeamScores(() => teamId);
+// Re-read while the page is read-only too (`readOnly` is defined below; the getter runs only after mount).
+const { scores, load: loadScores } = useTeamScores(() => teamId, () => readOnly.value && Boolean(state.value?.team.saved));
 
 useHead({ title: () => state.value?.team.name ?? 'My team' });
 
@@ -259,7 +260,7 @@ function moveFromCard(to: number) {
       <div class="flex flex-wrap items-center gap-3 mb-4">
         <h1 class="display font-bold text-4xl leading-none mr-auto">{{ state.team.name }}</h1>
         <span v-if="team.dirty.value && team.canEdit.value" class="text-sm font-semibold text-[#f2d16b]">Unsaved changes</span>
-        <button v-if="neverSaved && team.canTrade.value" type="button" class="btn btn-ghost" @click="randomTeam">Random team</button>
+        <button v-if="neverSaved && team.canTrade.value" type="button" class="btn btn-ghost" :disabled="!market" @click="randomTeam">Random team</button>
         <button
           v-if="team.canEdit.value"
           type="button"

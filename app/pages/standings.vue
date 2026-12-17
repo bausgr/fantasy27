@@ -49,7 +49,7 @@ const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
     <p v-if="error" role="alert" class="slab p-6 text-(--bad) font-semibold">{{ error }}</p>
     <p v-else-if="loading && !data" role="status" class="slab p-6 text-(--muted)">Loading the standings…</p>
     <template v-else-if="data">
-      <div class="slab relative overflow-x-auto scroll-x">
+      <div class="slab relative overflow-x-auto scroll-x" tabindex="0" role="region" aria-label="Standings table, scrolls sideways">
         <table class="w-full text-sm border-collapse">
           <caption class="sr-only">
             EuroLeague standings: games played, wins, losses, win percentage, points for and against, home, away and overtime records, last 10 games, streak

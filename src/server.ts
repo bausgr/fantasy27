@@ -46,8 +46,11 @@ const app: Express = createApp({ dev, frontend: dev ? await viteFrontend() : bui
 // `||`, not `??`: an empty PORT= (as in .env.example) would otherwise become port 0, a random port.
 // The Nuxt player app listens on 3000 and forwards /api and /admin here.
 const port = Number(process.env['PORT'] || 3001);
-app.listen(port, () => {
-  console.log(`Fantasy27 API and admin running at http://localhost:${port}${dev ? ' (development)' : ''}`);
+// Loopback only by default: off Vercel, Nuxt on the same machine is the one way in (it sets X-Forwarded-For, which
+// Express trusts from loopback). API_HOST=0.0.0.0 (or another address) opens it up on purpose.
+const host = process.env['API_HOST'] || '127.0.0.1';
+app.listen(port, host, () => {
+  console.log(`Fantasy27 API and admin running at http://${host}:${port}${dev ? ' (development)' : ''}`);
   // The Turn engine's clock (lock, live scores, Check live scores, reminders): every 15 s, one server at a time.
   if (tickerEnabled()) {
     startTicker();

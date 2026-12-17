@@ -8,6 +8,8 @@ coverage/
 .nuxt
 .output
 .playwright-mcp/
+playwright-report/
+test-results/
 .claude/settings.local.json
 
 # Planning docs and third-party references: kept local, not published

@@ -79,4 +79,53 @@ describe('player app API client', () => {
 
     await expect(apiRequest('/api/public/teams')).rejects.toMatchObject({ status: 0, message: expect.stringContaining('Could not reach') });
   });
+
+  it('fetches the first CSRF cookie once for concurrent POSTs', async () => {
+    let healthCalls = 0;
+    const headers: Array<string | null> = [];
+    server.use(
+      http.get(url('/api/health'), async () => {
+        healthCalls += 1;
+        document.cookie = `csrf_token=${CSRF}; path=/`;
+        return HttpResponse.json({ status: 'ok' });
+      }),
+      http.post(url('/api/contact'), ({ request }) => {
+        headers.push(request.headers.get('x-csrf-token'));
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+
+    await Promise.all([apiRequest('/api/contact', { method: 'POST', body: {} }), apiRequest('/api/contact', { method: 'POST', body: {} })]);
+
+    expect(healthCalls).toBe(1);
+    expect(headers).toEqual([CSRF, CSRF]);
+  });
+
+  it('sends a refused POST once more when the CSRF cookie changed meanwhile, and only then', async () => {
+    const NEW = 'n'.repeat(43);
+    document.cookie = `csrf_token=${CSRF}; path=/`;
+    const headers: Array<string | null> = [];
+    server.use(
+      http.post(url('/api/contact'), ({ request }) => {
+        const header = request.headers.get('x-csrf-token');
+        headers.push(header);
+        if (header === NEW) return HttpResponse.json({ ok: true });
+        // A late response of another request replaced the cookie: the server refuses the old token.
+        document.cookie = `csrf_token=${NEW}; path=/`;
+        return HttpResponse.json({ error: 'Invalid or missing CSRF token. Reload the page and try again.' }, { status: 403 });
+      }),
+    );
+
+    await expect(apiRequest('/api/contact', { method: 'POST', body: {} })).resolves.toEqual({ ok: true });
+    expect(headers).toEqual([CSRF, NEW]);
+
+    // Same cookie: a real refusal, not sent again.
+    headers.length = 0;
+    server.use(http.post(url('/api/contact'), ({ request }) => {
+      headers.push(request.headers.get('x-csrf-token'));
+      return HttpResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }));
+    await expect(apiRequest('/api/contact', { method: 'POST', body: {} })).rejects.toMatchObject({ status: 403 });
+    expect(headers).toEqual([NEW]);
+  });
 });

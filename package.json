@@ -17,6 +17,8 @@
     "lint": "eslint .",
     "test": "vitest run --project \"!db\"",
     "test:db": "vitest run --project db",
+    "test:e2e": "tsx e2e/db-setup.ts && playwright test",
+    "test:e2e:prod": "tsx e2e/db-setup.ts && node scripts/e2e-prod.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
@@ -52,7 +54,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.0",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/user-event": "^14.6.14",
     "@testing-library/vue": "^8.1.0",

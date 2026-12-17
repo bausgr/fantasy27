@@ -5,6 +5,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../src/generated/prisma/client.js';
+import { resetCleanupClock } from '../src/engine/cleanup.js';
 import { clearMemoryCache } from '../src/lib/cache.js';
 import { stubFrontend } from './helpers.js';
 
@@ -326,6 +327,36 @@ describe('GET /api/cron/tick', () => {
     expect(res.status).toBe(200);
     expect(await json(res)).toEqual({ skipped: null, locked: null, live: null, checkLiveScores: false, reminders: 0, errors: 0 });
     expect(sqlText()[0]).toContain('pg_try_advisory_xact_lock');
+  });
+
+  it('runs the hourly clean-up after the tick, once per hour', async () => {
+    process.env.CRON_SECRET = SECRET;
+    resetCleanupClock();
+    const deletes = { refreshToken: vi.fn(async () => ({ count: 2 })), emailToken: vi.fn(async () => ({ count: 0 })), user: vi.fn(async () => ({ count: 1 })) };
+    for (const [name, fn] of Object.entries(deletes)) db[name] = { ...(db[name] ?? model()), deleteMany: fn } as never;
+    const info = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      expect((await call('GET', '/api/cron/tick', undefined, undefined, { authorization: `Bearer ${SECRET}` })).status).toBe(200);
+      expect((await call('GET', '/api/cron/tick', undefined, undefined, { authorization: `Bearer ${SECRET}` })).status).toBe(200);
+      for (const fn of Object.values(deletes)) expect(fn).toHaveBeenCalledTimes(1);
+      expect(info).toHaveBeenCalledWith('Clean-up: 2 expired session(s), 0 old email link(s), 1 unverified sign-up(s) deleted');
+    } finally {
+      info.mockRestore();
+    }
+  });
+
+  it('logs a failing clean-up and still answers the tick', async () => {
+    process.env.CRON_SECRET = SECRET;
+    resetCleanupClock();
+    db['refreshToken'] = { ...model(), deleteMany: vi.fn(async () => { throw new Error('connection lost\nstack'); }) } as never;
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const res = await call('GET', '/api/cron/tick', undefined, undefined, { authorization: `Bearer ${SECRET}` });
+      expect(res.status).toBe(200);
+      expect(error).toHaveBeenCalledWith('Clean-up failed:', 'connection lost');
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it('is not a POST route (Vercel Cron calls GET)', async () => {

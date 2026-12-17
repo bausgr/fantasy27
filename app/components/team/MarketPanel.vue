@@ -111,7 +111,8 @@ defineExpose({ focusSearch });
     <ul class="max-h-[820px] overflow-y-auto divide-y divide-(--line)" aria-label="Player list">
       <li v-if="market && !shown.length" class="p-6 text-(--muted)">No players match these filters. Clear the search or change a filter.</li>
       <li v-for="p in shown" :key="p.id" class="flex items-center gap-3 px-4 py-2.5" :class="{ 'bg-(--panel-2)': inTeam.has(p.id) }">
-        <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer" :aria-label="`Open ${fullName(p)} player card`" @click="emit('open', p)">
+        <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer" @click="emit('open', p)">
+          <span class="sr-only">{{ 'Open player card: ' }}</span>
           <PlayerPhoto :url="p.headshotUrl" :label="p.position" size="md" />
           <span class="min-w-0">
             <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate">{{ fullName(p) }}</span><HotBadge v-if="p.hot" small /></span>

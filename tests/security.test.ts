@@ -282,3 +282,47 @@ describe('vercel deployment', () => {
     expect(headers.find((h) => h.key === 'X-Content-Type-Options')?.value).toBe('nosniff');
   });
 });
+
+describe('per-account sign-in limit', () => {
+  // The limiter as create-app mounts it, on a tiny app whose "login" answers 401 unless the password is "right".
+  async function accountApp(limit: number) {
+    const express = (await import('express')).default;
+    const { accountLimitKey, createLimiter } = await import('../src/lib/security.js');
+    const app = express();
+    app.use(express.json());
+    app.post(
+      '/login',
+      createLimiter({ name: 'login-account-test', windowMs: 60_000, limit, key: accountLimitKey, skip: (req) => accountLimitKey(req) === '', countStatus: 401 }),
+      (req, res) => {
+        res.status((req.body as { password?: string }).password === 'right' ? 200 : 401).json({});
+      },
+    );
+    const s = app.listen(0);
+    await new Promise((resolve) => s.once('listening', resolve));
+    return { s, url: `http://127.0.0.1:${(s.address() as AddressInfo).port}/login` };
+  }
+  const login = (url: string, body: object) =>
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  it('counts wrong passwords per email (case and spaces folded), not successes or other emails', async () => {
+    const { s, url } = await accountApp(3);
+    try {
+      expect((await login(url, { email: 'a@x.gr', password: 'right' })).status).toBe(200);
+      for (let i = 0; i < 3; i++) expect((await login(url, { email: ' A@X.gr ', password: 'no' })).status).toBe(401);
+      expect((await login(url, { email: 'a@x.gr', password: 'right' })).status).toBe(429);
+      expect((await login(url, { email: 'b@x.gr', password: 'no' })).status).toBe(401);
+      expect((await login(url, { password: 'no' })).status).toBe(401);
+    } finally {
+      await stop(s);
+    }
+  });
+
+  it('keys by a SHA-256 hash, never the email itself', async () => {
+    const { accountLimitKey } = await import('../src/lib/security.js');
+    const key = accountLimitKey({ body: { email: ' A@X.gr' } } as never);
+    expect(key).toMatch(/^[0-9a-f]{64}$/);
+    expect(key).toBe(accountLimitKey({ body: { email: 'a@x.gr' } } as never));
+    expect(accountLimitKey({ body: { email: 7 } } as never)).toBe('');
+    expect(accountLimitKey({ body: undefined } as never)).toBe('');
+  });
+});

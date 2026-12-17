@@ -21,7 +21,7 @@ import { jobsRouter } from './jobs/routes.js';
 import { baseUrl } from './lib/app-url.js';
 import { assertEmailConfig } from './lib/email/index.js';
 import { AppError } from './lib/errors.js';
-import { createLimiter, csrfProtection, issueCsrfCookie, securityHeaders } from './lib/security.js';
+import { accountLimitKey, createLimiter, csrfProtection, issueCsrfCookie, securityHeaders } from './lib/security.js';
 import { playersRouter } from './players/routes.js';
 import { publicContactRouter } from './public/contact-routes.js';
 import { publicGameRouter } from './public/game-routes.js';
@@ -117,6 +117,21 @@ export function createApp(options: AppOptions = {}) {
     next();
   });
   app.use(express.json({ limit: '100kb' }));
+  // Per account, after body parsing (it needs the email): 20 wrong passwords an hour for one email, whatever the
+  // IP, so guessing spread over many addresses is slowed too. Only 401s count: signing in successfully never uses
+  // up the allowance. The key is a hash: no email in Redis.
+  app.post(
+    '/api/auth/login',
+    createLimiter({
+      name: 'login-account',
+      windowMs: 60 * 60_000,
+      limit: 20,
+      key: accountLimitKey,
+      skip: (req) => accountLimitKey(req) === '',
+      countStatus: 401,
+      message: 'Too many sign-in attempts for this account. Try again in an hour.',
+    }),
+  );
   app.use(cookieParser());
   app.use(issueCsrfCookie);
   app.use('/api', csrfProtection);

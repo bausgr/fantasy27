@@ -44,7 +44,8 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
     </button>
   </li>
   <li v-else class="flex items-center gap-2 bg-(--panel) px-3 py-2 min-h-16" :class="{ 'token-picked': picked, 'token-target': target, 'token-over': over, 'token-grab': canEdit && !played && place.role !== 'COACH' }" :data-slot="place.slot">
-    <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer" :aria-label="`Open ${fullName(player)} player card`" @click="emit('open', player)">
+    <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer" @click="emit('open', player)">
+      <span class="sr-only">{{ `Open player card: ${fullName(player)}, ` }}</span>
       <PlayerPhoto :url="player.headshotUrl" :label="place.position" size="sm" />
       <span class="min-w-0 flex-1">
         <span class="flex items-center gap-1.5 font-semibold min-w-0">
