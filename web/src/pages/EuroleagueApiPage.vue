@@ -74,15 +74,14 @@ const resultText = (job: Job) =>
   <p v-if="loadError" class="card p-4 text-sm text-rose-800" role="alert">{{ loadError }}</p>
   <div class="grid gap-4 md:grid-cols-2">
     <section v-for="item in cards" :key="item.part" class="card space-y-3 p-5" :aria-labelledby="`el-${item.part}`">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="min-w-0">
-          <h2 :id="`el-${item.part}`" class="font-semibold text-slate-900">{{ item.title }}</h2>
-          <p class="mt-1 text-sm text-slate-600">{{ item.text }}</p>
-        </div>
-        <button type="button" class="btn-primary" :aria-label="`Run ${item.title}`" :disabled="starting === item.part" @click="run(item.part)">
+      <!-- Title and Run on one row in every card, the text below at full width (the same layout whatever its length). -->
+      <div class="flex items-center justify-between gap-3">
+        <h2 :id="`el-${item.part}`" class="min-w-0 font-semibold text-slate-900">{{ item.title }}</h2>
+        <button type="button" class="btn-primary shrink-0" :aria-label="`Run ${item.title}`" :disabled="starting === item.part" @click="run(item.part)">
           <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i>Run
         </button>
       </div>
+      <p class="text-sm text-slate-600">{{ item.text }}</p>
       <JobProgress :job-id="jobs[item.part] ?? null" :label="item.title" @finished="finished(item.title, $event)" />
       <div class="text-sm text-slate-700">
         <template v-if="item.last">

@@ -79,6 +79,40 @@ function jobFinished(finished: Job) {
 const fetchLive = () => startJob('/api/engine/live-fetch', 'Fetch live scores', 'live');
 const refetch = (g: EngineGame) => startJob(`/api/engine/refetch-final/${encodeURIComponent(g.gameCode)}`, `Re-fetch final stats of ${g.home.code}–${g.away.code}`, 'refetch');
 
+// Mark final: for a game the API never reports as played (after the lock, tipped off, not final yet).
+const canMarkFinal = (g: EngineGame) =>
+  (data.value?.status === 'GAME_LOCKED' || data.value?.status === 'CHECK_LIVE_SCORES') &&
+  g.outcome === 'PLAYED' &&
+  !g.finalAt &&
+  !!g.tipOffAt &&
+  new Date(g.tipOffAt).getTime() <= Date.now();
+const markTarget = ref<EngineGame | null>(null);
+const markOpen = ref(false);
+const mark = useSubmit();
+function askMarkFinal(g: EngineGame) {
+  mark.reset();
+  markTarget.value = g;
+  markOpen.value = true;
+}
+async function confirmMarkFinal() {
+  const g = markTarget.value;
+  if (!g) return;
+  const result = await mark.run(() => api(`/api/engine/mark-final/${encodeURIComponent(g.gameCode)}`, { method: 'POST' }));
+  if (!result.ok) return;
+  markOpen.value = false;
+  toast.show(`${g.home.code}–${g.away.code} marked final. Its final stats come after the grace period, or use Re-fetch final stats.`);
+  void load();
+}
+const markText = computed(() => {
+  const g = markTarget.value;
+  if (!g) return '';
+  return (
+    `Use this only when ${g.home.code}–${g.away.code} is over but the EuroLeague API never reports it as final. ` +
+    'Once every game is final, the Turn moves to Check live scores. The final stats are fetched after the grace period, or at once with Re-fetch final stats. ' +
+    'If the API has no box score for this game at all, mark it Postponed or Cancelled in Rounds and turns instead.'
+  );
+});
+
 const completeLabel = computed(() => (data.value?.lastRound ? 'Complete Turn and Round' : 'Complete Turn'));
 const confirmOpen = ref(false);
 const complete = useSubmit();
@@ -195,8 +229,11 @@ async function confirmReset() {
                 <p v-if="g.lastPolledAt" class="text-slate-600">Fetched {{ formatDateTime(g.lastPolledAt) }}</p>
               </td>
               <td class="td text-right">
-                <button v-if="g.outcome === 'PLAYED' && g.finalAt" type="button" class="btn-secondary h-9" :disabled="starting" @click="refetch(g)">
-                  Re-fetch final stats<span class="sr-only"> of {{ g.home.code }}–{{ g.away.code }}</span>
+                <button v-if="g.outcome === 'PLAYED' && g.finalAt" type="button" class="btn-secondary h-9" :aria-label="`Re-fetch final stats of ${g.home.code}–${g.away.code}`" :disabled="starting" @click="refetch(g)">
+                  Re-fetch final stats
+                </button>
+                <button v-else-if="canMarkFinal(g)" type="button" class="btn-secondary h-9" :aria-label="`Mark final ${g.home.code}–${g.away.code}`" :disabled="starting" @click="askMarkFinal(g)">
+                  Mark final
                 </button>
               </td>
             </tr>
@@ -243,6 +280,16 @@ async function confirmReset() {
         <button type="submit" class="btn-danger" :disabled="reset.saving.value || resetWord !== 'RESET'">Reset to Round 1</button>
       </template>
     </ModalDialog>
+
+    <ConfirmDialog
+      v-model:open="markOpen"
+      :title="markTarget ? `Mark ${markTarget.home.code}–${markTarget.away.code} final?` : 'Mark final?'"
+      :message="markText"
+      confirm-label="Mark final"
+      :busy="mark.saving.value"
+      :error="mark.message.value"
+      @confirm="confirmMarkFinal"
+    />
 
     <ConfirmDialog
       v-model:open="confirmOpen"

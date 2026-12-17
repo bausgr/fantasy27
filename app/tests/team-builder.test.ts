@@ -386,16 +386,36 @@ describe('team builder, Phase 6', () => {
       http.get(url('/api/public/game-state'), () => HttpResponse.json({ status: 'SUBS_OPEN', statusChangedAt: null, round: null, turn: null, liveGames: 0, firstGame: null, sponsor: null })),
       http.get(url('/api/userteams/7'), () => HttpResponse.json(savedState({ status: 'SUBS_OPEN' }))),
     );
-    // A read asked while the first one is still on its way shares that first answer: send the event until a fresh
-    // read comes back.
-    await waitFor(
-      () => {
-        document.dispatchEvent(new Event('visibilitychange'));
-        expect(document.querySelector('.token-grab')).not.toBeNull();
-      },
-      { timeout: 3000 },
-    );
+    // One event is enough: a read asked while the first one is still on its way is queued after it.
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(document.querySelector('.token-grab')).not.toBeNull(), { timeout: 3000 });
     expect(screen.queryByText(/Final scores being checked\./)).toBeNull();
+  });
+
+  it('says so when the game moves on and drops unsaved changes (also without Redis)', async () => {
+    const user = userEvent.setup();
+    show(savedState({ status: 'SUBS_OPEN', draftsKept: false }));
+    expect(await screen.findByText('Unsaved changes are lost if you leave this page.')).toBeTruthy();
+    await user.click((await screen.findAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` }))[0]!);
+    await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
+    expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
+
+    // The Turn locks elsewhere (the server's game state); the page loads the team again, without the swap.
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json({ status: 'GAME_LOCKED', statusChangedAt: null, round: null, turn: null, liveGames: 0, firstGame: null, sponsor: null })),
+      http.get(url('/api/userteams/7'), () => HttpResponse.json(savedState({ status: 'GAME_LOCKED', draftsKept: false }))),
+    );
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect((await screen.findAllByText('The game moved on to Game locked: your unsaved changes were dropped.')).length).toBeGreaterThan(0);
+  });
+
+  it('says so when a Save elsewhere replaces unsaved changes in the same window', async () => {
+    const user = userEvent.setup();
+    show(savedState({ status: 'SUBS_OPEN' }));
+    await user.click((await screen.findAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` }))[0]!);
+    server.use(http.put(url('/api/userteams/7/draft'), () => HttpResponse.json({ error: 'Your team was changed elsewhere. Reload it.' }, { status: 409 })));
+    await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
+    expect((await screen.findAllByText('Your team changed on another page or device: your unsaved changes were dropped.', {}, { timeout: 3000 })).length).toBeGreaterThan(0);
   });
 
   it('turns read-only at the lock second without a reload', async () => {

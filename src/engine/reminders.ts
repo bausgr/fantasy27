@@ -5,7 +5,7 @@
 // emails go out after the tick's transaction, within a time budget, so a slow or failing Brevo never holds up the
 // lock, the live polls or Check live scores. An email that couldn't be sent gives its row back (with the rest of the
 // batch), and reminders pause for a few minutes before a later tick tries those users again (until the lock).
-import type { Db } from '../db.js';
+import type { Db, DbClient } from '../db.js';
 import { DEFAULT_COMPETITION, TURN_TIME_ZONE } from '../game/rules.js';
 import { baseUrl } from '../lib/app-url.js';
 import { sendEmail } from '../lib/email/index.js';
@@ -48,7 +48,7 @@ export function formatDeadline(lockAt: Date): string {
  * Claims the next batch of reminders for the current Round, if its first lock is less than 24 h away: writes their
  * log rows (so no other tick picks them) and returns them for deliverRoundReminders. Fast: no email here.
  */
-export async function claimRoundReminders(db: Db, now: Date = new Date(), batch: number = REMINDER_BATCH): Promise<ReminderBatch | null> {
+export async function claimRoundReminders(db: DbClient, now: Date = new Date(), batch: number = REMINDER_BATCH): Promise<ReminderBatch | null> {
   // The pause is wall-clock time since the failed send (not the tick's `now`).
   if (Date.now() < pausedUntil) return null;
   const settings = await db.gameSettings.findUnique({

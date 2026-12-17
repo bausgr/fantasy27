@@ -110,6 +110,28 @@ describe('useGameState', () => {
     await flush();
     expect(calls).toBe(4);
   });
+
+  it('reads again after a request that was running when the tab came back, so the new status shows at once', async () => {
+    let release: (() => void) | undefined;
+    let status = 'TRADES_OPEN';
+    server.use(
+      http.get(url('/api/public/game-state'), async () => {
+        calls += 1;
+        const answer = status; // the status when the request reached the server
+        if (calls === 1) await new Promise<void>((resolve) => (release = resolve));
+        return HttpResponse.json({ status: answer, statusChangedAt: null, round: null, turn: null, firstGame: null, sponsor: null });
+      }),
+    );
+    render(Host);
+    await vi.waitFor(() => expect(release).toBeDefined());
+    // The lock happens while the first request is still on its way; the tab comes back twice meanwhile.
+    status = 'GAME_LOCKED';
+    document.dispatchEvent(new Event('visibilitychange'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    release!();
+    expect(await screen.findByText('GAME_LOCKED')).toBeTruthy();
+    expect(calls).toBe(2); // one extra read, not one per call
+  });
 });
 
 describe('useCountdown', () => {

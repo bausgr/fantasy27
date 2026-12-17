@@ -1,10 +1,10 @@
 // The engine's SQL functions (migration turn_engine), called with parameterized $queryRaw. Each call is one
 // statement, so each runs in one transaction: a failed completion leaves nothing half-written.
-import type { Db } from '../db.js';
+import type { Db, DbClient } from '../db.js';
 import { invalidate } from '../lib/cache.js';
 
 /** Locks a Turn (statuses and lineup snapshots). Idempotent. Returns the number of new snapshots. */
-export async function lockTurn(db: Db, turnId: number): Promise<number> {
+export async function lockTurn(db: DbClient, turnId: number): Promise<number> {
   const [row] = await db.$queryRaw<{ n: number }[]>`SELECT f27_lock_turn(${turnId}::int) AS n`;
   return Number(row?.n ?? 0);
 }

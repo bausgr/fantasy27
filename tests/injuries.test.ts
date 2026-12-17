@@ -5,7 +5,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tickSteps, runTick } from '../src/engine/tick.js';
+import { tickClaims, runTick } from '../src/engine/tick.js';
 import { createFetchHtml } from '../src/injuries/fetch.js';
 import { matchClub, matchPlayer, normalizeName } from '../src/injuries/match.js';
 import { parseInjuryReport } from '../src/injuries/parse.js';
@@ -360,7 +360,7 @@ describe('the tick: injuries', () => {
   });
 
   it('claims a run in an open status when the interval has passed', async () => {
-    const result = await tickSteps(asDb(), createFakeApi({}), NOW);
+    const result = await tickClaims(asDb(), NOW);
     expect(result.injuryDue).toBe(true);
     const claim = fake().gameSettings.updateMany.mock.calls.at(-1)![0] as { where: { OR: unknown[] }; data: unknown };
     expect(claim.data).toEqual({ injuryLastRunAt: NOW });
@@ -369,15 +369,15 @@ describe('the tick: injuries', () => {
 
   it('claims nothing when another server already ran it, when off, when locked or past the lock time', async () => {
     fake().gameSettings.updateMany.mockResolvedValue({ count: 0 });
-    expect((await tickSteps(asDb(), createFakeApi({}), NOW)).injuryDue).toBeUndefined();
+    expect((await tickClaims(asDb(), NOW)).injuryDue).toBeUndefined();
     fake().gameSettings.updateMany.mockResolvedValue({ count: 1 });
     settings = { ...settings, injuryScraperEnabled: false };
-    expect((await tickSteps(asDb(), createFakeApi({}), NOW)).injuryDue).toBeUndefined();
+    expect((await tickClaims(asDb(), NOW)).injuryDue).toBeUndefined();
     settings = { ...settings, injuryScraperEnabled: true, status: 'CHECK_LIVE_SCORES', liveEnabled: false };
-    expect((await tickSteps(asDb(), createFakeApi({}), NOW)).injuryDue).toBeUndefined();
+    expect((await tickClaims(asDb(), NOW)).injuryDue).toBeUndefined();
     settings = { ...settings, status: 'SUBS_OPEN', currentTurn: { id: 7, lockAt: NOW } };
     fake().$queryRaw.mockResolvedValue([{ n: 0 }]);
-    expect((await tickSteps(asDb(), createFakeApi({}), NOW)).injuryDue).toBeUndefined();
+    expect((await tickClaims(asDb(), NOW)).injuryDue).toBeUndefined();
   });
 
   it('runs the claimed run after the advisory lock and reports it', async () => {
