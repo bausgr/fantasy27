@@ -27,6 +27,8 @@ export function gameForm(game: Game | null): GameForm {
     homeScore: text(game?.homeScore),
     awayScore: text(game?.awayScore),
     overtimes: text(game?.overtimes ?? 0),
+    homeOtPoints: text(game?.homeOtPoints ?? 0),
+    awayOtPoints: text(game?.awayOtPoints ?? 0),
   };
 }
 

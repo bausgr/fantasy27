@@ -76,6 +76,7 @@ const player: GamePlayer = {
   active: true,
   availabilityStatus: 'DOUBTFUL',
   availabilityUpdatedAt: null,
+  availabilitySource: 'SCRAPER',
   availability: { value: 25, label: 'Doubtful' },
   locked: false,
   addedRoundId: null,

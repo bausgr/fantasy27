@@ -169,6 +169,16 @@ describe('rate limiting', () => {
       expect((await fetch(`${url}/api/public/market`)).status).toBe(429);
     }));
 
+  it('throttles Stats, Standings and Schedule after 60 requests a minute (one counter)', () =>
+    withApp(async (url) => {
+      const statuses: number[] = [];
+      // An unknown path under /api/public/stats answers 404 without a database read, and still counts.
+      for (let i = 0; i < 60; i++) statuses.push((await fetch(`${url}/api/public/stats/nope-${i}`)).status);
+      expect(statuses.every((s) => s === 404)).toBe(true);
+      expect((await fetch(`${url}/api/public/standings`)).status).toBe(429);
+      expect((await fetch(`${url}/api/public/schedule`)).status).toBe(429);
+    }));
+
   it('counts routes with a limiter of their own only there, not against the whole API', () =>
     withApp(async (url) => {
       // 60 cards and 120 drafts stay under their own limits; counted twice they would bring the next 121

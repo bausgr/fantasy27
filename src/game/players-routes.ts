@@ -156,7 +156,12 @@ gamePlayersRouter.patch('/:id', async (req, res) => {
   const stored = await prisma.player.findUnique({ where: { id: id.data }, select: { availabilityStatus: true } });
   if (!stored) throw new NotFound('Game player not found.');
   const availabilityChanged = body.availabilityStatus !== undefined && body.availabilityStatus !== stored.availabilityStatus;
-  const data = { ...body, ...(availabilityChanged && { availabilityUpdatedAt: new Date() }), locked: true };
+  // A status set by hand sticks: the injury scraper leaves ADMIN players alone until they are handed back.
+  const data = {
+    ...body,
+    ...(availabilityChanged && { availabilityUpdatedAt: new Date(), availabilitySource: 'ADMIN' as const }),
+    locked: true,
+  };
   try {
     if (ifNoPrice) {
       // One conditional write, so a price set meanwhile (another admin, a stale list, the import) is never overwritten.

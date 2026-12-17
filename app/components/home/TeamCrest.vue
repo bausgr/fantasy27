@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 
-const props = defineProps<{ code: string; url: string | null }>();
+const props = withDefaults(defineProps<{ code: string; url: string | null; size?: string }>(), { size: 'w-9 h-9' });
 const broken = ref(false);
 watch(
   () => props.url,
@@ -11,6 +11,6 @@ watch(
 </script>
 
 <template>
-  <img v-if="url && !broken" :src="url" alt="" class="w-9 h-9 object-contain shrink-0" loading="lazy" decoding="async" @error="broken = true" />
-  <span v-else class="crest-fallback w-9 h-9 shrink-0" aria-hidden="true">{{ code }}</span>
+  <img v-if="url && !broken" :src="url" alt="" :class="size" class="object-contain shrink-0" loading="lazy" decoding="async" @error="broken = true" />
+  <span v-else :class="size" class="crest-fallback shrink-0" aria-hidden="true">{{ code }}</span>
 </template>

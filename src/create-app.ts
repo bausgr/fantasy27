@@ -16,6 +16,7 @@ import { gamePlayersRouter } from './game/players-routes.js';
 import { roundsRouter, turnsRouter } from './game/rounds-routes.js';
 import { gameSettingsRouter } from './game/settings-routes.js';
 import { gamesRouter } from './games/routes.js';
+import { injuriesAdminRouter } from './injuries/admin-routes.js';
 import { jobsRouter } from './jobs/routes.js';
 import { baseUrl } from './lib/app-url.js';
 import { assertEmailConfig } from './lib/email/index.js';
@@ -26,6 +27,7 @@ import { publicContactRouter } from './public/contact-routes.js';
 import { publicGameRouter } from './public/game-routes.js';
 import { marketRouter } from './public/market-routes.js';
 import { rankingsRouter } from './public/rankings-routes.js';
+import { statsRouter } from './public/stats-routes.js';
 import { publicRouter } from './public/routes.js';
 import { rostersRouter } from './rosters/routes.js';
 import { statLinesRouter } from './stat-lines/routes.js';
@@ -64,9 +66,10 @@ export function createApp(options: AppOptions = {}) {
   // matching (case, trailing slash, sub-paths) decides both alike.
   const MARKET_PATHS = ['/api/public/market', '/api/public/players'];
   const RANKINGS_PATHS = ['/api/public/rankings', '/api/userteam-views'];
+  const STATS_PATHS = ['/api/public/stats', '/api/public/standings', '/api/public/schedule'];
   const CRON_PATHS = ['/api/cron'];
   const EDIT_PATHS = ['/api/userteams/:id/draft', '/api/userteams/:id/save'];
-  app.use([...MARKET_PATHS, ...RANKINGS_PATHS, ...CRON_PATHS, ...EDIT_PATHS], (_req, res, next) => {
+  app.use([...MARKET_PATHS, ...RANKINGS_PATHS, ...STATS_PATHS, ...CRON_PATHS, ...EDIT_PATHS], (_req, res, next) => {
     res.locals.ownLimiter = true;
     next();
   });
@@ -102,6 +105,9 @@ export function createApp(options: AppOptions = {}) {
   app.use(MARKET_PATHS, createLimiter({ name: 'market', windowMs: 60_000, limit: 60 }));
   // Rankings (public, a search box) and team views: 60 a minute per IP; the cron tick: 10 a minute.
   app.use(RANKINGS_PATHS, createLimiter({ name: 'rankings', windowMs: 60_000, limit: 60 }));
+  // Stats, Standings and Schedule (public; the season stats payload is the heaviest build on a cache miss): 60 a
+  // minute per IP. A page reads each once, and the stats store keeps its copy fresh for 60 s.
+  app.use(STATS_PATHS, createLimiter({ name: 'stats', windowMs: 60_000, limit: 60 }));
   app.use(CRON_PATHS, createLimiter({ name: 'cron', windowMs: 60_000, limit: 10 }));
   // Drafts are sent at most once a second while a player edits; saves are rare. One counter for both.
   app.use(EDIT_PATHS, createLimiter({ name: 'userteam-edit', windowMs: 60_000, limit: 120 }));
@@ -128,6 +134,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/public', publicContactRouter);
   app.use('/api/public', marketRouter);
   app.use('/api/public', rankingsRouter);
+  app.use('/api/public', statsRouter);
   app.use('/api/userteam-views', teamViewRouter);
   app.use('/api/cron', cronRouter);
   app.use('/api/userteams', userteamsRouter);
@@ -150,6 +157,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/admin-userteams', adminUserteamsRouter);
   app.use('/api/engine', engineAdminRouter);
   app.use('/api/euroleague-sync', syncAdminRouter);
+  app.use('/api/injuries', injuriesAdminRouter);
 
   // Unknown API routes return JSON, not the static 404 page.
   app.use('/api', (_req, res) => {

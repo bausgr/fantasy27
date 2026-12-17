@@ -3,13 +3,16 @@
 //   2. games on (Game locked or Check live scores), live switch on, poll interval gone → fetch the live games;
 //   3. every game of the Turn final → Check live scores;
 //   4. a Round's first lock less than 24 h away → claim the next batch of Round reminders; runTick sends it after
-//      the advisory lock is released, within a time budget, so emails never delay steps 1–3.
+//      the advisory lock is released, within a time budget, so emails never delay steps 1–3;
+//   5. injury scraper on, an open status (Trades open or Substitutions open) and its interval gone → claim a run
+//      (Phase 7); runTick fetches the report after the advisory lock, like the reminders.
 // Most ticks do nothing and take a few milliseconds. Only one runs at a time across servers: each tick holds a
 // Postgres transaction-level advisory lock, and a second server's tick finds it taken and skips.
 import type { Db } from '../db.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { allGamesFinal, pollLive, type LiveResult } from './live.js';
+import { runInjuries, type InjuryRunResult } from '../injuries/run.js';
 import { claimRoundReminders, deliverRoundReminders, type ReminderBatch } from './reminders.js';
 import { clearEngineCaches, lockTurn } from './sql.js';
 import { isLockedStatus, lockReached } from './status.js';
@@ -26,6 +29,9 @@ export interface TickResult {
   reminders?: number;
   /** Claimed in the tick, sent by runTick after the lock (not part of the result it returns). */
   reminderBatch?: ReminderBatch;
+  /** An injury run was claimed in the tick; runTick runs it after the lock. */
+  injuryDue?: boolean;
+  injuries?: InjuryRunResult;
   errors: string[];
 }
 
@@ -48,6 +54,8 @@ const loadSettings = (db: Db) =>
       liveEnabled: true,
       livePollMinutes: true,
       lastLivePollAt: true,
+      injuryScraperEnabled: true,
+      injuryScraperMinutes: true,
       currentTurn: { select: { id: true, lockAt: true } },
     },
   });
@@ -101,11 +109,33 @@ export async function tickSteps(db: Db, api: EuroleagueApi, now: Date = new Date
   // 4. Round reminders: claimed here, sent by runTick once the lock is released.
   const claimed = await step('reminders', result.errors, () => claimRoundReminders(db, now));
   if (claimed) result.reminderBatch = claimed;
+
+  // 5. Injuries: only while users can act on them (an open status before the lock). The claim moves
+  //    injury_last_run_at forward first, so a second server (or a slow run) never starts the same run twice. So the
+  //    panel's "Last run" shows the claim while the run is still going, and a crash after the claim waits a full
+  //    interval for the next try (Run now starts one at once). The run writes the time again when it ends.
+  const open = (settings.status === 'TRADES_OPEN' || settings.status === 'SUBS_OPEN') && !lockReached(settings.currentTurn?.lockAt, now);
+  if (settings.injuryScraperEnabled && open) {
+    const due = await step('injuries', result.errors, async () => {
+      const cutoff = new Date(now.getTime() - settings!.injuryScraperMinutes * MINUTE + 5_000);
+      const { count } = await db.gameSettings.updateMany({
+        where: { competition: DEFAULT_COMPETITION, injuryScraperEnabled: true, OR: [{ injuryLastRunAt: null }, { injuryLastRunAt: { lte: cutoff } }] },
+        data: { injuryLastRunAt: now },
+      });
+      return count > 0;
+    });
+    if (due) result.injuryDue = true;
+  }
   return result;
 }
 
 /** One tick under the advisory lock. A tick that finds the lock taken answers { skipped: 'busy' }. */
-export async function runTick(db: Db, api: EuroleagueApi, now: () => Date = () => new Date()): Promise<TickResult> {
+export async function runTick(
+  db: Db,
+  api: EuroleagueApi,
+  now: () => Date = () => new Date(),
+  deps: { runInjuries: (db: Db) => Promise<InjuryRunResult> } = { runInjuries: (d) => runInjuries(d) },
+): Promise<TickResult> {
   const result: TickResult = await db.$transaction(
     async (tx) => {
       const [row] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${TICK_LOCK_KEY}::bigint) AS locked`;
@@ -116,10 +146,15 @@ export async function runTick(db: Db, api: EuroleagueApi, now: () => Date = () =
     { maxWait: 10_000, timeout: 10 * MINUTE },
   );
   // The reminder emails, outside the transaction and its advisory lock (their log rows are already claimed).
-  const { reminderBatch, ...rest } = result;
+  const { reminderBatch, injuryDue, ...rest } = result;
   if (reminderBatch) {
     const sent = await step('reminders', rest.errors, () => deliverRoundReminders(db, reminderBatch));
     if (sent) rest.reminders = sent;
+  }
+  // The injury report, also outside the lock (a slow page never holds up the next tick's lock check).
+  if (injuryDue) {
+    const injuries = await step('injuries', rest.errors, () => deps.runInjuries(db));
+    if (injuries) rest.injuries = injuries;
   }
   return rest;
 }
@@ -133,6 +168,7 @@ export function describeTick(result: TickResult): string | null {
   }
   if (result.checkLiveScores) parts.push('all games final: Check live scores');
   if (result.reminders) parts.push(`${result.reminders} Round reminders`);
+  if (result.injuries) parts.push(`injuries: ${result.injuries.rows} rows, ${result.injuries.changed} changed`);
   if (result.errors.length > 0) parts.push(`errors: ${result.errors.join('; ')}`);
   return parts.length > 0 ? `Tick: ${parts.join(', ')}` : null;
 }

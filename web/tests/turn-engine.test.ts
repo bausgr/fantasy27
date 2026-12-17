@@ -261,6 +261,7 @@ describe('New players page', () => {
     active: true,
     availabilityStatus: 'READY',
     availabilityUpdatedAt: null,
+    availabilitySource: 'SCRAPER',
     availability: { value: 100, label: 'Ready' },
     locked: false,
     addedRoundId: 3,

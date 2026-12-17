@@ -11,11 +11,12 @@ export function fixtureLabel(fixtures: Record<string, MarketFixture[]> | undefin
   return games.map((g) => `T${g.turn} ${g.home ? 'v' : '@'} ${g.opponentCode}`).join(', ');
 }
 
-/** "Vezenkov" from "VEZENKOV" (names come upper-case from the EuroLeague feed). */
+/** "Vezenkov" from "VEZENKOV" (names come upper-case from the EuroLeague feed); "Walker IV" keeps its numeral. */
 export function displayName(name: string): string {
   return name
     .toLowerCase()
-    .replace(/(^|[\s'-])(\p{L})/gu, (_m, sep: string, ch: string) => sep + ch.toUpperCase());
+    .replace(/(^|[\s'-])(\p{L})/gu, (_m, sep: string, ch: string) => sep + ch.toUpperCase())
+    .replace(/\b(Ii|Iii|Iv)\b/g, (n) => n.toUpperCase());
 }
 
 export const shortName = (p: Pick<TeamPlayerView, 'surname'>) => displayName(p.surname);

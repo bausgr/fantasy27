@@ -235,7 +235,12 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
             <td class="td"><abbr :title="positionLabel[player.position]">{{ player.position }}</abbr></td>
             <td class="td text-right font-semibold text-slate-900">{{ credits(player.price) }}</td>
             <td class="td hidden text-right md:table-cell">{{ credits(player.initialValue) }}</td>
-            <td class="td hidden sm:table-cell"><AvailabilityBar :status="player.availabilityStatus" /></td>
+            <td class="td hidden sm:table-cell">
+              <AvailabilityBar :status="player.availabilityStatus" />
+              <p v-if="player.availabilitySource === 'ADMIN'" class="mt-1 text-xs text-slate-600">
+                <i class="fa-solid fa-hand" aria-hidden="true"></i> Set by hand
+              </p>
+            </td>
             <td class="td hidden whitespace-nowrap md:table-cell">
               <ToneBadge v-if="!player.active" tone="neutral" label="Inactive" class="mr-2" />
               <LockBadge :locked="player.locked" />
@@ -280,7 +285,12 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
       </FormField>
       <FormField v-model="form.price" label="Price (credits)" inputmode="decimal" hint="One decimal, e.g. 12.5" :error="save.errors.value['price']" />
       <FormField v-model="form.initialValue" label="Initial value (credits)" inputmode="decimal" :error="save.errors.value['initialValue']" />
-      <FormField label="Availability" :error="save.errors.value['availabilityStatus']" required>
+      <FormField
+        label="Availability"
+        hint="A change here sticks: the injury report leaves the player alone until you hand him back on Injuries."
+        :error="save.errors.value['availabilityStatus']"
+        required
+      >
         <template #default="{ id, invalid, describedBy }">
           <select :id="id" v-model="form.availabilityStatus" class="field" :aria-invalid="invalid || undefined" :aria-describedby="describedBy">
             <option v-for="a in AVAILABILITY" :key="a.value" :value="a.value">{{ a.label }}</option>

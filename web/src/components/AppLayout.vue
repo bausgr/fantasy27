@@ -30,6 +30,7 @@ const NAV = [
       { to: '/game-players', label: 'Game players', icon: 'fa-user-tag' },
       { to: '/new-players', label: 'New players', icon: 'fa-user-plus' },
       { to: '/missing-prices', label: 'Missing prices', icon: 'fa-tag' },
+      { to: '/injuries', label: 'Injuries', icon: 'fa-kit-medical' },
       { to: '/news', label: 'News', icon: 'fa-newspaper' },
       { to: '/prizes', label: 'Prizes', icon: 'fa-trophy' },
       { to: '/jobs', label: 'Jobs', icon: 'fa-list-check' },

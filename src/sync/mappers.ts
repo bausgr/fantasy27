@@ -218,15 +218,31 @@ export interface GameResult {
   homeScore: number | null;
   awayScore: number | null;
   overtimes: number;
+  homeOtPoints: number;
+  awayOtPoints: number;
   gameStatus: string | null;
+}
+
+type GameSide = Pick<ApiSeasonGame['local'], 'partials'>;
+
+/** Number of extra periods on either side (both sides list the same periods). */
+export function extraPeriodCount(local: GameSide, road: GameSide): number {
+  return Math.max(Object.keys(local.partials?.extraPeriods ?? {}).length, Object.keys(road.partials?.extraPeriods ?? {}).length);
+}
+
+/** Points one side scored in overtime: the sum of its extra periods (missing or null periods count 0). */
+export function overtimePoints(side: GameSide): number {
+  return Object.values(side.partials?.extraPeriods ?? {}).reduce<number>(
+    (sum, value) => sum + (typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : 0),
+    0,
+  );
 }
 
 /**
  * v2 games list item → result columns. Scores are null until the game is played (the API sends 0).
- * Overtimes = the number of extra periods either side has (both sides list the same periods).
+ * Overtimes = the number of extra periods; OT points = each side's points in them.
  */
 export function mapGameResult(item: ApiSeasonGame): GameResult {
-  const extra = (side: ApiSeasonGame['local']) => Object.keys(side.partials?.extraPeriods ?? {}).length;
   const score = (value: number | null | undefined) =>
     item.played && typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
   const tipOff = text(item.utcDate) === null ? null : new Date(item.utcDate!);
@@ -235,7 +251,9 @@ export function mapGameResult(item: ApiSeasonGame): GameResult {
     localTimeZone: typeof item.localTimeZone === 'number' ? Math.round(item.localTimeZone) : null,
     homeScore: score(item.local.score),
     awayScore: score(item.road.score),
-    overtimes: Math.max(extra(item.local), extra(item.road)),
+    overtimes: extraPeriodCount(item.local, item.road),
+    homeOtPoints: item.played ? overtimePoints(item.local) : 0,
+    awayOtPoints: item.played ? overtimePoints(item.road) : 0,
     gameStatus: text(item.gameStatus),
   };
 }
@@ -249,6 +267,8 @@ export function gameResultChanged(stored: GameResult, next: GameResult): boolean
     stored.homeScore !== next.homeScore ||
     stored.awayScore !== next.awayScore ||
     stored.overtimes !== next.overtimes ||
+    stored.homeOtPoints !== next.homeOtPoints ||
+    stored.awayOtPoints !== next.awayOtPoints ||
     stored.gameStatus !== next.gameStatus
   );
 }

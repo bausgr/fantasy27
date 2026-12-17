@@ -26,6 +26,8 @@ export interface GameForm {
   homeScore: string;
   awayScore: string;
   overtimes: string;
+  homeOtPoints: string;
+  awayOtPoints: string;
 }
 
 const form = defineModel<GameForm>({ required: true });
@@ -69,6 +71,8 @@ const timeZone = browserTimeZone();
     <FormField v-model="form.homeScore" label="Home score" type="number" :error="errors['homeScore']" />
     <FormField v-model="form.awayScore" label="Away score" type="number" :error="errors['awayScore']" />
     <FormField v-model="form.overtimes" label="Overtimes" type="number" hint="Number of extra periods" :error="errors['overtimes']" />
+    <FormField v-model="form.homeOtPoints" label="Home points in overtime" type="number" hint="Part of the home score; standings leave them out" :error="errors['homeOtPoints']" />
+    <FormField v-model="form.awayOtPoints" label="Away points in overtime" type="number" hint="Part of the away score; standings leave them out" :error="errors['awayOtPoints']" />
   </div>
   <fieldset class="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-700">
     <legend class="sr-only">Flags</legend>

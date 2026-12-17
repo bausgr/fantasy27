@@ -111,3 +111,21 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
 export function useApi() {
   return apiRequest;
 }
+
+/**
+ * GET of a public resource the caller keeps in memory, revalidated by ETag: sends If-None-Match when the caller holds
+ * a copy and returns null on 304 (that copy is current). No session refresh: public routes never answer 401.
+ */
+export async function apiRevalidate<T>(path: string, etag: string | null): Promise<{ data: T; etag: string | null } | null> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (etag) headers['If-None-Match'] = etag;
+  let res: Response;
+  try {
+    res = await fetch(absolute(path), { headers, credentials: 'same-origin' });
+  } catch {
+    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
+  }
+  if (res.status === 304) return null;
+  if (!res.ok) throw await toError(res);
+  return { data: (await res.json()) as T, etag: res.headers.get('ETag') };
+}
