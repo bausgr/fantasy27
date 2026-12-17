@@ -18,9 +18,19 @@ export function withTimeout<T>(promise: Promise<T>, ms: number = REDIS_TIMEOUT_M
 
 type RedisClient = ReturnType<typeof createClient>;
 let redisClient: Promise<RedisClient> | undefined;
+/** The connected client behind `redisClient`, to see whether it is still open. */
+let connected: RedisClient | undefined;
 
-/** One shared, lazily connected client per instance (reused across requests on Fluid compute). */
+/**
+ * One shared, lazily connected client per instance (reused across requests on Fluid compute). A client that gave
+ * up reconnecting (the strategy below returns an Error after 4 tries) is closed for good and emits no event, so
+ * it is dropped here and the next call connects again; otherwise every command would fail until a restart.
+ */
 export function getRedis(url: string): Promise<RedisClient> {
+  if (connected && !connected.isOpen) {
+    redisClient = undefined;
+    connected = undefined;
+  }
   redisClient ??= createClient({
     url,
     // Fail fast during an outage instead of queueing commands until the function times out.
@@ -33,6 +43,10 @@ export function getRedis(url: string): Promise<RedisClient> {
     // Without a listener node-redis crashes the process on connection errors; it reconnects itself.
     .on('error', (err: Error) => console.error('Redis error:', err.message))
     .connect()
+    .then((client) => {
+      connected = client as RedisClient;
+      return client;
+    })
     .catch((err: unknown) => {
       redisClient = undefined; // retry on the next request
       throw err;

@@ -73,7 +73,7 @@ body {
 .field[readonly] { color: var(--muted); background: var(--panel-2); }
 .field[aria-invalid='true'] { border-color: var(--bad); }
 .chip { min-width: 44px; min-height: 40px; background: var(--panel-2); color: var(--text); border: 0; font-family: 'Barlow Condensed'; font-weight: 700; font-size: 1rem; cursor: pointer; }
-.chip[aria-current='page'] { background: var(--orange); color: var(--on-orange); }
+.chip[aria-current='page'], .chip[aria-pressed='true'], .chip[aria-selected='true'] { background: var(--orange); color: var(--on-orange); }
 
 dialog { margin: auto; max-height: calc(100dvh - 24px); overflow-y: auto; padding: 0; border: 0; background: transparent; color: var(--text); max-width: min(640px, calc(100vw - 24px)); width: 100%; }
 dialog::backdrop { background: rgba(10, 6, 4, 0.78); }

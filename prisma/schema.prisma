@@ -261,6 +261,9 @@ model ElgGame {
   awayScore     Int?      @map("away_score")
   /// Number of extra periods (v2 partials.extraPeriods).
   overtimes     Int       @default(0)
+  /// Points each side scored in overtime (sum of v2 partials.extraPeriods). Standings leave them out of PTS+/PTS−.
+  homeOtPoints  Int       @default(0) @map("home_ot_points")
+  awayOtPoints  Int       @default(0) @map("away_ot_points")
   /// v2 game status as sent (e.g. "result", "confirmed").
   gameStatus    String?   @map("game_status")
   /// Set when this game's player stats were stored; null = not stored yet.
@@ -415,6 +418,12 @@ enum AvailabilityStatus {
   OUT
 }
 
+/// Who sets a game player's availability: the injury scraper, or an admin by hand (sticks until handed back).
+enum AvailabilitySource {
+  SCRAPER
+  ADMIN
+}
+
 /// Game positions: guard, forward, center, head coach.
 enum GamePosition {
   G
@@ -444,35 +453,41 @@ enum JobStatus {
 
 /// One row per competition: the game's current state and rules settings.
 model GameSettings {
-  id                   Int        @id @default(autoincrement())
-  competition          String     @unique @default("E")
-  seasonCode           String     @map("season_code")
-  currentRoundId       Int?       @map("current_round_id")
-  currentTurnId        Int?       @map("current_turn_id")
-  status               GameStatus @default(TRADES_OPEN)
-  statusChangedAt      DateTime?  @map("status_changed_at")
-  tradesPerRound       Int        @default(4) @map("trades_per_round")
+  id                    Int        @id @default(autoincrement())
+  competition           String     @unique @default("E")
+  seasonCode            String     @map("season_code")
+  currentRoundId        Int?       @map("current_round_id")
+  currentTurnId         Int?       @map("current_turn_id")
+  status                GameStatus @default(TRADES_OPEN)
+  statusChangedAt       DateTime?  @map("status_changed_at")
+  tradesPerRound        Int        @default(4) @map("trades_per_round")
   /// Max players from one real team in a userteam (the head coach doesn't count).
-  maxPerClub           Int        @default(4) @map("max_per_club")
-  budget               Decimal    @default(100.0) @db.Decimal(4, 1)
+  maxPerClub            Int        @default(4) @map("max_per_club")
+  budget                Decimal    @default(100.0) @db.Decimal(4, 1)
   /// Late join: budget + this × Rounds played.
-  lateJoinPerRound     Decimal    @default(0.3) @map("late_join_per_round") @db.Decimal(4, 1)
-  sponsorText          String?    @map("sponsor_text")
-  sponsorUrl           String?    @map("sponsor_url")
-  injuryScraperEnabled Boolean    @default(false) @map("injury_scraper_enabled")
-  injuryScraperMinutes Int        @default(60) @map("injury_scraper_minutes")
+  lateJoinPerRound      Decimal    @default(0.3) @map("late_join_per_round") @db.Decimal(4, 1)
+  sponsorText           String?    @map("sponsor_text")
+  sponsorUrl            String?    @map("sponsor_url")
+  injuryScraperEnabled  Boolean    @default(false) @map("injury_scraper_enabled")
+  injuryScraperMinutes  Int        @default(60) @map("injury_scraper_minutes")
+  /// The last injury run (successful or not).
+  injuryLastRunAt       DateTime?  @map("injury_last_run_at") @db.Timestamptz(6)
+  /// The last injury run's error, cleared by the next good run.
+  injuryError           String?    @map("injury_error")
+  /// The report's own update time (dateModified on the source page) at the last good run.
+  injurySourceUpdatedAt DateTime?  @map("injury_source_updated_at") @db.Timestamptz(6)
   /// Live scores: fetch the current Turn's live games while the game is locked.
-  liveEnabled          Boolean    @default(true) @map("live_enabled")
-  livePollMinutes      Int        @default(5) @map("live_poll_minutes")
+  liveEnabled           Boolean    @default(true) @map("live_enabled")
+  livePollMinutes       Int        @default(5) @map("live_poll_minutes")
   /// Minutes a game keeps being fetched after it first reports final, before its final stats are stored.
-  liveGraceMinutes     Int        @default(30) @map("live_grace_minutes")
-  lastLivePollAt       DateTime?  @map("last_live_poll_at") @db.Timestamptz(6)
+  liveGraceMinutes      Int        @default(30) @map("live_grace_minutes")
+  lastLivePollAt        DateTime?  @map("last_live_poll_at") @db.Timestamptz(6)
   /// The last live fetch's error, cleared by the next good fetch.
-  liveError            String?    @map("live_error")
+  liveError             String?    @map("live_error")
   /// User id of the admin who saved last.
-  updatedBy            Int?       @map("updated_by")
-  createdAt            DateTime   @default(now()) @map("created_at")
-  updatedAt            DateTime   @updatedAt @map("updated_at")
+  updatedBy             Int?       @map("updated_by")
+  createdAt             DateTime   @default(now()) @map("created_at")
+  updatedAt             DateTime   @updatedAt @map("updated_at")
 
   currentRound Round? @relation(fields: [currentRoundId], references: [id], onDelete: SetNull)
   currentTurn  Turn?  @relation(fields: [currentTurnId], references: [id], onDelete: SetNull)
@@ -575,6 +590,8 @@ model Player {
   active                Boolean            @default(true)
   availabilityStatus    AvailabilityStatus @default(READY) @map("availability_status")
   availabilityUpdatedAt DateTime?          @map("availability_updated_at")
+  /// SCRAPER: the injury run sets the status. ADMIN: set in the panel, the run leaves it alone.
+  availabilitySource    AvailabilitySource @default(SCRAPER) @map("availability_source")
   /// The Round that was current when the Build game players job added him (null: the season's first build).
   addedRoundId          Int?               @map("added_round_id")
   /// Edited in the admin panel: the Build job leaves this row alone.
@@ -582,12 +599,14 @@ model Player {
   createdAt             DateTime           @default(now()) @map("created_at")
   updatedAt             DateTime           @updatedAt @map("updated_at")
 
-  elgPlayer    ElgPlayer           @relation(fields: [playerCode], references: [code])
-  team         ElgTeam             @relation(fields: [teamCode], references: [code])
-  addedRound   Round?              @relation("PlayerAddedRound", fields: [addedRoundId], references: [id], onDelete: SetNull)
-  inTeams      UserteamSlot[]
-  performances PlayerPerformance[]
-  statistics   PlayerStatistic[]
+  elgPlayer     ElgPlayer           @relation(fields: [playerCode], references: [code])
+  team          ElgTeam             @relation(fields: [teamCode], references: [code])
+  addedRound    Round?              @relation("PlayerAddedRound", fields: [addedRoundId], references: [id], onDelete: SetNull)
+  inTeams       UserteamSlot[]
+  performances  PlayerPerformance[]
+  statistics    PlayerStatistic[]
+  injuryRows    InjuryReport[]
+  injuryAliases InjuryAlias[]
 
   @@unique([competition, seasonCode, playerCode])
   @@index([teamCode])
@@ -924,4 +943,49 @@ model RoundReminderLog {
   @@id([roundId, userId])
   @@index([userId])
   @@map("round_reminders_log")
+}
+
+/// The latest injury report (basketnews), one row per listed player. Each good run replaces all rows of its
+/// competition and season in one transaction. Rows keep the source text; player_id is set when matched.
+model InjuryReport {
+  id           Int                @id @default(autoincrement())
+  competition  String             @default("E")
+  seasonCode   String             @map("season_code")
+  /// The club heading as on the source page.
+  teamName     String             @map("team_name")
+  /// Our club code for that heading (null: unknown heading).
+  teamCode     String?            @map("team_code")
+  positionText String?            @map("position_text")
+  playerName   String             @map("player_name")
+  status       AvailabilityStatus
+  statusText   String             @map("status_text")
+  roundText    String?            @map("round_text")
+  /// Admin only: the app shows no injury note.
+  comments     String?
+  /// The matched game player (null: unmatched, listed on the admin Injuries page).
+  playerId     Int?               @map("player_id")
+  scrapedAt    DateTime           @map("scraped_at") @db.Timestamptz(6)
+
+  player Player? @relation(fields: [playerId], references: [id], onDelete: SetNull)
+
+  @@index([competition, seasonCode])
+  @@index([playerId])
+  @@map("injury_reports")
+}
+
+/// A report name matched to a game player by hand (the name matching found no unique player).
+model InjuryAlias {
+  id          Int      @id @default(autoincrement())
+  competition String   @default("E")
+  teamCode    String   @map("team_code")
+  /// The normalised report name (lower case, no accents, no Jr/II/IV suffix).
+  nameKey     String   @map("name_key")
+  playerId    Int      @map("player_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([competition, teamCode, nameKey])
+  @@index([playerId])
+  @@map("injury_aliases")
 }

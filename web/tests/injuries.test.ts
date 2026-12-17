@@ -1,0 +1,231 @@
+// Phase 7 admin Injuries page: the state and the report, Run now, matching an unmatched row, handing a player back,
+// saving the switch and interval; and the "Set by hand" tag on Game players.
+import { screen, waitFor, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import type { GamePlayer, InjuriesResponse, InjuryPlayer, InjuryRow, Job } from '@/api/types';
+import { server } from './setup';
+import { renderApp, signedIn, url } from './helpers';
+
+const page = <T>(items: T[]) => ({ items, total: items.length, page: 1, pageSize: 100, pages: 1 });
+
+const vesely: InjuryPlayer = {
+  id: 3,
+  code: 'P3',
+  name: 'VESELY, JAN',
+  teamCode: 'BAR',
+  position: 'C',
+  availabilityStatus: 'GAME_TIME',
+  availability: 'Game-time decision',
+  source: 'SCRAPER',
+};
+const punter: InjuryPlayer = { ...vesely, id: 4, code: 'P4', name: 'PUNTER, KEVIN', availabilityStatus: 'OUT', availability: 'Out', source: 'ADMIN' };
+
+const row = (over: Partial<InjuryRow>): InjuryRow => ({
+  id: 1,
+  teamName: 'Barça',
+  teamCode: 'BAR',
+  positionText: 'C',
+  playerName: 'J. Vesely',
+  status: 'GAME_TIME',
+  statusText: 'Game-time',
+  roundText: 'Round 18',
+  comments: 'Ankle (test)',
+  scrapedAt: '2026-12-17T10:00:00.000Z',
+  player: vesely,
+  ...over,
+});
+
+const state = (over: Partial<InjuriesResponse> = {}): InjuriesResponse => ({
+  settings: {
+    seasonCode: 'E2026',
+    injuryScraperEnabled: true,
+    injuryScraperMinutes: 60,
+    injuryLastRunAt: '2026-12-17T10:00:00.000Z',
+    injuryError: null,
+    injurySourceUpdatedAt: '2026-12-17T06:26:59.000Z',
+  },
+  rows: [row({}), row({ id: 2, teamName: 'Olympiacos', teamCode: 'OLY', playerName: 'Aleksandr Vezenkov', status: 'OUT', player: null })],
+  manual: [punter],
+  ...over,
+});
+
+const job = (over: Partial<Job> = {}): Job => ({
+  id: 70,
+  type: 'injury-run',
+  status: 'RUNNING',
+  progress: 10,
+  message: 'Fetching the injury report…',
+  result: null,
+  error: null,
+  startedAt: '2026-12-17T10:00:00.000Z',
+  finishedAt: null,
+  createdAt: '2026-12-17T10:00:00.000Z',
+  ...over,
+});
+
+const gamePlayer = (id: number, name: string, over: Partial<GamePlayer> = {}): GamePlayer => ({
+  id,
+  seasonCode: 'E2026',
+  playerCode: `P${id}`,
+  teamCode: 'OLY',
+  name,
+  teamName: 'Olympiacos',
+  position: 'F',
+  initialValue: 10,
+  price: 10,
+  active: true,
+  availabilityStatus: 'READY',
+  availabilityUpdatedAt: null,
+  availabilitySource: 'SCRAPER',
+  availability: { value: 100, label: 'Ready' },
+  locked: false,
+  addedRoundId: null,
+  addedRound: null,
+  ...over,
+});
+
+describe('Injuries page', () => {
+  it('shows the state, the report with matched and unmatched rows, and the players set by hand', async () => {
+    signedIn();
+    server.use(http.get(url('/api/injuries'), () => HttpResponse.json(state())));
+    await renderApp('/injuries');
+
+    const report = await screen.findByRole('region', { name: 'Latest report' });
+    expect(within(report).getByRole('link', { name: 'VESELY, JAN' })).toBeTruthy();
+    // The unmatched row offers a select of its club's players.
+    expect(within(report).getByLabelText('Match Aleksandr Vezenkov to')).toBeTruthy();
+    expect(screen.getByText('2 · 1')).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: /Run automatically/ }) as HTMLInputElement).checked).toBe(true);
+    const manual = screen.getByRole('region', { name: 'Set by hand' });
+    expect(within(manual).getByRole('button', { name: 'Hand PUNTER, KEVIN back to the injury report' })).toBeTruthy();
+
+    // Unmatched only.
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: 'Unmatched only' }));
+    expect(within(report).queryByRole('link', { name: 'VESELY, JAN' })).toBeNull();
+    expect(within(report).getByText('Aleksandr Vezenkov')).toBeTruthy();
+  });
+
+  it('shows the last error', async () => {
+    signedIn();
+    const failed = state();
+    failed.settings!.injuryError = 'The report looks broken (3 clubs, 0 rows): nothing changed.';
+    server.use(http.get(url('/api/injuries'), () => HttpResponse.json(failed)));
+    await renderApp('/injuries');
+    expect((await screen.findByRole('alert')).textContent).toContain('The report looks broken');
+  });
+
+  it('runs the report now and reports the result', async () => {
+    signedIn();
+    let runs = 0;
+    server.use(
+      http.get(url('/api/injuries'), () => HttpResponse.json(state())),
+      http.post(url('/api/injuries/run'), () => {
+        runs++;
+        return HttpResponse.json(job(), { status: 202 });
+      }),
+      http.get(url('/api/jobs/70'), () =>
+        HttpResponse.json(job({ status: 'SUCCEEDED', progress: 100, result: { rows: 108, unmatched: 15, changed: 7 } })),
+      ),
+    );
+    await renderApp('/injuries');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Run now' }));
+    await waitFor(() => expect(runs).toBe(1));
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('Injury report updated: 108 rows, 15 unmatched, 7 players changed.'),
+    );
+  });
+
+  it('matches an unmatched row to a player of its club', async () => {
+    signedIn();
+    const sent: unknown[] = [];
+    let teamQuery: string | null = null;
+    server.use(
+      http.get(url('/api/injuries'), () => HttpResponse.json(state())),
+      http.get(url('/api/game-players'), ({ request }) => {
+        teamQuery = new URL(request.url).searchParams.get('team');
+        return HttpResponse.json(page([gamePlayer(21, 'VEZENKOV, SASHA'), gamePlayer(22, 'FOURNIER, EVAN')]));
+      }),
+      http.post(url('/api/injuries/rows/2/match'), async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(row({ id: 2, playerName: 'Aleksandr Vezenkov', player: { ...vesely, id: 21, name: 'VEZENKOV, SASHA' } }));
+      }),
+    );
+    await renderApp('/injuries');
+    const user = userEvent.setup();
+    const select = await screen.findByLabelText('Match Aleksandr Vezenkov to');
+    await user.click(select);
+    await screen.findByRole('option', { name: 'VEZENKOV, SASHA' });
+    expect(teamQuery).toBe('OLY');
+    await user.selectOptions(select, 'VEZENKOV, SASHA');
+    await user.click(screen.getByRole('button', { name: 'Match' }));
+    await waitFor(() => expect(sent).toEqual([{ playerId: 21 }]));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Aleksandr Vezenkov matched to VEZENKOV, SASHA.'));
+  });
+
+  it('hands a player back to the report', async () => {
+    signedIn();
+    let handedBack = 0;
+    server.use(
+      http.get(url('/api/injuries'), () => HttpResponse.json(handedBack ? state({ manual: [] }) : state())),
+      http.post(url('/api/injuries/players/4/hand-back'), () => {
+        handedBack++;
+        return HttpResponse.json({ ...punter, source: 'SCRAPER', availabilityStatus: 'READY', availability: 'Ready' });
+      }),
+    );
+    await renderApp('/injuries');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Hand PUNTER, KEVIN back to the injury report' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('PUNTER, KEVIN is back with the injury report (Ready).'));
+    expect(await screen.findByText('No player is set by hand.')).toBeTruthy();
+  });
+
+  it('saves the switch and the interval, and shows a field error', async () => {
+    signedIn();
+    const patches: unknown[] = [];
+    server.use(
+      http.get(url('/api/injuries'), () => HttpResponse.json(state())),
+      http.patch(url('/api/game-settings'), async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        patches.push(body);
+        if (body['injuryScraperMinutes'] === 2) {
+          return HttpResponse.json({ error: 'Please check the form.', fields: { injuryScraperMinutes: ['Too small: expected number to be >=5'] } }, { status: 400 });
+        }
+        return HttpResponse.json({});
+      }),
+    );
+    await renderApp('/injuries');
+    const user = userEvent.setup();
+    const minutes = await screen.findByLabelText('Every (minutes)');
+    await user.click(screen.getByRole('checkbox', { name: /Run automatically/ }));
+    await user.clear(minutes);
+    await user.type(minutes, '2');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches).toEqual([{ injuryScraperEnabled: false, injuryScraperMinutes: 2 }]);
+    expect(await screen.findByText('Too small: expected number to be >=5')).toBeTruthy();
+    expect(patches).toEqual([{ injuryScraperEnabled: false, injuryScraperMinutes: 2 }]);
+    await user.clear(minutes);
+    await user.type(minutes, '30');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Injury report settings saved.'));
+    expect(patches[1]).toEqual({ injuryScraperEnabled: false, injuryScraperMinutes: 30 });
+  });
+});
+
+describe('Game players: availability source', () => {
+  it('tags a status set by hand', async () => {
+    signedIn();
+    server.use(
+      http.get(url('/api/game-players'), () =>
+        HttpResponse.json(page([gamePlayer(31, 'PUNTER, KEVIN', { availabilityStatus: 'OUT', availabilitySource: 'ADMIN' }), gamePlayer(32, 'FOURNIER, EVAN')])),
+      ),
+      http.get(url('/api/teams'), () => HttpResponse.json(page([]))),
+    );
+    await renderApp('/game-players');
+    const row = (await screen.findByRole('link', { name: 'PUNTER, KEVIN' })).closest('tr')!;
+    expect(within(row).getByText('Set by hand')).toBeTruthy();
+    const other = screen.getByRole('link', { name: 'FOURNIER, EVAN' }).closest('tr')!;
+    expect(within(other).queryByText('Set by hand')).toBeNull();
+  });
+});

@@ -16,29 +16,29 @@ describe('v2 games list', () => {
     expect(games.map((game) => game.identifier).sort()).toEqual(['E2026_129', 'E2026_150', 'E2026_379']);
   });
 
-  it('maps a played overtime game', () => {
-    expect(mapGameResult(byCode('E2026_129'))).toMatchObject({ homeScore: 91, awayScore: 87, overtimes: 1 });
+  it('maps a played overtime game, with the overtime points of each side', () => {
+    expect(mapGameResult(byCode('E2026_129'))).toMatchObject({ homeScore: 91, awayScore: 87, overtimes: 1, homeOtPoints: 14, awayOtPoints: 10 });
   });
 
   it('maps a played regular game: tip-off from utcDate, venue offset, no overtime', () => {
     const result = mapGameResult(byCode('E2026_150'));
     expect(result.tipOffAt?.toISOString()).toBe('2026-12-04T19:15:00.000Z');
-    expect(result).toMatchObject({ localTimeZone: 2, homeScore: 97, awayScore: 81, overtimes: 0, gameStatus: 'Confirmed' });
+    expect(result).toMatchObject({ localTimeZone: 2, homeScore: 97, awayScore: 81, overtimes: 0, homeOtPoints: 0, awayOtPoints: 0, gameStatus: 'Confirmed' });
   });
 
   it('stores no score before the game is played (the API sends 0)', () => {
     expect(mapGameResult(byCode('E2026_379'))).toMatchObject({ homeScore: null, awayScore: null, overtimes: 0 });
   });
 
-  it('counts extra periods and treats a missing or bad utcDate as no tip-off', () => {
+  it('counts extra periods and their points, and treats a missing or bad utcDate as no tip-off', () => {
     const base = byCode('E2026_150');
     const twoOt: ApiSeasonGame = {
       ...base,
       utcDate: 'not a date',
       local: { ...base.local, partials: { extraPeriods: { '1': 10, '2': 8 } } },
-      road: { ...base.road, partials: { extraPeriods: { '1': 10, '2': 6 } } },
+      road: { ...base.road, partials: { extraPeriods: { '1': 10, '2': null } } },
     };
-    expect(mapGameResult(twoOt)).toMatchObject({ overtimes: 2, tipOffAt: null });
+    expect(mapGameResult(twoOt)).toMatchObject({ overtimes: 2, homeOtPoints: 18, awayOtPoints: 10, tipOffAt: null });
     expect(mapGameResult({ ...base, utcDate: null }).tipOffAt).toBeNull();
   });
 
@@ -46,6 +46,7 @@ describe('v2 games list', () => {
     const stored: GameResult = mapGameResult(byCode('E2026_150'));
     expect(gameResultChanged(stored, { ...stored, tipOffAt: new Date(stored.tipOffAt!.getTime()) })).toBe(false);
     expect(gameResultChanged(stored, { ...stored, overtimes: 1 })).toBe(true);
+    expect(gameResultChanged(stored, { ...stored, awayOtPoints: 5 })).toBe(true);
     expect(gameResultChanged(stored, { ...stored, tipOffAt: null })).toBe(true);
   });
 
@@ -74,6 +75,8 @@ describe('syncGameResults', () => {
     homeScore: null,
     awayScore: null,
     overtimes: 0,
+    homeOtPoints: 0,
+    awayOtPoints: 0,
     gameStatus: null,
     ...overrides,
   });
@@ -90,7 +93,7 @@ describe('syncGameResults', () => {
     expect(result).toEqual({ total: 4, updated: 1, locked: 1, unknown: ['E2026_999'] });
     const updates = committed.filter((op) => op.model === 'elgGame' && op.action === 'update');
     expect(updates).toHaveLength(1);
-    expect(updates[0]!.args).toMatchObject({ where: { gameCode: 'E2026_129' }, data: { homeScore: 91, awayScore: 87, overtimes: 1 } });
+    expect(updates[0]!.args).toMatchObject({ where: { gameCode: 'E2026_129' }, data: { homeScore: 91, awayScore: 87, overtimes: 1, homeOtPoints: 14, awayOtPoints: 10 } });
   });
 
   it('writes nothing when nothing changed', async () => {

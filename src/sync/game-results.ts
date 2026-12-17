@@ -14,7 +14,7 @@ export interface GameResultsResult {
 }
 
 /**
- * One call per sync run: fills tip_off_at, local_time_zone, home/away_score, overtimes and game_status
+ * One call per sync run: fills tip_off_at, local_time_zone, home/away_score, overtimes, home/away_ot_points and game_status
  * on elg_games whenever a value differs. Runs after syncGames so new games exist.
  */
 export async function syncGameResults(db: Db, api: EuroleagueApi, seasonCode: string): Promise<GameResultsResult> {
@@ -31,6 +31,8 @@ export async function syncGameResults(db: Db, api: EuroleagueApi, seasonCode: st
           homeScore: true,
           awayScore: true,
           overtimes: true,
+          homeOtPoints: true,
+          awayOtPoints: true,
           gameStatus: true,
         },
       })

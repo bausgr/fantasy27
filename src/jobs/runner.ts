@@ -25,6 +25,8 @@ export const JOB_TYPES = [
   'sync-rosters',
   'sync-games',
   'sync-stats',
+  // Phase 7: the injury report (src/injuries/run.ts).
+  'injury-run',
   // Testing only (src/engine/reset.ts).
   'reset-season',
 ] as const;
@@ -40,6 +42,7 @@ export const JOB_LABELS: Record<JobType, string> = {
   'sync-rosters': 'Rosters',
   'sync-games': 'Schedule and games',
   'sync-stats': 'Stats of played games',
+  'injury-run': 'Update injuries',
   'reset-season': 'Reset the game to Round 1 (testing)',
 };
 

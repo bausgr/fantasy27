@@ -109,6 +109,9 @@ export interface Game {
   homeScore: number | null;
   awayScore: number | null;
   overtimes: number;
+  /** Points scored in overtime (part of the scores; standings leave them out). */
+  homeOtPoints: number;
+  awayOtPoints: number;
   gameStatus: string | null;
   statsSyncedAt: string | null;
   locked: boolean;
@@ -217,6 +220,7 @@ export type GameStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'CHECK_LIVE_SCORES' | '
 export type GameOutcome = 'PLAYED' | 'POSTPONED' | 'CANCELLED';
 export type AvailabilityStatus = 'READY' | 'EXPECTED' | 'GAME_TIME' | 'QUESTIONABLE' | 'UNCERTAIN' | 'DOUBTFUL' | 'OUT';
 export type GamePosition = 'G' | 'F' | 'C' | 'HC';
+export type AvailabilitySource = 'SCRAPER' | 'ADMIN';
 export type RoundStatus = 'UPCOMING' | 'IN_PROGRESS' | 'COMPLETED';
 export type TurnStatus = 'UPCOMING' | 'LOCKED' | 'COMPLETED';
 export type JobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
@@ -241,6 +245,10 @@ export interface GameSettings {
   sponsorUrl: string | null;
   injuryScraperEnabled: boolean;
   injuryScraperMinutes: number;
+  /** Phase 7: the last injury run (good or not), its error, and the report's own update time at the last good run. */
+  injuryLastRunAt?: string | null;
+  injuryError?: string | null;
+  injurySourceUpdatedAt?: string | null;
   /** Phase 6: live scores of the current Turn's games. */
   liveEnabled: boolean;
   livePollMinutes: number;
@@ -302,6 +310,8 @@ export interface GamePlayer {
   active: boolean;
   availabilityStatus: AvailabilityStatus;
   availabilityUpdatedAt: string | null;
+  /** SCRAPER: the injury run sets it; ADMIN: set in the panel, kept until handed back on the Injuries page. */
+  availabilitySource: AvailabilitySource;
   availability: { value: number; label: string };
   locked: boolean;
   /** The Round during which the build added him (null: the season's first build). */
@@ -515,4 +525,45 @@ export interface SyncRuns {
   parts: SyncPart[];
   labels: Record<string, string>;
   runs: Record<string, Job | null>;
+}
+
+/** Phase 7: the admin Injuries page (GET /api/injuries). */
+export interface InjuryPlayer {
+  id: number;
+  code: string;
+  name: string;
+  teamCode: string;
+  position: GamePosition;
+  availabilityStatus: AvailabilityStatus;
+  availability: string;
+  source: AvailabilitySource;
+}
+
+export interface InjuryRow {
+  id: number;
+  teamName: string;
+  /** Our club code for the heading (null: an unknown heading). */
+  teamCode: string | null;
+  positionText: string | null;
+  playerName: string;
+  status: AvailabilityStatus;
+  statusText: string;
+  roundText: string | null;
+  comments: string | null;
+  scrapedAt: string;
+  player: InjuryPlayer | null;
+}
+
+export interface InjuriesResponse {
+  settings: {
+    seasonCode: string;
+    injuryScraperEnabled: boolean;
+    injuryScraperMinutes: number;
+    injuryLastRunAt: string | null;
+    injuryError: string | null;
+    injurySourceUpdatedAt: string | null;
+  } | null;
+  rows: InjuryRow[];
+  /** Players whose status was set in the panel (the scraper leaves them alone). */
+  manual: InjuryPlayer[];
 }

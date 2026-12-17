@@ -49,6 +49,10 @@ const gameFields = z.object({
   homeScore: optionalInt(0, 300),
   awayScore: optionalInt(0, 300),
   overtimes: z.coerce.number().int().min(0, 'Must be 0 or more.').max(10).optional(),
+  // Points scored in overtime, included in the scores above. Standings leave them out (as euroleague.net does), and
+  // the sync no longer fills them once the row is locked, so the admin must set them with a corrected OT score.
+  homeOtPoints: z.coerce.number().int().min(0, 'Must be 0 or more.').max(200).optional(),
+  awayOtPoints: z.coerce.number().int().min(0, 'Must be 0 or more.').max(200).optional(),
 });
 const createSchema = gameFields
   .extend({

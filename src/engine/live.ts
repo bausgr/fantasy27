@@ -5,9 +5,9 @@
 // stats are written through the normal sync path for that game only.
 import type { Db } from '../db.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
-import type { ApiSeasonGame } from '../euroleague/schemas.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { describeError } from '../sync/errors.js';
+import { extraPeriodCount, overtimePoints } from '../sync/mappers.js';
 import { syncGameStats } from '../sync/stats.js';
 
 export interface LiveResult {
@@ -26,8 +26,6 @@ export interface LiveResult {
 const MINUTE = 60_000;
 
 const liveScore = (value: number | null | undefined) => (typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null);
-const extraPeriods = (game: ApiSeasonGame) =>
-  Math.max(Object.keys(game.local.partials?.extraPeriods ?? {}).length, Object.keys(game.road.partials?.extraPeriods ?? {}).length);
 
 /** One poll of the current Turn. Never throws for a single game: failures are collected in `errors`. */
 export async function pollLive(db: Db, api: EuroleagueApi, now: Date = new Date()): Promise<LiveResult> {
@@ -66,13 +64,21 @@ export async function pollLive(db: Db, api: EuroleagueApi, now: Date = new Date(
       if (header) {
         const homeScore = liveScore(header.local.score);
         const awayScore = liveScore(header.road.score);
-        const overtimes = extraPeriods(header);
+        const overtimes = extraPeriodCount(header.local, header.road);
         const gameStatus = header.gameStatus ?? null;
         await db.elgLiveGame.create({ data: { gameCode: tg.gameCode, fetchedAt: now, homeScore, awayScore, gameStatus, overtimes } });
         if (!game.locked) {
           await db.elgGame.update({
             where: { gameCode: tg.gameCode },
-            data: { homeScore, awayScore, overtimes, gameStatus, ...(header.played && { played: true }) },
+            data: {
+              homeScore,
+              awayScore,
+              overtimes,
+              homeOtPoints: overtimePoints(header.local),
+              awayOtPoints: overtimePoints(header.road),
+              gameStatus,
+              ...(header.played && { played: true }),
+            },
           });
         }
         if (header.played && !tg.finalAt) {

@@ -138,7 +138,7 @@ describe('pollLive', () => {
     const result = await pollLive(asDb(db), createFakeApi({ getGame, getGameStats: async () => stats }), NOW);
     expect(getGame).toHaveBeenCalledWith('E2026', 379);
     expect(db.elgLiveGame.create).toHaveBeenCalledWith({ data: { gameCode: 'E2026_379', fetchedAt: NOW, homeScore: 41, awayScore: 38, gameStatus: 'Live', overtimes: 0 } });
-    expect(db.elgGame.update).toHaveBeenCalledWith({ where: { gameCode: 'E2026_379' }, data: { homeScore: 41, awayScore: 38, overtimes: 0, gameStatus: 'Live' } });
+    expect(db.elgGame.update).toHaveBeenCalledWith({ where: { gameCode: 'E2026_379' }, data: { homeScore: 41, awayScore: 38, overtimes: 0, homeOtPoints: 0, awayOtPoints: 0, gameStatus: 'Live' } });
     const rows = db.elgLiveStat.createMany.mock.calls[0]![0].data as { isHome: boolean; teamCode: string; fetchedAt: Date }[];
     expect(rows).toHaveLength(statLines);
     expect(rows.filter((r) => r.isHome).every((r) => r.teamCode === 'BAR')).toBe(true);
@@ -156,12 +156,12 @@ describe('pollLive', () => {
     expect(db.elgGame.update).not.toHaveBeenCalled();
   });
 
-  it('marks a game final the first time it reports played, and counts overtimes', async () => {
+  it('marks a game final the first time it reports played, and counts overtimes and their points', async () => {
     db.turnGame.findMany.mockResolvedValue([turnGame('E2026_379')]);
     const final = header({ played: true, gameStatus: 'Result', local: { club: { code: 'BAR' }, score: 90, partials: { extraPeriods: { 1: 10 } } }, road: { club: { code: 'PAR' }, score: 88, partials: { extraPeriods: { 1: 8 } } } });
     const result = await pollLive(asDb(db), createFakeApi({ getGame: async () => final, getGameStats: async () => stats }), NOW);
     expect(db.turnGame.update).toHaveBeenCalledWith({ where: { gameCode: 'E2026_379' }, data: { finalAt: NOW } });
-    expect(db.elgGame.update.mock.calls[0]![0].data).toMatchObject({ overtimes: 1, played: true });
+    expect(db.elgGame.update.mock.calls[0]![0].data).toMatchObject({ overtimes: 1, homeOtPoints: 10, awayOtPoints: 8, played: true });
     expect(result.finals).toEqual(['E2026_379']);
   });
 

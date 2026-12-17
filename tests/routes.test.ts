@@ -192,6 +192,15 @@ describe('locking', () => {
     expect(lastData(mocked('elgPlayer').update)).toMatchObject({ jerseyName: 'NEW', locked: true });
   });
 
+  it('saves the overtime points of a corrected game (the sync skips locked games), never negative', async () => {
+    mocked('elgGame').update.mockResolvedValue({ gameCode: 'E2026_1', locked: true });
+    expect((await call('PATCH', '/api/games/E2026_1', { homeScore: 91, awayScore: 87, overtimes: 1, homeOtPoints: '14', awayOtPoints: 10 })).status).toBe(200);
+    expect(lastData(mocked('elgGame').update)).toMatchObject({ overtimes: 1, homeOtPoints: 14, awayOtPoints: 10, locked: true });
+    const bad = await call('PATCH', '/api/games/E2026_1', { awayOtPoints: -1 });
+    expect(bad.status).toBe(400);
+    expect((await errorBody(bad)).fields).toHaveProperty('awayOtPoints');
+  });
+
   it('unlock hands the row back to the sync', async () => {
     mocked('elgPlayer').updateMany.mockResolvedValue({ count: 1 });
     mocked('elgPlayer').findUnique.mockResolvedValue({ code: 'P1', locked: false });
