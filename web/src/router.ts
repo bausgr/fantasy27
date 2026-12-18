@@ -48,6 +48,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
           { path: 'euroleague-api', name: 'euroleague-api', component: () => import('@/pages/EuroleagueApiPage.vue'), meta: { title: 'EuroLeague API' } },
           { path: 'stats', name: 'stats', component: () => import('@/pages/StatLinesPage.vue'), meta: { title: 'Player stats' } },
           { path: 'turn-control', name: 'turn-control', component: () => import('@/pages/TurnControlPage.vue'), meta: { title: 'Turn control' } },
+          { path: 'simulation', name: 'simulation', component: () => import('@/pages/SimulationPage.vue'), meta: { title: 'Season simulation' } },
           { path: 'settings', name: 'game-settings', component: () => import('@/pages/GameSettingsPage.vue'), meta: { title: 'Game settings' } },
           { path: 'rounds', name: 'rounds', component: () => import('@/pages/RoundsPage.vue'), meta: { title: 'Rounds and turns' } },
           { path: 'game-players', name: 'game-players', component: () => import('@/pages/GamePlayersPage.vue'), meta: { title: 'Game players' } },

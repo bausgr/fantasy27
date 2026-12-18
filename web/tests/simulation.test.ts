@@ -1,0 +1,137 @@
+// The Season simulation page (testing only) and its Testing nav link.
+import { screen, waitFor, within } from '@testing-library/vue';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import type { Job, SimReport, SimulationState } from '@/api/types';
+import { server } from './setup';
+import { renderApp, signedIn, url } from './helpers';
+
+const report: SimReport = {
+  rounds: [
+    { round: 1, turns: 2, teamsSaved: 24, trades: 0, swaps: 31, refusedMoves: 2, refusedSaves: 0, overClubLimit: 0, checks: 'OK', leader: 'Iron Owls 210.5, Red Comets 201.0' },
+    { round: 2, turns: 2, teamsSaved: 22, trades: 57, swaps: 18, refusedMoves: 0, refusedSaves: 0, overClubLimit: 1, checks: 'Turn 2: 1 team score(s) differ', leader: 'Red Comets 190.0' },
+  ],
+  endedAt: { round: 18, turn: 2, status: 'SUBS_OPEN' },
+  unpriced: ['013579 SIMA, ALIOU'],
+  departedAdded: ['013579'],
+  warnings: ['Round 18 Turn 2: something to look at.'],
+  users: ['admin@example.com', 'sim01@example.com', 'sim02@example.com', 'sim10@example.com'],
+  passwordFile: 'C:\\Temp\\f27-sim-password.txt',
+  seed: 27,
+};
+
+const job = (over: Partial<Job> = {}): Job => ({
+  id: 77,
+  type: 'season-sim',
+  status: 'SUCCEEDED',
+  progress: 100,
+  message: 'Done.',
+  result: report as unknown as Record<string, unknown>,
+  error: null,
+  startedAt: '2026-12-18T14:02:00.000Z',
+  finishedAt: '2026-12-18T14:05:00.000Z',
+  createdAt: '2026-12-18T14:02:00.000Z',
+  ...over,
+});
+
+const state = (lastJob: Job | null = null): SimulationState => ({ state: { round: 18, turn: 2, status: 'SUBS_OPEN', teams: 24 }, lastJob });
+
+function page(opts: { allowed?: boolean; lastJob?: Job | null } = {}) {
+  signedIn();
+  server.use(
+    http.get(url('/api/simulation/allowed'), () => HttpResponse.json({ allowed: opts.allowed ?? true })),
+    http.get(url('/api/simulation'), () => HttpResponse.json(state(opts.lastJob ?? null))),
+  );
+}
+
+describe('Season simulation', () => {
+  it('shows the Testing link only when the API allows it', async () => {
+    page({ allowed: false });
+    const first = await renderApp('/');
+    await screen.findByRole('link', { name: /Dashboard/ });
+    expect(screen.queryByRole('link', { name: /Season simulation/ })).toBeNull();
+    first.unmount();
+
+    page({ allowed: true });
+    await renderApp('/');
+    const link = await screen.findByRole('link', { name: /Season simulation/ });
+    expect(link.getAttribute('href')).toContain('/simulation');
+  });
+
+  it('opens the confirmation on Run simulation, and Cancel sends nothing', async () => {
+    page();
+    let posted = 0;
+    server.use(http.post(url('/api/simulation/run'), () => ((posted += 1), HttpResponse.json(job({ status: 'RUNNING' }), { status: 202 }))));
+    const user = userEvent.setup();
+    await renderApp('/simulation');
+    expect(await screen.findByText(/Round 18 · Turn 2 · Substitutions open · 24 teams/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Run simulation' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Run the season simulation?' });
+    expect(within(dialog).getByText(/empties every team \(24 now\)/)).toBeTruthy();
+    expect(within(dialog).getByText(/takes no backup: to keep today's data, back it up first/)).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posted).toBe(0);
+  });
+
+  it('starts the job on confirm and shows its progress with the button disabled', async () => {
+    page();
+    server.use(
+      http.post(url('/api/simulation/run'), () => HttpResponse.json(job({ status: 'RUNNING', progress: 40, message: 'Round 7 Turn 2 completed.' }), { status: 202 })),
+      http.get(url('/api/jobs/77'), () => HttpResponse.json(job({ status: 'RUNNING', progress: 40, message: 'Round 7 Turn 2 completed.' }))),
+    );
+    const user = userEvent.setup();
+    await renderApp('/simulation');
+    await user.click(await screen.findByRole('button', { name: 'Run simulation' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Run simulation' }));
+    expect(await screen.findByText('Round 7 Turn 2 completed.')).toBeTruthy();
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Run simulation' }) as HTMLButtonElement).disabled).toBe(true));
+  });
+
+  it('shows the last run: the report table, the sign-in line, warnings and players without a price', async () => {
+    page({ lastJob: job() });
+    await renderApp('/simulation');
+    const table = await screen.findByRole('table', { name: /Last run/ });
+    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    expect(headers).toEqual(['Round', 'Turns', 'Trades', 'Swaps', 'Refused', 'Checks', 'Leader']);
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    expect(within(rows[2]!).getByText('Turn 2: 1 team score(s) differ')).toBeTruthy();
+    expect(screen.getByText(/sim01@example.com … sim10@example.com/)).toBeTruthy();
+    expect(screen.getByText(/C:\\Temp\\f27-sim-password.txt/)).toBeTruthy();
+    expect(screen.getByText('Round 18 Turn 2: something to look at.')).toBeTruthy();
+    expect(screen.getByText(/013579 SIMA, ALIOU/)).toBeTruthy();
+  });
+
+  it('resumes the progress of a run that is still going', async () => {
+    page({ lastJob: job({ status: 'RUNNING', progress: 20, message: 'Round 3 Turn 1 completed.', result: null }) });
+    server.use(http.get(url('/api/jobs/77'), () => HttpResponse.json(job({ status: 'RUNNING', progress: 20, message: 'Round 3 Turn 1 completed.', result: null }))));
+    await renderApp('/simulation');
+    expect(await screen.findByText('Round 3 Turn 1 completed.')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Run simulation' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows a 409 in the dialog', async () => {
+    page();
+    server.use(http.post(url('/api/simulation/run'), () => HttpResponse.json({ error: 'Season simulation (testing) is already running. Wait for it to finish.' }, { status: 409 })));
+    const user = userEvent.setup();
+    await renderApp('/simulation');
+    await user.click(await screen.findByRole('button', { name: 'Run simulation' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Run simulation' }));
+    expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('already running'));
+  });
+
+  it('says so where the simulation is not available', async () => {
+    signedIn();
+    server.use(
+      http.get(url('/api/simulation/allowed'), () => HttpResponse.json({ allowed: false })),
+      http.get(url('/api/simulation'), () => HttpResponse.json({ error: 'The season simulation is not available here.' }, { status: 404 })),
+    );
+    await renderApp('/simulation');
+    expect(await screen.findByText(/not available here/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Run simulation' })).toBeNull();
+  });
+});

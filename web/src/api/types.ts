@@ -567,3 +567,35 @@ export interface InjuriesResponse {
   /** Players whose status was set in the panel (the scraper leaves them alone). */
   manual: InjuryPlayer[];
 }
+
+/** One Round of a season simulation run (src/sim/run.ts). */
+export interface SimRoundReport {
+  round: number;
+  turns: number;
+  teamsSaved: number;
+  trades: number;
+  swaps: number;
+  refusedMoves: number;
+  refusedSaves: number;
+  overClubLimit: number;
+  checks: string;
+  leader: string | null;
+}
+
+/** A finished season simulation run: the "season-sim" job's result. */
+export interface SimReport {
+  rounds: SimRoundReport[];
+  endedAt: { round: number; turn: number; status: string };
+  unpriced: string[];
+  departedAdded: string[];
+  warnings: string[];
+  users: string[];
+  passwordFile: string;
+  seed: number;
+}
+
+/** GET /api/simulation */
+export interface SimulationState {
+  state: { round: number | null; turn: number | null; status: GameStatus | null; teams: number };
+  lastJob: Job | null;
+}
