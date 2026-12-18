@@ -7,8 +7,10 @@
 // snapshots and the reminder log; clears the games' final flags; Rounds and Turns back to UPCOMING; prices back to
 // their initial values; the game on Round 1, Turn 1, Trades open. Game players are never deleted and keep everything
 // else (initial value, club, position, availability, active, locked): the imported initial values are the season's
-// starting point and must survive any number of resets (Chris, 2026-12-14; a test guards this). Teams stay (players, credits left, captain) with
-// their scores zeroed and joined from Round 1, unless `deleteTeams` removes them. Lock times are not touched:
+// starting point and must survive any number of resets (Chris, 2026-12-14; a test guards this). Teams (`teams`):
+// 'keep' = they stay (players, credits left, captain) with their scores zeroed and joined from Round 1; 'empty' = they
+// stay but lose every player, captain and save, with the game budget as budget and bank (never saved again, so a new
+// team's unlimited trades in Round 1; the season simulation, Chris 2026-12-18); 'delete' = removed. Lock times are not touched:
 // Round 1's is in the past, so the engine locks it at the next tick. EuroLeague data (elg_*) stays, except the
 // live snapshots.
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -19,21 +21,25 @@ export function resetAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.NODE_ENV !== 'production' || env.VERCEL_ENV === 'preview';
 }
 
+export type TeamsMode = 'keep' | 'empty' | 'delete';
+export const TEAMS_MODES = ['keep', 'empty', 'delete'] as const satisfies readonly TeamsMode[];
+
 export interface ResetResult {
   seasonCode: string;
   roundNumber: number;
   turnNumber: number;
   teamsDeleted: number;
   teamsKept: number;
+  teamsEmptied: number;
   pricesReset: number;
 }
 
 type Db = Pick<PrismaClient, '$transaction'>;
 
-export async function resetSeason(db: Db, options: { deleteTeams: boolean }): Promise<ResetResult> {
+export async function resetSeason(db: Db, options: { teams: TeamsMode }): Promise<ResetResult> {
   return db.$transaction(
     async (tx) => {
-      const settings = await tx.gameSettings.findUnique({ where: { competition: DEFAULT_COMPETITION }, select: { id: true, seasonCode: true } });
+      const settings = await tx.gameSettings.findUnique({ where: { competition: DEFAULT_COMPETITION }, select: { id: true, seasonCode: true, budget: true } });
       if (!settings) throw new Error('There are no game settings yet.');
       const season = settings.seasonCode;
       const first = await tx.round.findFirst({
@@ -65,10 +71,20 @@ export async function resetSeason(db: Db, options: { deleteTeams: boolean }): Pr
         UPDATE players SET price = initial_value
          WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season} AND initial_value IS NOT NULL AND price IS DISTINCT FROM initial_value`;
 
-      // Teams: deleted (slots, Rounds and Turns cascade), or kept from Round 1 with no score.
+      // Teams: deleted (slots, Rounds and Turns cascade), emptied, or kept from Round 1 with no score.
       let teamsDeleted = 0;
-      if (options.deleteTeams) {
+      let teamsEmptied = 0;
+      if (options.teams === 'delete') {
         teamsDeleted = await tx.$executeRaw`DELETE FROM userteams WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season}`;
+      } else if (options.teams === 'empty') {
+        await tx.$executeRaw`
+          DELETE FROM userteam_slots
+           WHERE userteam_id IN (SELECT id FROM userteams WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season})`;
+        teamsEmptied = await tx.$executeRaw`
+          UPDATE userteams SET budget = ${settings.budget}, bank = ${settings.budget}, captain_player_id = NULL, formation = '2-2-1',
+                 first_saved_at = NULL, joined_round_id = NULL, season_score = 0, global_rank = NULL, version = version + 1,
+                 updated_at = now()
+           WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season}`;
       } else {
         await tx.$executeRaw`
           UPDATE userteams SET season_score = 0, global_rank = NULL,
@@ -88,7 +104,7 @@ export async function resetSeason(db: Db, options: { deleteTeams: boolean }): Pr
           liveError: null,
         },
       });
-      return { seasonCode: season, roundNumber: first.number, turnNumber: firstTurn.number, teamsDeleted, teamsKept, pricesReset };
+      return { seasonCode: season, roundNumber: first.number, turnNumber: firstTurn.number, teamsDeleted, teamsKept, teamsEmptied, pricesReset };
     },
     { timeout: 60_000 },
   );

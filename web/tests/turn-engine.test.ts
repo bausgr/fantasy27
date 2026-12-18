@@ -201,10 +201,11 @@ describe('Turn control', () => {
     expect(confirm.disabled).toBe(true);
     await user.clear(within(dialog).getByLabelText(/Type RESET to confirm/));
     await user.type(within(dialog).getByLabelText(/Type RESET to confirm/), 'RESET');
-    await user.click(within(dialog).getByRole('checkbox', { name: /Also delete every team/ }));
+    expect((within(dialog).getByRole('radio', { name: 'Keep teams and players' }) as HTMLInputElement).checked).toBe(true);
+    await user.click(within(dialog).getByRole('radio', { name: 'Empty every team (full budget)' }));
     await user.click(confirm);
 
-    await waitFor(() => expect(bodies).toEqual([{ confirm: 'RESET', deleteTeams: true }]));
+    await waitFor(() => expect(bodies).toEqual([{ confirm: 'RESET', teams: 'empty' }]));
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Back to Round 1, Turn 1, Trades open.'));
   });
 
