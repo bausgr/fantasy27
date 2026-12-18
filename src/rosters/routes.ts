@@ -7,6 +7,7 @@ import {
   formError,
   isForeignKeyError,
   isNotFound,
+  isUniqueError,
   listQuery,
   MAX_INT4,
   optionalDateTime,
@@ -113,16 +114,29 @@ rostersRouter.post('/', async (req, res) => {
     return;
   }
   try {
-    const row = await prisma.$transaction(async (tx) => {
-      const lowest = await tx.elgSeasonRoster.aggregate({ _min: { externalId: true } });
-      const externalId = Math.min(lowest._min.externalId ?? 0, 0) - 1;
-      return tx.elgSeasonRoster.create({
-        data: { ...body.data, ...derivedNames(body.data), externalId, locked: true },
-        include,
-      });
-    });
-    res.status(201).json(row);
+    // Two admins creating at the same moment read the same lowest id, and the second insert hits the unique key:
+    // read the lowest id again (three tries; after that the admin is asked to try again).
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const row = await prisma.$transaction(async (tx) => {
+          const lowest = await tx.elgSeasonRoster.aggregate({ _min: { externalId: true } });
+          const externalId = Math.min(lowest._min.externalId ?? 0, 0) - 1;
+          return tx.elgSeasonRoster.create({
+            data: { ...body.data, ...derivedNames(body.data), externalId, locked: true },
+            include,
+          });
+        });
+        res.status(201).json(row);
+        return;
+      } catch (err) {
+        if (!isUniqueError(err) || attempt >= 3) throw err;
+      }
+    }
   } catch (err) {
+    if (isUniqueError(err)) {
+      res.status(409).json({ error: 'Another admin added a roster row at the same moment. Try again.' });
+      return;
+    }
     if (isForeignKeyError(err)) {
       res.status(400).json({ error: 'Unknown team or person code.', fields: { playerCode: ['Check the team and person code.'] } });
       return;

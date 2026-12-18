@@ -25,6 +25,9 @@ const isProduction = process.env.NODE_ENV === 'production';
 export const CSRF_COOKIE = 'csrf_token';
 export const CSRF_HEADER = 'x-csrf-token';
 
+/** The same browser features off as nuxt-security's default for the player pages (helmet sets no Permissions-Policy). */
+export const PERMISSIONS_POLICY = 'camera=(), display-capture=(), fullscreen=(), geolocation=(), microphone=()';
+
 /**
  * Security headers. The Vue app is built by Vite into files served from this origin (fonts and icons
  * are bundled too), so the CSP allows 'self' only. In development (Vite middleware) Vite injects
@@ -63,6 +66,10 @@ export function securityHeaders(options: { dev?: boolean } = {}): RequestHandler
     xPermittedCrossDomainPolicies(),
     xPoweredBy(),
     xXssProtection(),
+    ((_req, res, next) => {
+      res.setHeader('Permissions-Policy', PERMISSIONS_POLICY);
+      next();
+    }) as RequestHandler,
   ];
   return (req, res, next) => {
     let index = 0;

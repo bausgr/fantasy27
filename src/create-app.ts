@@ -84,7 +84,7 @@ export function createApp(options: AppOptions = {}) {
       message: 'Too many sign-in attempts. Try again in 15 minutes.',
     }),
   );
-  app.use('/api/auth/refresh', createLimiter({ name: 'refresh', windowMs: 60_000, limit: 30 }));
+  app.use('/api/auth/refresh', createLimiter({ name: 'refresh', windowMs: 60_000, limit: 120 }));
   const QUARTER = 15 * 60_000;
   app.use('/api/auth/signup', createLimiter({ name: 'signup', windowMs: 60 * 60_000, limit: 5, message: 'Too many sign-ups from here. Try again in an hour.' }));
   app.use(

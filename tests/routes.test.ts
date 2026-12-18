@@ -221,6 +221,31 @@ describe('locking', () => {
   });
 });
 
+describe('roster rows created in the panel', () => {
+  const row = { seasonCode: 'E2026', teamCode: 'PAN', playerCode: 'P001', type: 'J', active: true };
+  beforeEach(() => {
+    (db as Record<string, unknown>)['$transaction'] = vi.fn(async (fn: (tx: typeof db) => unknown) => fn(db));
+  });
+
+  it('takes the next negative id, and reads it again when another admin took it first', async () => {
+    mocked('elgSeasonRoster').aggregate.mockResolvedValueOnce({ _min: { externalId: -3 } }).mockResolvedValueOnce({ _min: { externalId: -4 } });
+    mocked('elgSeasonRoster').create.mockRejectedValueOnce(knownError('P2002')).mockImplementationOnce(async ({ data }: { data: object }) => data);
+    const res = await call('POST', '/api/rosters', row);
+    expect(res.status).toBe(201);
+    expect(mocked('elgSeasonRoster').create.mock.calls.map((c) => (c[0] as { data: { externalId: number } }).data.externalId)).toEqual([-4, -5]);
+    expect(lastData(mocked('elgSeasonRoster').create)).toMatchObject({ locked: true, typeName: 'Player' });
+  });
+
+  it('asks to try again (409) after three clashes', async () => {
+    mocked('elgSeasonRoster').aggregate.mockResolvedValue({ _min: { externalId: null } });
+    mocked('elgSeasonRoster').create.mockRejectedValue(knownError('P2002'));
+    const res = await call('POST', '/api/rosters', row);
+    expect(res.status).toBe(409);
+    expect((await errorBody(res)).error).toBe('Another admin added a roster row at the same moment. Try again.');
+    expect(mocked('elgSeasonRoster').create).toHaveBeenCalledTimes(3);
+  });
+});
+
 describe('team links', () => {
   it.each(['javascript:alert(1)', 'data:text/html,x', 'ftp://example.com'])('rejects %s', async (website) => {
     const res = await call('PATCH', '/api/teams/MAD', { website });
