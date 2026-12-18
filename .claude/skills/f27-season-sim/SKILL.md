@@ -1,0 +1,77 @@
+---
+name: f27-season-sim
+description: Season simulation of Fantasy27 on the local database - resets the game to Round 1 (every team emptied, budget 100), then plays every Round and Turn up to where the real game stands with 10 simulated users plus the admins (2 teams each), the real box scores, real trades and swaps through the app's own save code, the engine's lock and completion, and independent score and price checks; ends with the real lock times back (e.g. Round 18 Turn 2 Substitutions open). Use this whenever Chris wants to "simulate the season", "run the simulation", "play the season to the current Round", "fill the game with fake teams", test the app "from Round 1 to now", look at every page with a full season of data, or check rankings, prices and team pages after many Rounds, even if he doesn't say "simulation". For one Round played live in the browser (exact-second lock, live scores), use the f27-dry-run skill instead.
+---
+
+# Fantasy27 season simulation
+
+`npm run sim` resets the E2026 game to Round 1 and plays it to where the real game stands, so every page has a
+full season of data: rankings, prices, team histories, Round reports. It never touches players, clubs, initial
+values or box scores; it rewrites game results, prices, userteams and (while it runs) lock times, clubs and
+coach codes, all put back at the end. Design: `docs/superpowers/specs/2026-12-18-season-simulation-design.md`.
+
+Local database only: the code refuses any database host but localhost/127.0.0.1/::1, `NODE_ENV=production` and
+Vercel (`src/sim/guard.ts`).
+
+## Steps
+
+1. **Chris's OK.** It rewrites local game data (results, prices, all userteams emptied and refilled). Ask first,
+   every time.
+2. **Backup** (read-only), with the dry-run skill's script:
+
+   ```powershell
+   node .claude/skills/f27-dry-run/scripts/backup.mjs "C:/Claude Code/fantasy27-backups/fantasy27-<YYYY-MM-DD>-before-sim.dump"
+   ```
+
+3. **Run** (from the project root; it syncs new games, results, rosters and box scores first, then plays):
+
+   ```powershell
+   npm run sim
+   ```
+
+   Options: `-- --seed 31` (another random run; default 27, the same seed repeats the same decisions on the same
+   data), `-- --no-sync` (skip the sync), `-- --restore-times` (only put back the originals of a run that stopped
+   halfway). A running `npm run dev` may stay up: its ticker waits while the "Season simulation" job runs.
+4. **Browse.** With `npm run dev`, sign in at http://localhost:3000 as any `sim01…sim10@example.com` (password in
+   the file the report names, in the OS temp folder; never print it) or as admin.
+5. **Restore** the backup only if Chris asks (`restore.mjs <file> --yes`, destructive: his yes first). Never
+   restore a backup older than 2026-12-14 (initial values).
+
+The panel can start the same run: **Testing › Season simulation** (only with `ALLOW_GAME_RESET=true` on a local
+database). It asks for confirmation and takes no backup.
+
+## Reading the report
+
+One line per Round: Turns completed, teams saved, trades, swaps, refused moves (the rules said no to a manager's
+idea: normal), refused saves (the server said no to a team the client rules accepted: **should be 0**, a refusal
+is a bug), teams over the club limit (after a mid-season switch; allowed), checks, top 3.
+
+- **Checks** recount every Turn's team scores and every Round's prices from the raw box scores
+  (`src/sim/checks.ts`, the engine's rules: win bonus +10% of |PIR|, coach bands, starting captain x2, bench
+  x0.5, postponed game = season average). Anything but `OK` is an engine bug or a check bug: investigate.
+- **Ended at** must be where the real game stands (on 2026-12-18: Round 18 Turn 2, Substitutions open).
+- **Warnings**: a Turn whose lock has passed but whose games have no final stats means the sync hasn't got them
+  yet (run it again later); "a previous run had stopped halfway" means its originals were restored first.
+
+## Things that look like bugs but aren't
+
+- The current Turn locks at its **real** time (e.g. 17:30 UTC): from then the dev server's ticker runs the live
+  path on the real API, as in production. A run made after a Turn's real lock locks it as soon as the dev server
+  starts.
+- **Departed players** (left the EuroLeague mid-season) are added as inactive game players with no price, valid
+  in the Rounds they played. They show on the panel's **Missing prices** page until Chris enters their values.
+- A team can hold **more than 4 players of one club** after a switch: the rules let a team keep what it held.
+- A club's **coach row** keeps its id and price when the coach changes; only the name (player code) changes. In
+  Rounds before the change the simulation shows the old coach on that row.
+- Users and teams are created once; later runs empty and refill the same 24 teams (inactive admins get none).
+- After a **CLI run without Redis**, the running dev server still has its own copy of the game state and market
+  for up to 60 s: reload the pages after a minute (a panel run clears it itself).
+
+## If a run stops halfway
+
+**Ctrl+C** stops the CLI run at its next step and puts the originals back (a second Ctrl+C quits at once). The
+originals live in the scratch schema `f27_sim` (outside Prisma's migrations) during a run, with a heartbeat;
+while it exists the ticker waits. A run that died without a word (killed, or the dev server restarted under a
+panel run) is marked failed once its heartbeat is 5 minutes old, so a new run can start; the next run restores the
+originals first. To restore without running: `npm run sim -- --restore-times` (refused while a run is alive).
+The game itself is left mid-season: run again (or restore the backup with Chris's yes).

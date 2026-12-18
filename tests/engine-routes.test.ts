@@ -520,10 +520,10 @@ describe('/api/engine/reset (testing only)', () => {
 
   it('never deletes game players and changes nothing on them but price = initial_value (imported values survive)', async () => {
     // The fake client has no `player` model, so any Prisma call on game players would fail the job here as well.
-    for (const deleteTeams of [false, true]) {
+    for (const teams of ['keep', 'empty', 'delete']) {
       (db.$executeRaw as Fn).mockClear();
       m('job').update.mockClear();
-      expect((await call('POST', '/api/engine/reset', { confirm: 'RESET', deleteTeams }, 'admin')).status).toBe(202);
+      expect((await call('POST', '/api/engine/reset', { confirm: 'RESET', teams }, 'admin')).status).toBe(202);
       await vi.waitFor(() => expect(m('job').update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUCCEEDED' }) })));
       const flat = executed().map((q) => q.replace(/\s+/g, ' ').trim());
       expect(flat.some((q) => /DELETE FROM players\b/.test(q))).toBe(false);
@@ -535,9 +535,23 @@ describe('/api/engine/reset (testing only)', () => {
   });
 
   it('deletes the season\'s teams when asked', async () => {
-    expect((await call('POST', '/api/engine/reset', { confirm: 'RESET', deleteTeams: true }, 'admin')).status).toBe(202);
+    expect((await call('POST', '/api/engine/reset', { confirm: 'RESET', teams: 'delete' }, 'admin')).status).toBe(202);
     await vi.waitFor(() => expect(m('job').update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUCCEEDED' }) })));
     expect(executed().some((q) => q.includes('DELETE FROM userteams'))).toBe(true);
     expect(executed().some((q) => q.includes('UPDATE userteams'))).toBe(false);
+  });
+
+  it('empties the season\'s teams when asked (the season simulation)', async () => {
+    expect((await call('POST', '/api/engine/reset', { confirm: 'RESET', teams: 'empty' }, 'admin')).status).toBe(202);
+    await vi.waitFor(() => expect(m('job').update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'SUCCEEDED' }) })));
+    const flat = executed().map((q) => q.replace(/\s+/g, ' ').trim());
+    expect(flat.some((q) => q.startsWith('DELETE FROM userteam_slots'))).toBe(true);
+    expect(flat.some((q) => q.startsWith('UPDATE userteams SET budget ='))).toBe(true);
+    expect(flat.some((q) => q.includes('DELETE FROM userteams '))).toBe(false);
+    expect(m('job').update.mock.calls.map((c) => c[0].data.message).filter(Boolean).at(-1)).toMatch(/3 team\(s\) emptied\.$/);
+  });
+
+  it('refuses an unknown teams mode', async () => {
+    expect((await call('POST', '/api/engine/reset', { confirm: 'RESET', teams: 'bogus' }, 'admin')).status).toBe(400);
   });
 });

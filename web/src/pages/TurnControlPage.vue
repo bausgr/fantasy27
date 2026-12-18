@@ -137,17 +137,23 @@ const confirmText = computed(() =>
 // TESTING ONLY: back to Round 1 (the server allows it in development and on a flagged Preview, never in Production).
 const resetOpen = ref(false);
 const resetWord = ref<string | number | null>('');
-const resetDeleteTeams = ref(false);
+type ResetTeams = 'keep' | 'empty' | 'delete';
+const RESET_TEAMS: readonly { value: ResetTeams; label: string }[] = [
+  { value: 'keep', label: 'Keep teams and players' },
+  { value: 'empty', label: 'Empty every team (full budget)' },
+  { value: 'delete', label: 'Delete every team' },
+];
+const resetTeams = ref<ResetTeams>('keep');
 const reset = useSubmit();
 function askReset() {
   reset.reset();
   resetWord.value = '';
-  resetDeleteTeams.value = false;
+  resetTeams.value = 'keep';
   resetOpen.value = true;
 }
 async function confirmReset() {
   if (resetWord.value !== 'RESET') return;
-  const result = await reset.run(() => api<Job>('/api/engine/reset', { method: 'POST', body: { confirm: 'RESET', deleteTeams: resetDeleteTeams.value } }));
+  const result = await reset.run(() => api<Job>('/api/engine/reset', { method: 'POST', body: { confirm: 'RESET', teams: resetTeams.value } }));
   if (!result.ok) return;
   resetOpen.value = false;
   job.value = { id: result.value.id, label: 'Reset the game to Round 1', kind: 'reset' };
@@ -271,9 +277,13 @@ async function confirmReset() {
 
     <ModalDialog v-model:open="resetOpen" title="Reset the game to Round 1?" @submit="confirmReset">
       <p class="text-sm text-slate-700">This deletes the season's scores, ranks, statistics and price changes. It can't be undone; take a backup first if you need this state.</p>
-      <label class="flex items-center gap-2 text-sm text-slate-700">
-        <input v-model="resetDeleteTeams" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Also delete every team of this season
-      </label>
+      <fieldset class="space-y-2">
+        <legend class="text-sm font-medium text-slate-800">Teams</legend>
+        <label v-for="option in RESET_TEAMS" :key="option.value" class="flex items-center gap-2 text-sm text-slate-700">
+          <input v-model="resetTeams" type="radio" name="reset-teams" :value="option.value" class="h-4 w-4 border-slate-400 accent-brand-700" />
+          {{ option.label }}
+        </label>
+      </fieldset>
       <FormField v-model="resetWord" label="Type RESET to confirm" autocomplete="off" required />
       <p v-if="reset.message.value" class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ reset.message.value }}</p>
       <template #actions>

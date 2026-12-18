@@ -26,7 +26,7 @@ const partParam = z.enum(Object.keys(PARTS) as [keyof typeof PARTS, ...(keyof ty
 const RUN_TYPES: JobType[] = [...Object.values(PARTS), 'live-fetch', 'refetch-final'];
 
 /** Clubs of the season: the ones in its schedule, or every stored club before the schedule exists. */
-async function seasonClubs(seasonCode: string): Promise<string[]> {
+export async function seasonClubs(seasonCode: string): Promise<string[]> {
   const games = await prisma.elgGame.findMany({ where: { seasonCode }, select: { homeCode: true, awayCode: true } });
   const codes = new Set(games.flatMap((g) => [g.homeCode, g.awayCode]));
   if (codes.size > 0) return [...codes].sort();

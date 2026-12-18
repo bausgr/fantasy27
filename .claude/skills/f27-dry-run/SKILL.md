@@ -5,6 +5,9 @@ description: Browser dry run of the Fantasy27 Turn/Round engine on the local dat
 
 # Fantasy27 dry run with 8 fake managers
 
+To play the whole season up to now with simulated users (no browser), use the `f27-season-sim` skill
+(`npm run sim`); this one tests one Round live in the browser.
+
 A dry run plays one real, already played EuroLeague Round through the live engine in the browser, on the
 local database, with history behind it so rankings and prices mean something. It proves what unit and DB tests
 can't: the exact-second lock with no reload, the ticker, the live poller against the real API, the admin Turn

@@ -66,6 +66,7 @@ export const ROLES: Role[] = ['STARTER', 'STARTER', 'SIXTH', 'BENCH', 'STARTER',
 export class World {
   private gameNo = 0;
   private teamNo = 0;
+  private rosterNo = 0;
   readonly season = 'E2026';
 
   constructor(readonly c: Client) {}
@@ -87,6 +88,25 @@ export class World {
       [this.season, code, club, position, price, active],
     );
     return row.id;
+  }
+
+  /** An elg_players row only (a roster member with no game player). */
+  async elgPlayer(code: string): Promise<void> {
+    await this.c.query(`INSERT INTO elg_players (code, name, updated_at) VALUES ($1, $1, CURRENT_TIMESTAMP) ON CONFLICT DO NOTHING`, [code]);
+  }
+
+  /** A roster stint: from/to in hours from now (null = open); type 'J' player or 'E' head coach; position 1 G, 2 F, 3 C. */
+  async roster(code: string, club: string, type: 'J' | 'E', fromHours: number | null, toHours: number | null, position: number | null = null): Promise<void> {
+    await this.clubs(club);
+    await this.elgPlayer(code);
+    const id = ++this.rosterNo;
+    await this.c.query(
+      `INSERT INTO elg_season_rosters (external_id, season_code, team_code, player_code, type, active, start_date, end_date, position, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6,
+               CASE WHEN $7::float8 IS NULL THEN NULL ELSE now() + make_interval(secs => $7::float8 * 3600) END,
+               CASE WHEN $8::float8 IS NULL THEN NULL ELSE now() + make_interval(secs => $8::float8 * 3600) END, $9, CURRENT_TIMESTAMP)`,
+      [id, this.season, club, code, type, toHours === null || toHours > 0, fromHours, toHours, position],
+    );
   }
 
   /** `n` players of one position on a club, codes prefix1..prefixN. */

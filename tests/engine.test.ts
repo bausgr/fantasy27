@@ -28,7 +28,7 @@ const minutes = (n: number) => new Date(NOW.getTime() + n * 60_000);
 
 type Fn = ReturnType<typeof vi.fn>;
 const model = () => ({ findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), createMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), count: vi.fn() });
-const MODELS = ['gameSettings', 'turnGame', 'turn', 'elgLiveGame', 'elgLiveStat', 'elgGame', 'user', 'roundReminderLog'] as const;
+const MODELS = ['gameSettings', 'turnGame', 'turn', 'elgLiveGame', 'elgLiveStat', 'elgGame', 'user', 'roundReminderLog', 'job'] as const;
 type Fake = Record<(typeof MODELS)[number], ReturnType<typeof model>> & { $queryRaw: Fn; $transaction: Fn };
 function fakeDb(): Fake {
   const db = {} as Fake;
@@ -335,6 +335,30 @@ describe('the tick', () => {
     expect(db.$queryRaw.mock.calls[0]![1]).toBe(TICK_LOCK_KEY);
     expect(db.$transaction.mock.calls[0]![1]).toMatchObject({ timeout: TICK_CLAIM_TIMEOUT_MS });
     expect(TICK_CLAIM_TIMEOUT_MS).toBeLessThanOrEqual(30_000);
+  });
+
+  it('skips while a season simulation runs, and resumes once that job is stale', async () => {
+    const started = (minutesAgo: number) => ({ id: 3, type: 'season-sim', status: 'RUNNING', startedAt: minutes(-minutesAgo) });
+    db.job.findFirst.mockImplementation(async ({ where }: { where: { startedAt: { gte: Date } } }) =>
+      started(1).startedAt >= where.startedAt.gte ? started(1) : null,
+    );
+    expect(await runTick(asDb(db), createFakeApi({}), () => minutes(1))).toEqual({ skipped: 'simulation', errors: [] });
+    expect(sqlCalls().some((s) => s.includes('f27_lock_turn'))).toBe(false);
+    expect(db.job.findFirst.mock.calls[0]![0]).toMatchObject({ where: { type: 'season-sim', status: 'RUNNING' } });
+
+    db.job.findFirst.mockResolvedValue(null); // a stale run no longer counts (its startedAt is before the window)
+    const result = await runTick(asDb(db), createFakeApi({}), () => minutes(1));
+    expect(result.locked).toEqual({ turnId: 7, snapshots: 12 });
+  });
+
+  it('skips while a simulation\'s scratch schema exists (a run going, or one stopped halfway)', async () => {
+    db.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
+      const text = sql.join('?');
+      if (text.includes('f27_sim')) return [{ exists: true }];
+      return [{ locked: true }];
+    });
+    expect(await runTick(asDb(db), createFakeApi({}), () => minutes(1))).toEqual({ skipped: 'simulation', errors: [] });
+    expect(sqlCalls().some((s) => s.includes('f27_lock_turn'))).toBe(false);
   });
 
   it('claims no second poll while one claimed within the interval is still running', async () => {

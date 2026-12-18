@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { api } from '@/api/client';
 import { initials, seasonLabel } from '@/lib/format';
 import { useMessagesStore } from '@/stores/messages';
 import { useSeasonStore } from '@/stores/season';
@@ -47,6 +48,18 @@ const NAV = [
   },
   { id: 'accounts', label: 'Accounts', items: [{ to: '/users', label: 'Users', icon: 'fa-user-gear' }] },
 ] as const;
+
+/** Shown only where the API allows the season simulation (ALLOW_GAME_RESET on a local database). */
+const TESTING = { id: 'testing', label: 'Testing', items: [{ to: '/simulation', label: 'Season simulation', icon: 'fa-flask' }] } as const;
+const simulationAllowed = ref(false);
+const nav = computed(() => (simulationAllowed.value ? [...NAV, TESTING] : NAV));
+async function loadSimulationAllowed() {
+  try {
+    simulationAllowed.value = (await api<{ allowed: boolean }>('/api/simulation/allowed')).allowed === true;
+  } catch {
+    simulationAllowed.value = false;
+  }
+}
 
 const route = useRoute();
 const router = useRouter();
@@ -104,6 +117,7 @@ function onDocumentClick(event: MouseEvent) {
   if (menuOpen.value && !menuPanel.value?.contains(target) && !menuButton.value?.contains(target)) menuOpen.value = false;
 }
 onMounted(() => {
+  void loadSimulationAllowed();
   document.addEventListener('keydown', onKeydown);
   document.addEventListener('click', onDocumentClick);
   desktopQuery?.addEventListener('change', onMediaChange);
@@ -142,7 +156,7 @@ async function signOut() {
         <span class="text-base font-semibold text-white">Fantasy27 Admin</span>
       </div>
       <nav class="flex-1 overflow-y-auto px-3 py-4">
-        <div v-for="group in NAV" :key="group.id" class="mb-4 last:mb-0">
+        <div v-for="group in nav" :key="group.id" class="mb-4 last:mb-0">
           <p v-if="group.label" :id="`nav-${group.id}`" class="px-3 pb-1 text-xs font-semibold tracking-wide text-slate-400 uppercase">{{ group.label }}</p>
           <ul class="space-y-1" :aria-labelledby="group.label ? `nav-${group.id}` : undefined">
             <li v-for="item in group.items" :key="item.to">

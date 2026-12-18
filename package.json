@@ -13,6 +13,7 @@
     "vercel-build": "if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi && npm run build",
     "start": "node scripts/run-both.mjs start",
     "sync": "tsx src/sync.ts",
+    "sim": "tsx src/sim.ts",
     "typecheck": "tsc --noEmit && vue-tsc -p web/tsconfig.json --noEmit && nuxt prepare && vue-tsc -p .nuxt/tsconfig.app.json --noEmit && vue-tsc -p .nuxt/tsconfig.server.json --noEmit && vue-tsc -p .nuxt/tsconfig.node.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run --project \"!db\"",

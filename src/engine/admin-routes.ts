@@ -4,7 +4,7 @@
 //   POST /refetch-final/:gameCode  write one game's final stats again (a job; locked lines keep their edits)
 //   POST /mark-final/:gameCode     a game the API never reports as played → final (its Turn can then move on)
 //   POST /complete-turn            { turnId } → the completion job (409 unless Check live scores and all final)
-//   POST /reset                    TESTING ONLY { confirm: 'RESET', deleteTeams } → back to Round 1 (404 unless allowed)
+//   POST /reset                    TESTING ONLY { confirm: 'RESET', teams: keep | empty | delete } → back to Round 1 (404 unless allowed)
 import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
@@ -15,7 +15,7 @@ import { Conflict, NotFound, parseOrThrow } from '../lib/errors.js';
 import { idParam } from '../lib/http.js';
 import { syncGameStats } from '../sync/stats.js';
 import { completionBlockers, pollLive } from './live.js';
-import { resetAllowed, resetSeason } from './reset.js';
+import { resetAllowed, resetSeason, TEAMS_MODES } from './reset.js';
 import { clearEngineCaches, completeTurn } from './sql.js';
 import { effectiveStatus } from './status.js';
 import { engineApi } from './ticker.js';
@@ -230,19 +230,23 @@ engineAdminRouter.post('/complete-turn', async (req, res) => {
 
 // ---------------------------------------------------------------------------------------------------------------
 // TESTING ONLY: back to Round 1 so a dry run can start again (src/engine/reset.ts). Hidden and 404 in Production.
-const resetBody = z.object({ confirm: z.literal('RESET'), deleteTeams: z.boolean().default(false) });
+const resetBody = z.object({ confirm: z.literal('RESET'), teams: z.enum(TEAMS_MODES).default('keep') });
 
 engineAdminRouter.post('/reset', async (req, res) => {
   if (!resetAllowed()) throw new NotFound('Not found.');
-  const { deleteTeams } = parseOrThrow(resetBody, req.body);
+  const { teams } = parseOrThrow(resetBody, req.body);
   const job = await startJob(prisma, 'reset-season', req.user?.id, async (report) => {
     await report(10, 'Resetting the game to Round 1…');
-    const result = await resetSeason(prisma, { deleteTeams });
+    const result = await resetSeason(prisma, { teams });
     await clearEngineCaches();
     await report(
       100,
       `Back to Round ${result.roundNumber}, Turn ${result.turnNumber}, Trades open. ${result.pricesReset} price(s) back to their initial value; ` +
-        (deleteTeams ? `${result.teamsDeleted} team(s) deleted.` : `${result.teamsKept} team(s) kept with no score.`),
+        (teams === 'delete'
+          ? `${result.teamsDeleted} team(s) deleted.`
+          : teams === 'empty'
+            ? `${result.teamsEmptied} team(s) emptied.`
+            : `${result.teamsKept} team(s) kept with no score.`),
     );
     return { ...result };
   });
