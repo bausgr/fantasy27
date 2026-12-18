@@ -93,7 +93,7 @@ A long-running server (`npm run dev`, `npm start`) ticks every 15 seconds. A tic
 
 Game players' availability (the bar in the market, lineups and stats) comes from the basketnews EuroLeague injury report (`src/injuries/`). A run fetches the page (one request, timeout, generic user agent), parses it (club rows and Pos, Player, Status, Round, Comments; the 7 statuses are ours), matches each row to a game player of that club (full name, first initial + surname, unique surname, `injury_aliases`, Sasha/Iffe-style first names), then in one transaction replaces `injury_reports` and sets every game player the scraper looks after: listed players get the report's status, everyone else Ready. A page with fewer than 15 clubs or no rows changes nothing. A status set by hand on Game players sticks (`availability_source = ADMIN`) until **Hand back** on the Injuries page. The tick runs it when the scraper is on, the game is open (trades or substitutions) and the interval has passed; **Run now** starts one as a job. The Injuries page lists the report, lets the admin match an unmatched row to a player (stored as an alias), and lists the players set by hand.
 
-**Testing only**: the Turn control page has a "Reset to Round 1" card (type RESET; optionally delete every team). It clears the season's results, prices and live data and puts the game back on Round 1, Turn 1, Trades open. It shows only with `ALLOW_GAME_RESET=true` (in development or on a Preview), and never in Production. A full browser dry run with 8 fake managers is described in the project skill `.claude/skills/f27-dry-run/`.
+**Testing only**: the Turn control page has a "Reset to Round 1" card (type RESET; then keep every team, empty every team back to the full budget, or delete every team). It clears the season's results, prices and live data and puts the game back on Round 1, Turn 1, Trades open. It shows only with `ALLOW_GAME_RESET=true` (in development or on a Preview), and never in Production. A full browser dry run with 8 fake managers is described in the project skill `.claude/skills/f27-dry-run/`.
 
 ## Player accounts
 
@@ -175,6 +175,7 @@ Column names mirror the API in snake_case, except: `group` → `group_name` (SQL
 | Script | What it does |
 |---|---|
 | `npm run sync` | Run the sync |
+| `npm run sim` | Season simulation (local database only): resets the game to Round 1 with every team emptied, then plays every Turn up to where the real game stands with 10 simulated users and the admins, 2 teams each, and checks scores and prices (`-- --seed N`, `-- --no-sync`, `-- --restore-times`). See `.claude/skills/f27-season-sim/` |
 | `npm run dev` | Player app (Nuxt, :3000) and Express API + admin panel (:3001) with auto-reload |
 | `npm run dev:api` / `npm run dev:app` | Only Express / only Nuxt |
 | `npm run build` / `npm start` | Build the admin SPA (`dist/web`), server (`dist`) and player app (`.output`), then run both servers |
