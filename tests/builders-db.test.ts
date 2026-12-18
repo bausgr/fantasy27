@@ -151,16 +151,40 @@ describe('buildGamePlayers', () => {
     const rows = [...stored];
     let nextId = 100;
     const transaction = vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops));
+    // As the database: player codes are unique in the season and must exist in elg_players.
+    const elgCodes = new Set([...stints.map((s) => s.playerCode), ...stored.map((r) => r.playerCode)]);
+    const checkCode = (code: string | undefined, id: number) => {
+      if (code === undefined) return;
+      if (!elgCodes.has(code)) throw new Error(`players_player_code_fkey: ${code}`);
+      if (rows.some((r) => r.id !== id && r.playerCode === code)) throw new Error(`unique player_code: ${code}`);
+    };
     const db = {
       elgSeasonRoster: { findMany: async () => stints },
+      elgPlayer: {
+        createMany: async ({ data }: { data: { code: string }[] }) => {
+          for (const row of data) elgCodes.add(row.code);
+          return { count: data.length };
+        },
+        deleteMany: async ({ where }: { where: { code: { in: string[] } } }) => {
+          for (const code of where.code.in) {
+            if (rows.some((r) => r.playerCode === code)) throw new Error(`still referenced: ${code}`);
+            elgCodes.delete(code);
+          }
+          return { count: where.code.in.length };
+        },
+      },
       player: {
         findMany: async () => rows,
         create: async ({ data }: { data: Omit<PlayerRow, 'id' | 'locked' | 'active'> }) => {
+          checkCode(data.playerCode, -1);
           const row = { id: nextId++, locked: false, active: true, ...data };
           rows.push(row);
           return row;
         },
-        update: async ({ where, data }: { where: { id: number }; data: Partial<PlayerRow> }) => Object.assign(rows.find((r) => r.id === where.id)!, data),
+        update: async ({ where, data }: { where: { id: number }; data: Partial<PlayerRow> }) => {
+          checkCode(data.playerCode, where.id);
+          return Object.assign(rows.find((r) => r.id === where.id)!, data);
+        },
         updateMany: async ({ where, data }: { where: { id: { in: number[] } }; data: Partial<PlayerRow> }) => {
           for (const row of rows.filter((r) => where.id.in.includes(r.id))) Object.assign(row, data);
           return { count: where.id.in.length };
@@ -200,6 +224,90 @@ describe('buildGamePlayers', () => {
     const first = playersDb([stint('P3', 'OLY', 2)], []);
     await buildGamePlayers(first.db, 'E2026', report);
     expect(first.rows[0]).toMatchObject({ addedRoundId: null });
+  });
+
+  describe('coach change (Chris, 2026-12-18: only the name changes)', () => {
+    type CoachRow = PlayerRow & { price?: number; initialValue?: number };
+    it('moves the club\'s coach row to the new coach, keeping everything else', async () => {
+      const { db, rows } = playersDb(
+        [stint('009314', 'ZAL', null, 'E'), stint('P1', 'ZAL', 1)],
+        [
+          { id: 7, playerCode: 'ACX', teamCode: 'ZAL', position: 'HC', locked: true, active: true, price: 6.5, initialValue: 6 } as CoachRow,
+          { id: 1, playerCode: 'P1', teamCode: 'ZAL', position: 'G', locked: false, active: true },
+        ],
+      );
+      const result = await buildGamePlayers(db, 'E2026', report);
+      expect(result).toMatchObject({ created: 0, coachesMoved: 1, deactivated: 0 });
+      expect(rows.filter((r) => r.position === 'HC')).toHaveLength(1);
+      expect(rows.find((r) => r.id === 7)).toMatchObject({ playerCode: '009314', teamCode: 'ZAL', locked: true, active: true, price: 6.5, initialValue: 6 });
+    });
+
+    it('moves the club\'s active, newest coach row, never an old inactive one', async () => {
+      const { db, rows } = playersDb(
+        [stint('NEWC', 'ZAL', null, 'E')],
+        [
+          { id: 7, playerCode: 'ACX', teamCode: 'ZAL', position: 'HC', locked: false, active: true },
+          { id: 3, playerCode: 'OLD1', teamCode: 'ZAL', position: 'HC', locked: false, active: false },
+        ],
+      );
+      const result = await buildGamePlayers(db, 'E2026', report);
+      expect(result).toMatchObject({ created: 0, coachesMoved: 1 });
+      expect(rows.find((r) => r.id === 7)).toMatchObject({ playerCode: 'NEWC', active: true });
+      expect(rows.find((r) => r.id === 3)).toMatchObject({ playerCode: 'OLD1', active: false });
+    });
+
+    it('keeps each club\'s row with its club when a coach moves to another club', async () => {
+      // MOVER coached FFF and now coaches EEE (whose coach EOLD left); FFF's new coach is FNEW.
+      const { db, rows } = playersDb(
+        [stint('MOVER', 'EEE', null, 'E'), stint('FNEW', 'FFF', null, 'E')],
+        [
+          { id: 7, playerCode: 'EOLD', teamCode: 'EEE', position: 'HC', locked: false, active: true },
+          { id: 8, playerCode: 'MOVER', teamCode: 'FFF', position: 'HC', locked: true, active: true },
+        ],
+      );
+      const result = await buildGamePlayers(db, 'E2026', report);
+      expect(result).toMatchObject({ created: 0, coachesMoved: 2, deactivated: 0 });
+      expect(rows.find((r) => r.id === 7)).toMatchObject({ playerCode: 'MOVER', teamCode: 'EEE', active: true });
+      expect(rows.find((r) => r.id === 8)).toMatchObject({ playerCode: 'FNEW', teamCode: 'FFF', active: true, locked: true });
+      expect(rows).toHaveLength(2);
+    });
+
+    it('lets two clubs swap coaches (codes are unique, so through temporary codes)', async () => {
+      const { db, rows } = playersDb(
+        [stint('Y', 'AAA', null, 'E'), stint('X', 'BBB', null, 'E')],
+        [
+          { id: 7, playerCode: 'X', teamCode: 'AAA', position: 'HC', locked: false, active: true },
+          { id: 8, playerCode: 'Y', teamCode: 'BBB', position: 'HC', locked: false, active: true },
+        ],
+      );
+      const result = await buildGamePlayers(db, 'E2026', report);
+      expect(result).toMatchObject({ created: 0, coachesMoved: 2 });
+      expect(rows.map((r) => [r.id, r.playerCode, r.teamCode])).toEqual([
+        [7, 'Y', 'AAA'],
+        [8, 'X', 'BBB'],
+      ]);
+    });
+
+    it('changes nothing when the coach is the same', async () => {
+      const { db, rows } = playersDb([stint('ACX', 'ZAL', null, 'E')], [{ id: 7, playerCode: 'ACX', teamCode: 'ZAL', position: 'HC', locked: true, active: true }]);
+      const result = await buildGamePlayers(db, 'E2026', report);
+      expect(result).toMatchObject({ created: 0, coachesMoved: 0, lockedKept: 1 });
+      expect(rows).toEqual([{ id: 7, playerCode: 'ACX', teamCode: 'ZAL', position: 'HC', locked: true, active: true }]);
+    });
+
+    it('creates a coach row for a club that has none', async () => {
+      const { db, rows } = playersDb([stint('NEW', 'MIL', null, 'E')], [{ id: 7, playerCode: 'ACX', teamCode: 'ZAL', position: 'HC', locked: false, active: true }]);
+      const result = await buildGamePlayers(db, 'E2026', report);
+      expect(result).toMatchObject({ created: 1, coachesMoved: 0 });
+      expect(rows.find((r) => r.playerCode === 'NEW')).toMatchObject({ teamCode: 'MIL', position: 'HC' });
+    });
+
+    it('still moves a player (not a coach) who changes club as before', async () => {
+      const { db, rows } = playersDb([stint('P1', 'TEL', 1)], [{ id: 1, playerCode: 'P1', teamCode: 'MUN', position: 'G', locked: false, active: true }]);
+      const result = await buildGamePlayers(db, 'E2026', report);
+      expect(result).toMatchObject({ updated: 1, coachesMoved: 0 });
+      expect(rows[0]).toMatchObject({ playerCode: 'P1', teamCode: 'TEL' });
+    });
   });
 
   it('writes in batches of 100', async () => {

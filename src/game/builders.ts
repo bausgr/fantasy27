@@ -340,6 +340,8 @@ export interface BuildPlayersResult {
   updated: number;
   lockedKept: number;
   deactivated: number;
+  /** Clubs whose head coach changed: their coach row moved to the new coach (only the name changes). */
+  coachesMoved: number;
   missingPosition: MissingPosition[];
 }
 
@@ -348,6 +350,12 @@ const BATCH = 100;
 /**
  * The "Build game players" job: from the season's active roster stints. Locked rows are kept. Rows it creates get
  * `addedRoundId` (the Round current at the build; null for the season's first build), for the New players page.
+ * A head coach belongs to his club for the whole season (Chris, 2026-12-18): when a club changes coach, its existing
+ * coach row moves to the new coach (`playerCode`, so the name and photo) and keeps its price, initial value,
+ * statistics and place in every team; locked rows too, since who coaches the club isn't an edited field. The club's
+ * coach row is its active row (the newest if several). A coach who moves to another club takes that club's row, never
+ * his old one. Codes are unique per season, so the code changes run first, in one transaction, through temporary
+ * codes (with placeholder elg_players rows, deleted at the end).
  */
 export async function buildGamePlayers(
   db: Db,
@@ -374,16 +382,56 @@ export async function buildGamePlayers(
   await report(10, `${players.length} players, ${missing.length} without a position`);
 
   const existing = new Map(
-    (await db.player.findMany({ where: { competition, seasonCode }, select: { id: true, playerCode: true, locked: true, active: true } })).map(
+    (await db.player.findMany({ where: { competition, seasonCode }, select: { id: true, playerCode: true, teamCode: true, position: true, locked: true, active: true } })).map(
       (row) => [row.playerCode, row],
     ),
   );
-  const result: BuildPlayersResult = { players: players.length, created: 0, updated: 0, lockedKept: 0, deactivated: 0, missingPosition: missing };
+  const result: BuildPlayersResult = { players: players.length, created: 0, updated: 0, lockedKept: 0, deactivated: 0, coachesMoved: 0, missingPosition: missing };
+
+  // Coaches first: each club's coach row (active first, then the newest) goes to the club's planned coach.
+  const coachRows = [...existing.values()].filter((row) => row.position === 'HC').sort((a, b) => Number(b.active) - Number(a.active) || b.id - a.id);
+  const assigned = new Map<number, string>(); // coach row id → its coach's code
+  const rowFor = new Map<string, (typeof coachRows)[number]>(); // planned coach code → his row
+  for (const planned of players.filter((p) => p.position === 'HC')) {
+    const row = coachRows.find((r) => r.teamCode === planned.teamCode && !assigned.has(r.id));
+    if (!row) continue;
+    assigned.set(row.id, planned.playerCode);
+    rowFor.set(planned.playerCode, row);
+  }
+  // A planned coach without a club row keeps a row of his own if he has one no club row took.
+  for (const planned of players.filter((p) => p.position === 'HC' && !rowFor.has(p.playerCode))) {
+    const own = existing.get(planned.playerCode);
+    if (own && own.position === 'HC' && !assigned.has(own.id)) {
+      assigned.set(own.id, planned.playerCode);
+      rowFor.set(planned.playerCode, own);
+    }
+  }
+  const codeChanges = coachRows.filter((row) => assigned.has(row.id) && assigned.get(row.id) !== row.playerCode);
+  if (codeChanges.length > 0) {
+    const temp = (id: number) => `~build~${id}`;
+    await db.$transaction([
+      db.elgPlayer.createMany({ data: codeChanges.map((row) => ({ code: temp(row.id), name: 'Build game players (temporary)' })), skipDuplicates: true }),
+      ...codeChanges.map((row) => db.player.update({ where: { id: row.id }, data: { playerCode: temp(row.id) } })),
+      ...codeChanges.map((row) => db.player.update({ where: { id: row.id }, data: { playerCode: assigned.get(row.id)!, active: true } })),
+      db.elgPlayer.deleteMany({ where: { code: { in: codeChanges.map((row) => temp(row.id)) } } }),
+    ]);
+    result.coachesMoved = codeChanges.length;
+  }
+  const plannedCodes = new Set(players.map((player) => player.playerCode));
 
   const writes = [];
   for (const planned of players) {
-    const row = existing.get(planned.playerCode);
-    if (!row) {
+    const coachRow = rowFor.get(planned.playerCode);
+    const row = coachRow ?? (planned.position === 'HC' ? undefined : existing.get(planned.playerCode));
+    if (coachRow && coachRow.playerCode !== planned.playerCode) {
+      // Moved above (only the name changes).
+    } else if (coachRow) {
+      if (coachRow.locked) result.lockedKept += 1;
+      else {
+        writes.push(db.player.update({ where: { id: coachRow.id }, data: { teamCode: planned.teamCode, active: true } }));
+        result.updated += 1;
+      }
+    } else if (!row) {
       writes.push(db.player.create({ data: { competition, seasonCode, ...planned, addedRoundId } }));
       result.created += 1;
     } else if (row.locked) {
@@ -393,8 +441,9 @@ export async function buildGamePlayers(
       result.updated += 1;
     }
   }
-  const planned = new Set(players.map((player) => player.playerCode));
-  const gone = [...existing.values()].filter((row) => !planned.has(row.playerCode) && !row.locked && row.active).map((row) => row.id);
+  const gone = [...existing.values()]
+    .filter((row) => (row.position === 'HC' ? !assigned.has(row.id) : !plannedCodes.has(row.playerCode)) && !row.locked && row.active)
+    .map((row) => row.id);
   if (gone.length > 0) writes.push(db.player.updateMany({ where: { id: { in: gone } }, data: { active: false } }));
   result.deactivated = gone.length;
 
