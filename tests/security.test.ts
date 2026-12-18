@@ -145,12 +145,12 @@ describe('rate limiting', () => {
       expect(await (await attempt()).json()).toHaveProperty('error');
     }));
 
-  it('throttles refresh after 30 requests a minute', () =>
+  it('throttles refresh after 120 requests a minute (players behind one shared IP)', () =>
     withApp(async (url) => {
       const statuses: number[] = [];
-      for (let i = 0; i < 32; i++) statuses.push((await send(`${url}/api/auth/refresh`, 'POST', valid)).status);
-      expect(statuses.slice(0, 30).every((s) => s === 401)).toBe(true);
-      expect(statuses.slice(30)).toEqual([429, 429]);
+      for (let i = 0; i < 122; i++) statuses.push((await send(`${url}/api/auth/refresh`, 'POST', valid)).status);
+      expect(statuses.slice(0, 120).every((s) => s === 401)).toBe(true);
+      expect(statuses.slice(120)).toEqual([429, 429]);
     }));
 
   it('throttles the whole API after 300 requests a minute, even for 404s', () =>
@@ -268,18 +268,24 @@ describe('vercel deployment', () => {
     }
   });
 
-  it('vercel.json sends the same CSP as helmet (plus the production upgrade)', async () => {
+  it('vercel.json sends the same CSP as helmet (plus the production upgrade), on the admin SPA only', async () => {
     const { readFile } = await import('node:fs/promises');
     const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8')) as {
       headers: { source: string; headers: { key: string; value: string }[] }[];
     };
-    const headers = config.headers.find((h) => h.source === '/((?!api/).*)')?.headers ?? [];
+    // Only the admin SPA's static files: the Nuxt pages set their own nonce-based CSP (nuxt-security), and a second
+    // CSP header would block their scripts and the player photos.
+    expect(config.headers.map((h) => h.source)).toEqual(['/admin/:path*']);
+    const headers = config.headers[0]!.headers;
     const csp = headers.find((h) => h.key === 'Content-Security-Policy')?.value ?? '';
     const helmetCsp = (await fetch(`${base}/api/health`)).headers.get('content-security-policy') ?? '';
     const directives = (value: string) => value.split(';').filter((d) => d !== 'upgrade-insecure-requests').sort();
     expect(directives(csp)).toEqual(directives(helmetCsp));
     expect(csp).toContain('upgrade-insecure-requests');
     expect(headers.find((h) => h.key === 'X-Content-Type-Options')?.value).toBe('nosniff');
+    const { PERMISSIONS_POLICY } = await import('../src/lib/security.js');
+    expect(headers.find((h) => h.key === 'Permissions-Policy')?.value).toBe(PERMISSIONS_POLICY);
+    expect((await fetch(`${base}/api/health`)).headers.get('permissions-policy')).toBe(PERMISSIONS_POLICY);
   });
 });
 
