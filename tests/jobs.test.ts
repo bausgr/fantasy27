@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../src/db.js';
 import { Prisma } from '../src/generated/prisma/client.js';
-import { executeJob, failStaleJobs, readJob, STALE_AFTER_MS, STALE_MESSAGE, startJob } from '../src/jobs/runner.js';
+import { executeJob, failStaleJobs, readJob, STALE_AFTER_MS, STALE_MESSAGE, staleAfterMs, startJob } from '../src/jobs/runner.js';
 import { Conflict } from '../src/lib/errors.js';
 
 const fakeDb = () => {
@@ -52,7 +52,7 @@ describe('startJob', () => {
     const run = vi.fn(async () => undefined);
     const created = await startJob(db, 'build-rounds', 1, run, { background });
     expect(created).toMatchObject({ id: 7, type: 'build-rounds', status: 'RUNNING', createdBy: 1 });
-    expect(job.updateMany).toHaveBeenCalledOnce(); // stale jobs are cleared first
+    expect(job.updateMany).toHaveBeenCalledTimes(2); // stale jobs are cleared first
     expect(background).toHaveBeenCalledOnce();
     await background.mock.calls[0]![0];
     expect(run).toHaveBeenCalledOnce();
@@ -71,13 +71,28 @@ describe('startJob', () => {
 describe('stale jobs', () => {
   const now = new Date('2026-12-10T12:00:00Z');
 
-  it('marks RUNNING jobs older than 10 minutes as FAILED', async () => {
+  it('marks RUNNING jobs older than 10 minutes as FAILED, a season simulation only after 60', async () => {
     const { db, job } = fakeDb();
     await failStaleJobs(db, now);
     expect(job.updateMany).toHaveBeenCalledWith({
-      where: { status: 'RUNNING', startedAt: { lt: new Date(now.getTime() - STALE_AFTER_MS) } },
+      where: { status: 'RUNNING', type: { not: 'season-sim' }, startedAt: { lt: new Date(now.getTime() - STALE_AFTER_MS) } },
       data: { status: 'FAILED', error: STALE_MESSAGE, finishedAt: now },
     });
+    expect(job.updateMany).toHaveBeenCalledWith({
+      where: { status: 'RUNNING', type: 'season-sim', startedAt: { lt: new Date(now.getTime() - 60 * 60_000) } },
+      data: { status: 'FAILED', error: expect.stringContaining('60 minutes'), finishedAt: now },
+    });
+    expect(staleAfterMs('season-sim')).toBe(60 * 60_000);
+    expect(staleAfterMs('complete-turn')).toBe(STALE_AFTER_MS);
+  });
+
+  it('readJob keeps a 30-minute-old season simulation running and fails it after 60 minutes', async () => {
+    const { db, job } = fakeDb();
+    const running = { id: 5, type: 'season-sim', status: 'RUNNING', startedAt: new Date(now.getTime() - 30 * 60_000) };
+    job.findUnique.mockResolvedValueOnce(running);
+    expect(await readJob(db, 5, now)).toBe(running);
+    job.findUnique.mockResolvedValueOnce({ ...running, startedAt: new Date(now.getTime() - 61 * 60_000) });
+    expect(await readJob(db, 5, now)).toMatchObject({ status: 'FAILED', error: expect.stringContaining('60 minutes') });
   });
 
   it('readJob fails a stale job and leaves a fresh one alone', async () => {

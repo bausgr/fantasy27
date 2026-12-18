@@ -19,6 +19,8 @@
 import type { Db, DbClient } from '../db.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { simulationRunning } from '../jobs/runner.js';
+import { scratchExists } from '../sim/liveness.js';
 import { allGamesFinal, pollLive, type LiveResult } from './live.js';
 import { runInjuries, type InjuryRunResult } from '../injuries/run.js';
 import { claimRoundReminders, deliverRoundReminders, type ReminderBatch } from './reminders.js';
@@ -32,7 +34,8 @@ export const TICK_CLAIM_TIMEOUT_MS = 30_000;
 const MINUTE = 60_000;
 
 export interface TickResult {
-  skipped?: 'busy';
+  /** 'busy': another server holds the tick lock; 'simulation': a season simulation is running (src/sim/). */
+  skipped?: 'busy' | 'simulation';
   locked?: { turnId: number; snapshots: number };
   live?: LiveResult;
   checkLiveScores?: boolean;
@@ -215,11 +218,15 @@ export async function runTick(
     async (tx) => {
       const [row] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${TICK_LOCK_KEY}::bigint) AS locked`;
       if (!row?.locked) return null;
+      // The season simulation drives the engine itself: the tick leaves it alone until it ends (or goes stale), and
+      // while its scratch schema exists (a run stopped halfway leaves shifted times until they are restored).
+      if ((await simulationRunning(tx, at)) || (await scratchExists(tx))) return 'simulation' as const;
       return tickClaims(tx, at);
     },
     { maxWait: 10_000, timeout: TICK_CLAIM_TIMEOUT_MS },
   );
   if (!claims) return { skipped: 'busy', errors: [] };
+  if (claims === 'simulation') return { skipped: 'simulation', errors: [] };
   return tickAfterClaims(db, api, claims, at, deps);
 }
 

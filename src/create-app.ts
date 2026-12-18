@@ -33,6 +33,7 @@ import { rostersRouter } from './rosters/routes.js';
 import { statLinesRouter } from './stat-lines/routes.js';
 import { teamsRouter } from './teams/routes.js';
 import { usersRouter } from './users/routes.js';
+import { simulationRouter } from './sim/admin-routes.js';
 import { adminUserteamsRouter } from './userteams/admin-routes.js';
 import { userteamsRouter } from './userteams/routes.js';
 import { teamViewRouter } from './userteams/view-routes.js';
@@ -173,6 +174,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/engine', engineAdminRouter);
   app.use('/api/euroleague-sync', syncAdminRouter);
   app.use('/api/injuries', injuriesAdminRouter);
+  app.use('/api/simulation', simulationRouter);
 
   // Unknown API routes return JSON, not the static 404 page.
   app.use('/api', (_req, res) => {

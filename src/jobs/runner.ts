@@ -1,5 +1,5 @@
 import { waitUntil } from '@vercel/functions';
-import type { Db } from '../db.js';
+import type { Db, DbClient } from '../db.js';
 import type { Job, Prisma } from '../generated/prisma/client.js';
 import { Conflict } from '../lib/errors.js';
 import { isUniqueError } from '../lib/http.js';
@@ -7,6 +7,16 @@ import { isUniqueError } from '../lib/http.js';
 /** A RUNNING job with no finish after this long is marked FAILED when it is next read. */
 export const STALE_AFTER_MS = 10 * 60_000;
 export const STALE_MESSAGE = 'Stopped: no result after 10 minutes (the server may have restarted). Run it again.';
+/** The season simulation plays a whole season, so it gets longer before it counts as stuck. */
+const SIM_STALE_AFTER_MS = 60 * 60_000;
+const SIM_STALE_MESSAGE = 'Stopped: no result after 60 minutes (the server may have restarted). Run it again.';
+
+export function staleAfterMs(type: string): number {
+  return type === 'season-sim' ? SIM_STALE_AFTER_MS : STALE_AFTER_MS;
+}
+function staleMessage(type: string): string {
+  return type === 'season-sim' ? SIM_STALE_MESSAGE : STALE_MESSAGE;
+}
 
 /** Updates the job's progress (0–100) and message. */
 export type JobReport = (progress: number, message?: string) => Promise<void>;
@@ -27,8 +37,9 @@ export const JOB_TYPES = [
   'sync-stats',
   // Phase 7: the injury report (src/injuries/run.ts).
   'injury-run',
-  // Testing only (src/engine/reset.ts).
+  // Testing only (src/engine/reset.ts, src/sim/).
   'reset-season',
+  'season-sim',
 ] as const;
 export type JobType = (typeof JOB_TYPES)[number];
 
@@ -44,6 +55,7 @@ export const JOB_LABELS: Record<JobType, string> = {
   'sync-stats': 'Stats of played games',
   'injury-run': 'Update injuries',
   'reset-season': 'Reset the game to Round 1 (testing)',
+  'season-sim': 'Season simulation (testing)',
 };
 
 function clamp(progress: number): number {
@@ -56,13 +68,28 @@ function errorText(err: unknown): string {
   return message.split('\n')[0]!.slice(0, 500) || 'Unknown error';
 }
 
-/** Marks RUNNING jobs older than STALE_AFTER_MS as FAILED. Returns how many were marked. */
+/** Marks RUNNING jobs older than their stale window (staleAfterMs) as FAILED. Returns how many were marked. */
 export async function failStaleJobs(db: Db, now = new Date()): Promise<number> {
-  const { count } = await db.job.updateMany({
-    where: { status: 'RUNNING', startedAt: { lt: new Date(now.getTime() - STALE_AFTER_MS) } },
-    data: { status: 'FAILED', error: STALE_MESSAGE, finishedAt: now },
+  const [others, sims] = await Promise.all([
+    db.job.updateMany({
+      where: { status: 'RUNNING', type: { not: 'season-sim' }, startedAt: { lt: new Date(now.getTime() - STALE_AFTER_MS) } },
+      data: { status: 'FAILED', error: STALE_MESSAGE, finishedAt: now },
+    }),
+    db.job.updateMany({
+      where: { status: 'RUNNING', type: 'season-sim', startedAt: { lt: new Date(now.getTime() - SIM_STALE_AFTER_MS) } },
+      data: { status: 'FAILED', error: SIM_STALE_MESSAGE, finishedAt: now },
+    }),
+  ]);
+  return others.count + sims.count;
+}
+
+/** Whether a season simulation is running (started within its stale window): the tick pauses meanwhile. */
+export async function simulationRunning(db: DbClient, now = new Date()): Promise<boolean> {
+  const job = await db.job.findFirst({
+    where: { type: 'season-sim', status: 'RUNNING', startedAt: { gte: new Date(now.getTime() - SIM_STALE_AFTER_MS) } },
+    select: { id: true },
   });
-  return count;
+  return job !== null && job !== undefined;
 }
 
 /** Runs the job body and records the outcome. Never rejects. */
@@ -120,8 +147,8 @@ export async function startJob(
 /** Reads a job, first marking it FAILED if it went stale. */
 export async function readJob(db: Db, id: number, now = new Date()): Promise<Job | null> {
   const job = await db.job.findUnique({ where: { id } });
-  if (job?.status === 'RUNNING' && job.startedAt && now.getTime() - job.startedAt.getTime() > STALE_AFTER_MS) {
-    return db.job.update({ where: { id }, data: { status: 'FAILED', error: STALE_MESSAGE, finishedAt: now } });
+  if (job?.status === 'RUNNING' && job.startedAt && now.getTime() - job.startedAt.getTime() > staleAfterMs(job.type)) {
+    return db.job.update({ where: { id }, data: { status: 'FAILED', error: staleMessage(job.type), finishedAt: now } });
   }
   return job;
 }

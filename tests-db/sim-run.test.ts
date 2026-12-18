@@ -1,0 +1,301 @@
+// The whole season simulation (src/sim/run.ts) on the real schema: 3 Rounds of 2 Turns, box scores for Rounds 1–2,
+// a switcher, a departed player, a late joiner and a coach change. The app's own code runs against the test
+// database (DATABASE_URL is pointed at it before anything imports src/db.ts; no Redis, no sync).
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Db } from '../src/db.js';
+import type { SimReport } from '../src/sim/run.js';
+import type { EuroleagueApi } from '../src/euroleague/client.js';
+import { testDatabaseUrl } from './guard.js';
+import { connect, one, pirLine, reset, rows, World, type Client, type Position } from './helpers.js';
+
+const url = testDatabaseUrl();
+process.env['DATABASE_URL'] = url;
+process.env['DATABASE_URL_POOLED'] = '';
+process.env['REDIS_URL'] = '';
+process.env['KV_URL'] = '';
+process.env['F27_SIM_PASSWORD_FILE'] = join(mkdtempSync(join(tmpdir(), 'f27-sim-test-')), 'password.txt');
+
+let c: Client;
+let db: Db;
+let run: (seed?: number) => Promise<SimReport>;
+let saveOriginalState: (db: Db, season: string) => Promise<void>;
+let report: SimReport;
+let before: Awaited<ReturnType<typeof snapshot>>;
+const ids: Record<string, number> = {};
+const turns: Record<string, number> = {};
+const roundIds: number[] = [];
+/** Every progress report of the first run. */
+const progress: { progress: number; message?: string }[] = [];
+
+const POS: Record<Exclude<Position, 'HC'>, number> = { G: 1, F: 2, C: 3 };
+
+async function member(code: string, club: string, position: Position, price: number, stints: [string, number, number][] = [[club, -1000, 5000]]) {
+  const id = await w().player(code, club, position, price);
+  await c.query(`UPDATE players SET initial_value = price WHERE id = $1`, [id]);
+  for (const [stintClub, from, to] of stints) await w().roster(code, stintClub, position === 'HC' ? 'E' : 'J', from, to, position === 'HC' ? null : POS[position]);
+  ids[code] = id;
+  return id;
+}
+
+let world: World;
+const w = () => world;
+
+/** Club squads in a Round: who has a stat line in its games. */
+const squad = (club: string, round: number): string[] => {
+  const base = ['G1', 'G2', 'G3', 'G4', 'F1', 'F2', 'F3', 'F4', 'C1', 'C2', 'C3'].map((s) => `${club}${s}`);
+  if (club === 'AAA' && round === 1) base.push('SW', 'DEP');
+  if (club === 'BBB' && round === 2) base.push('SW');
+  return base;
+};
+
+async function season() {
+  await c.query(`INSERT INTO users (name, email, role, updated_at) VALUES ('Admin One', 'admin1@example.com', 'ADMIN', now()), ('Admin Two', 'admin2@example.com', 'ADMIN', now())`);
+  await c.query(`INSERT INTO users (name, email, role, status, updated_at) VALUES ('Old Admin', 'old-admin@example.com', 'ADMIN', 'INACTIVE', now())`);
+  for (const [n, club] of ['AAA', 'BBB', 'CCC', 'DDD'].entries()) {
+    for (let i = 1; i <= 4; i++) await member(`${club}G${i}`, club, 'G', 5 + ((i + n) % 4));
+    for (let i = 1; i <= 4; i++) await member(`${club}F${i}`, club, 'F', 5 + ((i + n + 1) % 4));
+    for (let i = 1; i <= 3; i++) await member(`${club}C${i}`, club, 'C', 6 + ((i + n) % 3));
+    if (club !== 'CCC') await member(`${club}HC`, club, 'HC', 5);
+  }
+  // CCC's coach: OLDC until Round 2, NEWC since (today's code on the club's coach row).
+  await member('NEWC', 'CCC', 'HC', 5, [['CCC', -250, 5000]]);
+  await w().roster('OLDC', 'CCC', 'E', -1000, -250);
+  // Switcher: AAA in Round 1, BBB from Round 2 (today's club BBB).
+  await member('SW', 'BBB', 'G', 7, [['AAA', -1000, -250], ['BBB', -250, 5000]]);
+  // Late joiner: CCC from Round 3.
+  await member('LATE', 'CCC', 'C', 6, [['CCC', -150, 5000]]);
+  // Departed after Round 1, never a game player.
+  await w().roster('DEP', 'AAA', 'J', -1000, -250, 2);
+
+  for (const [r, hours] of [[1, -300], [2, -200], [3, -100]] as const) {
+    const round = await w().round(r);
+    roundIds.push(round);
+    turns[`${r}.1`] = await w().turn(round, 1, hours);
+    turns[`${r}.2`] = await w().turn(round, 2, hours + 10);
+  }
+  const schedule: [string, string, string, number][] = [['1.1', 'AAA', 'BBB', 1], ['1.2', 'CCC', 'DDD', 1], ['2.1', 'AAA', 'CCC', 2], ['2.2', 'BBB', 'DDD', 2]];
+  for (const [turn, home, away, round] of schedule) {
+    const game = await w().game(turns[turn]!, home, away, { home: 85, away: 70 + round * 4 });
+    for (const club of [home, away]) {
+      for (const [i, code] of squad(club, round).entries()) await w().line(game, code, club, club === home, pirLine(((i * 7 + round * 3) % 25) - 3));
+    }
+  }
+  await w().game(turns['2.2']!, 'AAA', 'DDD', { outcome: 'POSTPONED' });
+  await w().game(turns['3.1']!, 'AAA', 'BBB');
+  await w().game(turns['3.2']!, 'CCC', 'DDD');
+  await c.query(`UPDATE elg_games g SET tip_off_at = t.lock_at FROM turn_games tg JOIN turns t ON t.id = tg.turn_id WHERE tg.game_code = g.game_code`);
+  await w().settings(roundIds[0]!, turns['1.1']!, 'TRADES_OPEN');
+}
+
+async function snapshot() {
+  return {
+    locks: await rows(c, `SELECT id, lock_at FROM turns ORDER BY id`),
+    tips: await rows(c, `SELECT game_code, tip_off_at FROM elg_games ORDER BY game_code`),
+    players: await rows(c, `SELECT id, team_code, active, player_code, initial_value FROM players WHERE id <= $1 ORDER BY id`, [ids['LATE']]),
+    stats: await one(c, `SELECT count(*)::int AS n, sum(points)::int AS pts, sum(turnovers)::int AS tov FROM elg_player_game_stats`),
+  };
+}
+
+beforeAll(async () => {
+  c = connect(url);
+  await c.connect();
+  await c.query('DROP SCHEMA IF EXISTS f27_sim CASCADE');
+  await c.query('DROP TABLE IF EXISTS sim_saved_state'); // left by the first version of the simulation
+  await reset(c);
+  world = new World(c);
+  await season();
+  before = await snapshot();
+  db = (await import('../src/db.js')).prisma;
+  const { runSimulation } = await import('../src/sim/run.js');
+  saveOriginalState = (await import('../src/sim/world.js')).saveOriginalState;
+  run = (seed = 27) => runSimulation(db, {} as EuroleagueApi, { seed, sync: false, report: async () => undefined });
+  report = await runSimulation(db, {} as EuroleagueApi, {
+    seed: 27,
+    sync: false,
+    report: async (p, message) => {
+      progress.push({ progress: p, message });
+    },
+  });
+}, 180_000);
+
+afterAll(async () => {
+  await c.end();
+  await db?.$disconnect();
+});
+
+describe('the season simulation', () => {
+  it('plays every Turn with final stats and stops at the first without', async () => {
+    expect(report.endedAt).toEqual({ round: 3, turn: 1, status: 'TRADES_OPEN' });
+    expect(report.rounds.map((r) => [r.round, r.turns])).toEqual([[1, 2], [2, 2], [3, 0]]);
+    const statuses = await rows<{ status: string }>(c, `SELECT status FROM rounds ORDER BY number`);
+    expect(statuses.map((r) => r.status)).toEqual(['COMPLETED', 'COMPLETED', 'UPCOMING']);
+    expect(report.warnings.some((m) => m.startsWith('Round 3 Turn 1: its lock time has passed'))).toBe(true);
+  });
+
+  it('completes a Round with a postponed game', async () => {
+    const postponed = await rows(c, `SELECT 1 FROM turn_games WHERE turn_id = $1 AND outcome = 'POSTPONED'`, [turns['2.2']]);
+    expect(postponed).toHaveLength(1);
+    expect((await one<{ status: string }>(c, `SELECT status FROM turns WHERE id = $1`, [turns['2.2']])).status).toBe('COMPLETED');
+  });
+
+  it('creates 10 sim users and 2 teams for each admin and sim user', async () => {
+    expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM users WHERE email LIKE 'sim%@example.com' AND role = 'USER'`)).n).toBe(10);
+    const perUser = await rows<{ n: number }>(c, `SELECT count(*)::int AS n FROM userteams GROUP BY user_id`);
+    expect(perUser).toHaveLength(12);
+    expect(perUser.every((r) => r.n === 2)).toBe(true);
+    expect(report.users).toHaveLength(12);
+    const inactive = await rows(c, `SELECT 1 FROM userteams u JOIN users x ON x.id = u.user_id WHERE x.status = 'INACTIVE'`);
+    expect(inactive).toEqual([]);
+  });
+
+  it('reports its progress up to 98% at the last Turn it plays, then 100%', () => {
+    const completed = progress.filter((p) => p.message?.endsWith('completed.'));
+    expect(completed.at(-1)?.progress).toBe(98);
+    expect(progress.at(-1)?.progress).toBe(100);
+  });
+
+  it('saves every team, and every save keeps the rules', async () => {
+    expect(report.rounds.every((r) => r.refusedSaves === 0)).toBe(true);
+    expect(report.rounds[0]!.teamsSaved).toBeGreaterThanOrEqual(24);
+    const trades = await one<{ max: number | null }>(c, `SELECT max(trades_used)::int AS max FROM userteam_rounds WHERE round_id = ANY($1)`, [roundIds.slice(1)]);
+    expect(trades.max ?? 0).toBeLessThanOrEqual(4);
+    expect(report.rounds.slice(1).some((r) => r.trades > 0)).toBe(true);
+  });
+
+  it('never moves a player in Turn 2 whose club played in Turn 1', async () => {
+    const moved = await rows(
+      c,
+      `WITH t AS (SELECT r.number AS round, t1.id AS t1, t2.id AS t2 FROM rounds r
+                    JOIN turns t1 ON t1.round_id = r.id AND t1.number = 1 JOIN turns t2 ON t2.round_id = r.id AND t2.number = 2
+                   WHERE r.status = 'COMPLETED'),
+            played AS (SELECT t.t1, unnest(ARRAY[g.home_code, g.away_code]) AS club
+                         FROM t JOIN turn_games tg ON tg.turn_id = t.t1 JOIN elg_games g ON g.game_code = tg.game_code),
+            l1 AS (SELECT t.t1, ut.userteam_id, (s->>'playerId')::int AS pid, s->>'role' AS role
+                     FROM t JOIN userteam_turns ut ON ut.turn_id = t.t1, jsonb_array_elements(ut.lineup->'slots') s),
+            l2 AS (SELECT t.t1, ut.userteam_id, (s->>'playerId')::int AS pid, s->>'role' AS role
+                     FROM t JOIN userteam_turns ut ON ut.turn_id = t.t2, jsonb_array_elements(ut.lineup->'slots') s)
+       SELECT l1.userteam_id, l1.pid FROM l1 JOIN l2 USING (t1, userteam_id, pid) JOIN players p ON p.id = l1.pid
+        WHERE p.position <> 'HC' AND p.team_code IN (SELECT club FROM played WHERE played.t1 = l1.t1) AND l1.role <> l2.role`,
+    );
+    expect(moved).toEqual([]);
+    expect(report.rounds.reduce((n, r) => n + r.swaps, 0)).toBeGreaterThan(0);
+  });
+
+  it('scores and prices match the independent checks', async () => {
+    expect(report.rounds.slice(0, 2).map((r) => r.checks)).toEqual(['OK', 'OK']);
+    expect(report.rounds[0]!.leader).not.toBeNull();
+    const total = await one<{ s: string }>(c, `SELECT sum(abs(score))::text AS s FROM userteam_turns`);
+    expect(Number(total.s)).toBeGreaterThan(0);
+  });
+
+  it('the checks catch a wrong team score and a wrong price', async () => {
+    const { checkTurn, checkRoundPrices } = await import('../src/sim/checks.js');
+    // Round 1 Turn 2 (CCC-DDD): no switch touches it, so it still checks clean with today's clubs.
+    const turn = turns['1.2']!;
+    expect(await checkTurn(db, turn)).toMatchObject({ mismatches: 0 });
+    const team = await one<{ userteam_id: number }>(c, `SELECT userteam_id FROM userteam_turns WHERE turn_id = $1 ORDER BY userteam_id LIMIT 1`, [turn]);
+    await c.query(`UPDATE userteam_turns SET score = score + 1 WHERE turn_id = $1 AND userteam_id = $2`, [turn, team.userteam_id]);
+    try {
+      expect(await checkTurn(db, turn)).toMatchObject({ mismatches: 1 });
+    } finally {
+      await c.query(`UPDATE userteam_turns SET score = score - 1 WHERE turn_id = $1 AND userteam_id = $2`, [turn, team.userteam_id]);
+    }
+    // Prices of Round 2 against "before" prices that are each 1.0 higher: every priced player whose price moved is off.
+    const priced = await rows<{ id: number; price_before: string }>(c, `SELECT player_id AS id, price_before FROM players_statistics WHERE round_id = $1`, [roundIds[1]]);
+    const exact = new Map(priced.map((p) => [p.id, p.price_before === null ? null : Number(p.price_before)]));
+    const prices = await checkRoundPrices(db, roundIds[1]!, exact);
+    const off = await checkRoundPrices(db, roundIds[1]!, new Map([...exact].map(([id, p]) => [id, p === null ? null : p + 1])));
+    // After the run the clubs are today's again, so only compare: the shifted snapshot must be worse.
+    expect(off.bad).toBeGreaterThan(prices.bad);
+  });
+
+  it('puts every time, club, active flag and coach code back, and drops the scratch table', async () => {
+    const after = await snapshot();
+    expect(after).toEqual(before);
+    expect((await one<{ t: string | null }>(c, `SELECT to_regclass('f27_sim.saved_state')::text AS t`)).t).toBeNull();
+  });
+
+  it('leaves the late joiner at his initial value (no DNP before he joined)', async () => {
+    const late = await one<{ price: string; initial_value: string }>(c, `SELECT price, initial_value FROM players WHERE id = $1`, [ids['LATE']]);
+    expect(late.price).toBe(late.initial_value);
+    expect(await rows(c, `SELECT 1 FROM players_performance WHERE player_id = $1`, [ids['LATE']])).toEqual([]);
+  });
+
+  it('adds the departed player inactive and unpriced, and never buys him', async () => {
+    expect(report.departedAdded).toEqual(['DEP']);
+    const dep = await one<{ id: number; active: boolean; price: string | null }>(c, `SELECT id, active, price FROM players WHERE player_code = 'DEP'`);
+    expect(dep).toMatchObject({ active: false, price: null });
+    expect(await rows(c, `SELECT 1 FROM userteam_slots WHERE player_id = $1`, [dep.id])).toEqual([]);
+    expect(await rows(c, `SELECT 1 FROM userteam_turns ut, jsonb_array_elements(ut.lineup->'slots') s WHERE (s->>'playerId')::int = $1`, [dep.id])).toEqual([]);
+    expect(report.unpriced).toEqual(['DEP DEP']);
+  });
+
+  it('scored the old coach\'s games on the club\'s coach row in Round 1', async () => {
+    const perf = await rows(c, `SELECT 1 FROM players_performance WHERE player_id = $1 AND round_id = $2`, [ids['NEWC'], roundIds[0]]);
+    expect(perf).toHaveLength(1);
+    expect((await one<{ player_code: string }>(c, `SELECT player_code FROM players WHERE id = $1`, [ids['NEWC']])).player_code).toBe('NEWC');
+  });
+
+  describe('a run stopped halfway (Ctrl+C)', () => {
+    it('stops between Turns, puts everything back and leaves no scratch schema', async () => {
+      const { runSimulation } = await import('../src/sim/run.js');
+      const stop = new AbortController();
+      const stopped = runSimulation(db, {} as EuroleagueApi, {
+        seed: 5,
+        sync: false,
+        signal: stop.signal,
+        report: async (_p, message) => {
+          if (message?.startsWith('Round 1 Turn 1 completed')) stop.abort();
+        },
+      });
+      await expect(stopped).rejects.toThrow(/stopped/i);
+      expect(await snapshot()).toEqual(before);
+      expect(await rows(c, `SELECT 1 FROM pg_namespace WHERE nspname = 'f27_sim'`)).toEqual([]);
+    });
+  });
+
+  describe('a run whose job was marked failed meanwhile', () => {
+    it('stops at its next step and leaves the originals to whoever took over', async () => {
+      const { runSimulation } = await import('../src/sim/run.js');
+      const { restoreOriginalState } = await import('../src/sim/world.js');
+      let ours = true;
+      const stopped = runSimulation(db, {} as EuroleagueApi, {
+        seed: 5,
+        sync: false,
+        stillOurs: async () => ours,
+        report: async (_p, message) => {
+          if (message?.startsWith('Round 1 Turn 1 completed')) ours = false;
+        },
+      });
+      await expect(stopped).rejects.toThrow(/marked failed/i);
+      expect(await rows(c, `SELECT 1 FROM pg_namespace WHERE nspname = 'f27_sim'`)).toHaveLength(1);
+      expect(await restoreOriginalState(db, 'E2026')).toBe(true);
+      expect(await snapshot()).toEqual(before);
+    });
+  });
+
+  describe('a second run', () => {
+    let second: SimReport;
+    beforeAll(async () => {
+      // A run that stopped halfway: its scratch table holds the originals, and a lock is still shifted.
+      await saveOriginalState(db, 'E2026');
+      await c.query(`UPDATE turns SET lock_at = lock_at + interval '5 days' WHERE id = $1`, [turns['1.1']]);
+      second = await run(28);
+    }, 180_000);
+
+    it('reuses the users and teams', async () => {
+      expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM users`)).n).toBe(13);
+      expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM userteams`)).n).toBe(24);
+      expect(second.rounds.every((r) => r.refusedSaves === 0)).toBe(true);
+      expect(second.endedAt).toEqual(report.endedAt);
+    });
+
+    it('restores the leftover scratch table first', async () => {
+      expect(await snapshot()).toEqual(before);
+      expect(second.warnings.some((m) => m.startsWith('A previous run had stopped halfway'))).toBe(true);
+    });
+  });
+});
