@@ -30,6 +30,7 @@ import { rankingsRouter } from './public/rankings-routes.js';
 import { statsRouter } from './public/stats-routes.js';
 import { publicRouter } from './public/routes.js';
 import { rostersRouter } from './rosters/routes.js';
+import { MAX_BODY_BYTES } from './shared/limits.js';
 import { statLinesRouter } from './stat-lines/routes.js';
 import { teamsRouter } from './teams/routes.js';
 import { usersRouter } from './users/routes.js';
@@ -117,7 +118,7 @@ export function createApp(options: AppOptions = {}) {
     res.set('Cache-Control', 'no-store');
     next();
   });
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: MAX_BODY_BYTES }));
   // Per account, after body parsing (it needs the email): 20 wrong passwords an hour for one email, whatever the
   // IP, so guessing spread over many addresses is slowed too. Only 401s count: signing in successfully never uses
   // up the allowance. The key is a hash: no email in Redis.
