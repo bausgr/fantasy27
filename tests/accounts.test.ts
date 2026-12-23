@@ -139,7 +139,7 @@ describe('POST /api/auth/signup', () => {
     expect(stored).toMatchObject({ purpose: 'VERIFY_EMAIL', tokenHash: tokens.hashToken(lastLinkToken()!) });
   });
 
-  it('marks the browser that signed up, for a new and a registered email alike', async () => {
+  it('gives every sign-up browser a cookie, but only the one that created the account gets a matching one', async () => {
     clientIp = '203.0.113.10'; // its own sign-up rate-limit bucket
     m('user').findUnique.mockResolvedValue(null);
     m('user').create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: 9, ...data }));
@@ -153,11 +153,14 @@ describe('POST /api/auth/signup', () => {
       expect(cookie).toMatch(/Path=\/api\/auth(;|$)/);
       expect(cookie).toMatch(/SameSite=Lax/i);
       expect(cookie).toMatch(/Max-Age=86400/);
-      // A signed hash of the email, never the address itself.
-      expect(decodeURIComponent(cookie)).not.toMatch(/nikos/i);
-      const payload = tokens.verifyCookieValue(cookie.split(';')[0]!.slice('signup_device='.length), 'signup-device');
-      expect(payload?.['e']).toBe(tokens.hashToken('nikos@example.com'));
     }
+    // The proof is a hash of this request's own password hash, and nothing else (no email, no password hash).
+    const payload = (res: Response) => tokens.verifyCookieValue(cookieValue(res, 'signup_device')!.slice('signup_device='.length), 'signup-device')!;
+    const stored = m('user').create.mock.calls[0]![0].data as { passwordHash: string };
+    expect(payload(fresh)['p']).toBe(tokens.hashToken(stored.passwordHash));
+    expect(payload(known)['p']).toMatch(/^[0-9a-f]{64}$/);
+    expect(payload(known)['p']).not.toBe(tokens.hashToken(passwordHash));
+    for (const res of [fresh, known]) expect(Object.keys(payload(res)).sort()).toEqual(['aud', 'exp', 'iat', 'iss', 'p']);
   });
 
   it('sets no cookie for a refused sign-up', async () => {
@@ -209,14 +212,16 @@ describe('email links', () => {
     ...over,
   });
 
-  const signupDevice = (email: string) => `signup_device=${tokens.signCookieValue({ e: tokens.hashToken(email) }, 'signup-device', 3600)}`;
+  const signedCookie = (payload: Record<string, unknown>) => `signup_device=${tokens.signCookieValue(payload, 'signup-device', 3600)}`;
+  /** The cookie of the browser whose sign-up made this password hash. */
+  const signupDevice = (madeHash: string) => signedCookie({ p: tokens.hashToken(madeHash) });
 
   it('verify: uses the token once, marks the email verified and signs in the browser that signed up', async () => {
     m('emailToken').findUnique.mockResolvedValue(row());
     m('emailToken').updateMany.mockResolvedValue({ count: 1 });
     m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
     m('user').update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => user(data));
-    const res = await call('POST', '/api/auth/verify', { token: TOKEN }, [signupDevice('nikos@example.com')]);
+    const res = await call('POST', '/api/auth/verify', { token: TOKEN }, [signupDevice(passwordHash)]);
     expect(res.status).toBe(200);
     expect(m('emailToken').updateMany).toHaveBeenCalledWith({
       where: { id: 3, usedAt: null, expiresAt: { gt: expect.any(Date) } },
@@ -229,19 +234,19 @@ describe('email links', () => {
   });
 
   it.each([
-    ['no sign-up cookie (another browser)', []],
-    ['a cookie for another email', ['other@example.com']],
-    ['a forged cookie', ['forged']],
-  ] as const)(
+    ['no sign-up cookie (another browser)', () => []],
+    ['the cookie of a sign-up that did not create the account', () => [signupDevice('$argon2id$another-hash')]],
+    ['a cookie tied only to the email', () => [signedCookie({ e: tokens.hashToken('nikos@example.com') })]],
+    ['a forged cookie', () => ['signup_device=forged']],
+  ])(
     'verify with %s confirms the email, clears the sign-up password and hands out a set-password token, but signs nobody in',
-    async (_label, cookieFor) => {
+    async (_label, cookies) => {
       // The case this guards: a stranger signed up with your email and chose the password; you open the link.
       m('emailToken').findUnique.mockResolvedValue(row());
       m('emailToken').updateMany.mockResolvedValue({ count: 1 });
       m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
       m('user').update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => user(data));
-      const cookies = cookieFor.map((value) => (value === 'forged' ? 'signup_device=forged' : signupDevice(value)));
-      const res = await call('POST', '/api/auth/verify', { token: TOKEN }, cookies);
+      const res = await call('POST', '/api/auth/verify', { token: TOKEN }, cookies());
       expect(res.status).toBe(200);
       const body = await json(res);
       expect(body).toEqual({ verified: true, resetToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
@@ -318,6 +323,83 @@ describe('email links', () => {
     await call('POST', '/api/auth/forgot', { email: 'nikos@example.com' });
     await vi.waitFor(() => expect(m('emailToken').create).toHaveBeenCalled());
     expect(m('emailToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5, purpose: 'RESET_PASSWORD' } });
+  });
+});
+
+describe('sign-up to verify link, end to end', () => {
+  /** Users and links kept in memory, so the requests build on each other as they would on the database. */
+  function store() {
+    const users: Record<string, unknown>[] = [];
+    const links: Record<string, unknown>[] = [];
+    m('user').findUnique.mockImplementation(
+      async ({ where }: { where: { id?: number; email?: string } }) =>
+        users.find((u) => (where.id === undefined ? u['email'] === where.email : u['id'] === where.id)) ?? null,
+    );
+    m('user').create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      const created = { id: users.length + 1, emailVerifiedAt: null, ...data };
+      users.push(created);
+      return created;
+    });
+    m('user').update.mockImplementation(async ({ where, data }: { where: { id: number }; data: Record<string, unknown> }) =>
+      Object.assign(users.find((u) => u['id'] === where.id)!, data),
+    );
+    m('emailToken').create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => {
+      links.push({ id: links.length + 1, usedAt: null, ...data });
+    });
+    m('emailToken').findUnique.mockImplementation(
+      async ({ where }: { where: { tokenHash: string } }) => links.find((l) => l['tokenHash'] === where.tokenHash) ?? null,
+    );
+    m('emailToken').updateMany.mockResolvedValue({ count: 1 });
+    return users;
+  }
+
+  /** Signs up and waits for the background work. Returns the answer and the cookie this browser now holds. */
+  async function signUp(password: string) {
+    const res = await call('POST', '/api/auth/signup', { ...signup, password });
+    await Promise.all(background.mock.results.map((r) => r.value as Promise<void>));
+    return { res, cookie: cookieValue(res, 'signup_device')! };
+  }
+
+  it('signs in the browser that created the account and keeps the password chosen there', async () => {
+    clientIp = '203.0.113.12';
+    const users = store();
+    const { cookie } = await signUp(GOOD_PASSWORD);
+    const chosen = users[0]!['passwordHash'];
+    const res = await call('POST', '/api/auth/verify', { token: lastLinkToken() }, [cookie]);
+    expect(await json(res)).toMatchObject({ user: { id: 1 } });
+    expect(setCookies(res)).toMatch(/access_token=.+refresh_token=/s);
+    expect(users[0]).toMatchObject({ emailVerifiedAt: expect.any(Date), passwordHash: chosen });
+  });
+
+  it("clears a stranger's password when the owner signs up later and then opens the stranger's verify link", async () => {
+    clientIp = '203.0.113.13';
+    const users = store();
+    await signUp('Stranger#2026');
+    const firstLink = lastLinkToken();
+    const owner = await signUp(GOOD_PASSWORD);
+    expect(users).toHaveLength(1);
+    const res = await call('POST', '/api/auth/verify', { token: firstLink }, [owner.cookie]);
+    expect(await json(res)).toEqual({ verified: true, resetToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+    expect(users[0]!['passwordHash']).toBeNull();
+    expect(setCookies(res)).not.toMatch(/access_token=[^;]|refresh_token=[^;]/);
+    expect(m('refreshToken').create).not.toHaveBeenCalled();
+  });
+
+  it('answers a new and a registered email alike: status, body and cookies', async () => {
+    clientIp = '203.0.113.14';
+    store();
+    // Everything but the cookie's value and the time: its name, attributes and the length of the value.
+    const shape = async ({ res }: { res: Response }) => ({
+      status: res.status,
+      body: await json(res),
+      cookies: res.headers
+        .getSetCookie()
+        .map((c) => c.replace(/Expires=[^;]+/i, 'Expires').replace(/^([^=]+)=([^;]*)/, (_all, name: string, value: string) => `${name}=${value.length}`)),
+    });
+    const fresh = await shape(await signUp(GOOD_PASSWORD));
+    const known = await shape(await signUp(GOOD_PASSWORD));
+    expect(fresh.cookies.join('\n')).toMatch(/signup_device=\d+;/);
+    expect(known).toEqual(fresh);
   });
 });
 
