@@ -12,6 +12,13 @@ import { stubFrontend } from './helpers.js';
 /** Express's JSON body limit ('100kb'), written out here so changing the shared constant fails a test. */
 const LIMIT = 102_400;
 
+/** What the fake upstream redirects with: a URL on another host (one that never resolves) and two cookies, like Google sign-in. */
+const REDIRECT_TO = 'https://accounts.invalid/o/oauth2/v2/auth?client_id=x&state=y';
+const REDIRECT_COOKIES = [
+  'google_oauth=abc.def; Max-Age=600; Path=/api/auth/google; Expires=Wed, 23 Dec 2026 15:00:00 GMT; HttpOnly; SameSite=Lax',
+  'google_pending=; Path=/api/auth/google; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax',
+];
+
 describe('isExpressPath', () => {
   it.each(['/api', '/api/', '/api/auth/me', '/api?x=1', '/admin', '/admin/', '/admin/players/009846', '/admin?next=1'])(
     'forwards %s',
@@ -26,14 +33,22 @@ describe('express-proxy middleware', () => {
   let upstream: http.Server;
   let front: http.Server;
   let frontUrl: string;
-  const seen: { url?: string; headers: http.IncomingHttpHeaders; bytes: number }[] = [];
+  const seen: { method?: string; url?: string; headers: http.IncomingHttpHeaders; bytes: number }[] = [];
 
   beforeAll(async () => {
     upstream = http.createServer((req, res) => {
       let bytes = 0;
       req.on('data', (chunk: Buffer) => (bytes += chunk.length));
       req.on('end', () => {
-        seen.push({ url: req.url, headers: req.headers, bytes });
+        seen.push({ method: req.method, url: req.url, headers: req.headers, bytes });
+        if (req.url === '/api/redirect-out') {
+          res.writeHead(303, { location: REDIRECT_TO, 'set-cookie': REDIRECT_COOKIES }).end('See Other');
+          return;
+        }
+        if (req.url === '/api/redirect-in') {
+          res.writeHead(307, { location: '/api/target' }).end();
+          return;
+        }
         res.setHeader('content-type', 'application/json');
         res.end('{"from":"express"}');
       });
@@ -83,6 +98,23 @@ describe('express-proxy middleware', () => {
     const res = await fetch(`${frontUrl}/apix`);
     expect(await res.text()).toBe('nuxt page');
     expect(seen.length).toBe(before);
+  });
+
+  it('hands a redirect to the browser unchanged, with its Location and every cookie', async () => {
+    const res = await fetch(`${frontUrl}/api/redirect-out`, { redirect: 'manual' });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('location')).toBe(REDIRECT_TO);
+    expect(res.headers.getSetCookie()).toEqual(REDIRECT_COOKIES);
+  });
+
+  it('forwards a redirected POST once, with its body, and never calls the target itself', async () => {
+    const before = seen.length;
+    const res = await fetch(`${frontUrl}/api/redirect-in`, { method: 'POST', body: '{"a":1}', redirect: 'manual' });
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe('/api/target');
+    expect(seen.slice(before).map(({ method, url, bytes }) => ({ method, url, bytes }))).toEqual([
+      { method: 'POST', url: '/api/redirect-in', bytes: 7 },
+    ]);
   });
 
   describe('request bodies', () => {
