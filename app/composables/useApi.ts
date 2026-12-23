@@ -7,7 +7,7 @@ export class ApiError extends Error {
     message: string,
     /** Field errors from a 400 (`{ fields: { email: ['Enter an email…'] } }`). */
     readonly fields: Record<string, string[] | undefined> = {},
-    /** Machine-readable reason, e.g. EMAIL_NOT_VERIFIED. */
+    /** Machine-readable reason from `{ code }`, for errors a page must tell apart. No route sends one today. */
     readonly code?: string,
     /** Team rule errors from a 400 (`{ rules: [{ code, message }] }`). */
     readonly rules: { code: string; message: string }[] = [],
