@@ -1,11 +1,10 @@
 <script setup lang="ts">
 // The team builder: status cards, the court (starting five), 6th man, bench and head coach, and the market.
 // Every move is checked at once with the shared rules; the server keeps the draft and checks it again on Save.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import type { Position, Role, Slot } from '@shared/team-rules';
 import type { Market, MarketFixture, MarketPlayer, TeamPlayerView } from '@shared/userteams';
 import CourtLines from '~/components/CourtLines.vue';
-import CreateTeamLink from '~/components/CreateTeamLink.vue';
 import FormAlert from '~/components/FormAlert.vue';
 import LiveScores from '~/components/team/LiveScores.vue';
 import MarketPanel from '~/components/team/MarketPanel.vue';
@@ -15,6 +14,7 @@ import PlayerToken from '~/components/team/PlayerToken.vue';
 import ReserveRow from '~/components/team/ReserveRow.vue';
 import ResetDialog from '~/components/team/ResetDialog.vue';
 import TeamStatusCards from '~/components/team/TeamStatusCards.vue';
+import ToolbarMenu from '~/components/team/ToolbarMenu.vue';
 import { apiRequest } from '~/composables/useApi';
 import { useDragSlots } from '~/composables/useDragSlots';
 import { useGameState } from '~/composables/useGameState';
@@ -39,7 +39,6 @@ useHead({ title: () => state.value?.team.name ?? 'My team' });
 const market = ref<Market | null>(null);
 const marketError = ref('');
 const message = ref('');
-const capMode = ref(false);
 const position = ref<'ALL' | Position>('ALL');
 const marketPanel = ref<InstanceType<typeof MarketPanel> | null>(null);
 const resetDialog = ref<InstanceType<typeof ResetDialog> | null>(null);
@@ -67,13 +66,6 @@ onMounted(async () => {
   await marketLoad;
 });
 
-function onKey(e: KeyboardEvent) {
-  if (e.key !== 'Escape' || !capMode.value) return;
-  capMode.value = false;
-  message.value = 'Cancelled.';
-}
-onMounted(() => document.addEventListener('keydown', onKey));
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 
 // --- What the page shows ------------------------------------------------------------------------------
 // The status as of now: it turns to Game locked at the lock second, without a reload.
@@ -131,7 +123,7 @@ const ofRole = (role: Role) => draft.value?.slots.filter((s) => s.role === role)
 
 // Court spots: guards at the bottom, forwards in the middle, centers at the top, spread by count.
 const SPOT_X: Record<number, string[]> = { 1: ['left-[50%]'], 2: ['left-[28%]', 'left-[72%]'], 3: ['left-[16%]', 'left-[50%]', 'left-[84%]'] };
-const SPOT_Y: Record<'G' | 'F' | 'C', string> = { G: 'top-[83%]', F: 'top-[53%]', C: 'top-[22%]' };
+const SPOT_Y: Record<'G' | 'F' | 'C', string> = { G: 'top-[83%]', F: 'top-[50%]', C: 'top-[17%]' };
 const courtSpots = computed(() =>
   (['G', 'F', 'C'] as const).flatMap((pos) => {
     const list = ofRole('STARTER').filter((s) => s.position === pos);
@@ -141,11 +133,10 @@ const courtSpots = computed(() =>
 
 const hint = computed(() => {
   if (!team.canEdit.value) return '';
-  if (capMode.value) return 'Captain mode: pick a starter.';
-  return 'Drag a player onto another to swap them (on a phone, press and hold first), or open his card and use Move to.';
+  return 'Drag a player onto another to swap them (on a phone, press and hold first), or open his card and use Substitute.';
 });
 const saveHint = computed(() => {
-  if (!state.value?.round) return 'Team building opens soon.';
+  if (!state.value?.round) return 'Teams can be saved once the game has a current Round.';
   if (evaluation.value && !evaluation.value.complete) return 'Pick 10 players, a head coach and a captain to save.';
   return '';
 });
@@ -161,19 +152,20 @@ function buy(p: MarketPlayer | TeamPlayerView) {
 function sell(p: TeamPlayerView) {
   message.value = team.sell(p.id) ?? `${shortName(p)} sold. ${bankText()}`;
 }
+/** The starting five for the CAP menu (guards first); empty slots are left out. */
+const starters = computed(() =>
+  (['G', 'F', 'C'] as const).flatMap((pos) => ofRole('STARTER').filter((s) => s.position === pos)).flatMap((s) => playerOf(s) ?? []),
+);
+const captainItems = computed(() => starters.value.map((p) => ({ value: String(p.id), label: shortName(p), prefix: p.position })));
 function makeCaptain(p: TeamPlayerView) {
-  capMode.value = false;
   message.value = team.setCaptain(p.id) ?? `${shortName(p)} is your captain.`;
 }
-function toggleCaptainMode() {
-  capMode.value = !capMode.value;
-  message.value = capMode.value ? 'Captain mode on: pick a starter.' : 'Captain mode off.';
+function pickCaptain(id: string) {
+  const p = starters.value.find((s) => String(s.id) === id);
+  if (p) makeCaptain(p);
 }
-function changeFormation(e: Event) {
-  const select = e.target as HTMLSelectElement;
-  const error = team.setFormation(select.value);
-  if (error) select.value = evaluation.value?.formation ?? select.value;
-  message.value = error ?? `Formation ${select.value}.`;
+function changeFormation(formation: string) {
+  message.value = team.setFormation(formation) ?? `Formation ${formation}.`;
 }
 function findPlayer(pos: Position) {
   position.value = pos;
@@ -187,6 +179,11 @@ function reset() {
   message.value = status.value === 'TRADES_OPEN' && !neverSaved.value ? 'Team reset to the start of the Round.' : 'Changes reset.';
 }
 async function save() {
+  // The button stays on with unsaved changes: say what is missing instead of doing nothing.
+  if (saveHint.value) {
+    message.value = saveHint.value;
+    return;
+  }
   const error = await team.save();
   message.value = error ?? 'Team saved.';
   if (!error) void store.load(true);
@@ -202,7 +199,7 @@ const drag = useDragSlots(
     if (!validTargets.value.has(to)) return;
     message.value = team.swap(from, to) ?? 'Players swapped.';
   },
-  (slot) => !capMode.value && movable(slotOf(slot)),
+  (slot) => movable(slotOf(slot)),
 );
 const validTargets = computed(() => {
   const from = drag.dragging.value;
@@ -230,6 +227,22 @@ const cardMoves = computed(() => {
       return { slot: s.slot, label: `${ROLE_WORD[s.role]} ${s.position}: ${other ? `swap with ${shortName(other)}` : 'empty'}` };
     });
 });
+/** What the pop-up offers: my player can be made captain or sold, anyone else bought. */
+const cardActions = computed(() => {
+  const player = cardPlayer.value;
+  if (!player || !draft.value) return undefined;
+  const slot = draft.value.slots.find((s) => s.playerId === player.id);
+  if (!slot) return { buy: team.canTrade.value ? ('open' as const) : ('closed' as const) };
+  return {
+    captain: team.canEdit.value && slot.role === 'STARTER' && !isPlayed(slot) && draft.value.captainPlayerId !== player.id,
+    sell: team.canTrade.value,
+  };
+});
+/** The pop-up closes first, so the page's message is in view. */
+function fromCard(action: (player: TeamPlayerView) => void, player: TeamPlayerView) {
+  cardPlayer.value = null;
+  action(player);
+}
 function moveFromCard(to: number) {
   const player = cardPlayer.value;
   const from = player && draft.value?.slots.find((s) => s.playerId === player.id);
@@ -244,7 +257,7 @@ function moveFromCard(to: number) {
     <FormAlert v-if="team.loadError.value" :message="team.loadError.value" />
     <p v-else-if="!state || !draft || !evaluation" class="text-(--muted)" role="status">Loading your team…</p>
     <template v-else>
-      <nav v-if="store.teams.length > 1 || store.canCreate" aria-label="Your teams" class="flex flex-wrap gap-2 mb-4">
+      <nav v-if="store.teams.length > 1" aria-label="Your teams" class="flex flex-wrap gap-2 mb-4">
         <NuxtLink
           v-for="t in store.teams"
           :key="t.id"
@@ -254,7 +267,6 @@ function moveFromCard(to: number) {
         >
           {{ t.name }}
         </NuxtLink>
-        <CreateTeamLink v-if="store.canCreate" class="chip tag px-3 grid place-items-center">+ Create team</CreateTeamLink>
       </nav>
 
       <div class="flex flex-wrap items-center gap-3 mb-4">
@@ -265,7 +277,7 @@ function moveFromCard(to: number) {
           v-if="team.canEdit.value"
           type="button"
           class="btn btn-orange tag"
-          :disabled="!team.dirty.value || !evaluation.complete || team.saving.value || !state.round"
+          :disabled="!team.dirty.value || team.saving.value"
           :aria-describedby="saveHint ? 'save-hint' : undefined"
           @click="save"
         >
@@ -306,31 +318,29 @@ function moveFromCard(to: number) {
             <h2 id="squad-h" class="display font-bold text-3xl">Starting five <span class="text-base font-normal text-(--muted) font-[Barlow]">full points</span></h2>
             <p class="text-sm text-(--muted)">{{ hint }}</p>
           </div>
-          <p v-if="message" class="mb-3 text-sm font-semibold" aria-hidden="true">{{ message }}</p>
+          <!-- Always there, so a message never moves the court. -->
+          <p class="mb-3 min-h-5 text-sm font-semibold" aria-hidden="true">{{ message }}</p>
           <div class="drag-zone" :class="{ dragging: drag.dragging.value !== null }" @pointerdown="drag.down" @click.capture="drag.click">
             <div class="flex flex-col sm:flex-row gap-2">
               <div class="flex sm:flex-col gap-1 shrink-0" role="toolbar" aria-label="Court tools">
-                <button
-                  type="button"
-                  class="chip w-14 !min-h-14 display text-lg aria-pressed:bg-(--orange) aria-pressed:text-(--on-orange)"
-                  :aria-pressed="capMode"
-                  :disabled="!team.canEdit.value"
-                  title="Captain mode: pick a starter to make him captain"
-                  @click="toggleCaptainMode"
-                >
-                  CAP
-                </button>
-                <label class="sr-only" for="formation">Formation</label>
-                <select
-                  id="formation"
-                  class="chip w-14 !min-h-14 text-center display text-sm appearance-none"
-                  :value="evaluation.formation"
-                  :disabled="!team.canEdit.value"
+                <ToolbarMenu
+                  label="Captain"
+                  title="Choose your captain from the starting five"
+                  text="CAP"
+                  wide
+                  :items="captainItems"
+                  :value="String(draft.captainPlayerId ?? '')"
+                  :disabled="!team.canEdit.value || !captainItems.length"
+                  @change="pickCaptain"
+                />
+                <ToolbarMenu
+                  label="Formation"
                   title="Formation (guards-forwards-centers)"
+                  :items="state.formations.map((f) => ({ value: f, label: f }))"
+                  :value="evaluation.formation ?? ''"
+                  :disabled="!team.canEdit.value"
                   @change="changeFormation"
-                >
-                  <option v-for="f in state.formations" :key="f" :value="f">{{ f }}</option>
-                </select>
+                />
                 <button
                   type="button"
                   class="chip w-14 !min-h-14 grid place-items-center disabled:opacity-50"
@@ -342,7 +352,7 @@ function moveFromCard(to: number) {
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4v6h6M4.5 15a8 8 0 1 0 1.9-8.3L4 10" /></svg>
                 </button>
               </div>
-              <div class="court border border-(--line) flex-1 min-w-0 aspect-[4/5] sm:aspect-square">
+              <div class="court court-warm border border-(--line) sm:flex-1 min-w-0 h-[372px] sm:h-[400px]">
                 <CourtLines />
                 <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" class="absolute -translate-x-1/2 -translate-y-1/2" :class="spot">
                   <PlayerToken
@@ -353,24 +363,24 @@ function moveFromCard(to: number) {
                     :picked="drag.dragging.value === slot.slot"
                     :target="isTarget(slot)"
                     :over="isOver(slot)"
-                    :cap-mode="capMode"
                     :can-trade="team.canTrade.value"
                     :can-edit="team.canEdit.value"
                     :fixtures="fixturesOf(slot)"
                     :score="scoreOf(slot)"
+                    compact
                     @open="cardPlayer = $event"
                     @sell="sell"
-                    @captain="makeCaptain"
                     @find="findPlayer"
                   />
                 </div>
               </div>
             </div>
 
-            <div class="mt-4 grid gap-4">
-              <div>
-                <h3 class="display font-bold text-xl mb-2">6th man <span class="text-sm font-normal text-(--muted) font-[Barlow]">any position, full points</span></h3>
-                <ul class="grid gap-2">
+            <!-- Two rows: 6th man over the coach, a gap, then the bench 2x2. On a phone the bench goes below. -->
+            <div class="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              <div class="flex flex-col min-w-0">
+                <h3 class="display font-bold text-lg leading-tight mb-1.5">6th man &amp; coach</h3>
+                <ul class="grid flex-1 auto-rows-fr gap-2 grid-cols-2 sm:grid-cols-1">
                   <ReserveRow
                     v-for="s in ofRole('SIXTH')"
                     :key="s.slot"
@@ -385,15 +395,36 @@ function moveFromCard(to: number) {
                     :can-edit="team.canEdit.value"
                     :fixtures="fixturesOf(s)"
                     :score="scoreOf(s)"
+                    compact
+                    show-label
+                    @open="cardPlayer = $event"
+                    @sell="sell"
+                    @find="findPlayer"
+                  />
+                  <ReserveRow
+                    v-for="s in ofRole('COACH')"
+                    :key="s.slot"
+                    :place="s"
+                    label="Head coach"
+                    :player="playerOf(s)"
+                    :played="false"
+                    :picked="false"
+                    :target="false"
+                    :can-trade="team.canTrade.value"
+                    :can-edit="team.canEdit.value"
+                    :fixtures="fixturesOf(s)"
+                    :score="scoreOf(s)"
+                    compact
+                    show-label
                     @open="cardPlayer = $event"
                     @sell="sell"
                     @find="findPlayer"
                   />
                 </ul>
               </div>
-              <div>
-                <h3 class="display font-bold text-xl mb-2">Bench <span class="text-sm font-normal text-(--muted) font-[Barlow]">half points</span></h3>
-                <ul class="grid gap-2 sm:grid-cols-2">
+              <div class="flex flex-col min-w-0">
+                <h3 class="display font-bold text-lg leading-tight mb-1.5">Bench <span class="text-sm font-normal text-(--muted) font-[Barlow]">half points</span></h3>
+                <ul class="grid flex-1 auto-rows-fr gap-2 grid-cols-2">
                   <ReserveRow
                     v-for="s in ofRole('BENCH')"
                     :key="s.slot"
@@ -408,28 +439,7 @@ function moveFromCard(to: number) {
                     :can-edit="team.canEdit.value"
                     :fixtures="fixturesOf(s)"
                     :score="scoreOf(s)"
-                    @open="cardPlayer = $event"
-                    @sell="sell"
-                    @find="findPlayer"
-                  />
-                </ul>
-              </div>
-              <div>
-                <h3 class="display font-bold text-xl mb-2">Head coach <span class="text-sm font-normal text-(--muted) font-[Barlow]">scored on his team's result</span></h3>
-                <ul class="grid gap-2">
-                  <ReserveRow
-                    v-for="s in ofRole('COACH')"
-                    :key="s.slot"
-                    :place="s"
-                    label="Head coach"
-                    :player="playerOf(s)"
-                    :played="false"
-                    :picked="false"
-                    :target="false"
-                    :can-trade="team.canTrade.value"
-                    :can-edit="team.canEdit.value"
-                    :fixtures="fixturesOf(s)"
-                    :score="scoreOf(s)"
+                    compact
                     @open="cardPlayer = $event"
                     @sell="sell"
                     @find="findPlayer"
@@ -456,7 +466,16 @@ function moveFromCard(to: number) {
       </div>
 
       <ResetDialog ref="resetDialog" :mode="status === 'TRADES_OPEN' && !neverSaved ? 'round' : 'saved'" :round-number="state.round?.number ?? null" @confirm="reset" />
-      <PlayerCardDialog :player="cardPlayer" :moves="cardMoves" @close="cardPlayer = null" @move="moveFromCard" />
+      <PlayerCardDialog
+        :player="cardPlayer"
+        :moves="cardMoves"
+        :actions="cardActions"
+        @close="cardPlayer = null"
+        @move="moveFromCard"
+        @captain="fromCard(makeCaptain, $event)"
+        @sell="fromCard(sell, $event)"
+        @buy="fromCard(buy, $event)"
+      />
       <div v-if="drag.point.value && draggedPlayer" class="drag-ghost" :style="ghostStyle" aria-hidden="true">
         <span class="flex items-center gap-2 bg-(--ink) border-2 border-(--orange) rounded-full pr-3 shadow-lg">
           <PlayerPhoto :url="draggedPlayer.headshotUrl" :label="draggedPlayer.position" size="sm" />

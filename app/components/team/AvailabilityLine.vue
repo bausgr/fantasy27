@@ -16,5 +16,5 @@ const color = computed(() => COLOR[props.status] ?? COLOR.READY);
 </script>
 
 <template>
-  <span class="block h-0.5 rounded-full" :class="color" :title="`Availability: ${label}`"><span class="sr-only">Availability: {{ label }}</span></span>
+  <span class="block h-px" :class="color" :title="`Availability: ${label}`"><span class="sr-only">Availability: {{ label }}</span></span>
 </template>

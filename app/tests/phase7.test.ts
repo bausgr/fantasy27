@@ -7,6 +7,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactive } from 'vue';
 import { L, LINE_LENGTH, STATS_PAYLOAD_VERSION, type ScheduleResponse, type SeasonStats, type StandingsResponse, type StatsGame, type StatsPlayer } from '@shared/stats';
+import type { CardGame, PlayerCard, TeamPlayerView } from '@shared/userteams';
+import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
 import { resetGameState } from '~/composables/useGameState';
 import LineupsPage from '~/pages/lineups.vue';
 import SchedulePage from '~/pages/schedule.vue';
@@ -340,6 +342,135 @@ function serveStats(data: SeasonStats = season()) {
   return seen;
 }
 
+// ---------------------------------------------------------------------------
+// The player pop-up
+// ---------------------------------------------------------------------------
+
+const cardTeam = (code: string, tag: string) => ({ code, tag, shortName: `${tag} Club`, crestUrl: null });
+const VIEWED: TeamPlayerView = {
+  id: 1, code: 'P1', surname: 'ŠARIĆ', firstName: 'Dario', position: 'F', teamCode: 'AAA', teamTag: 'AAA', teamName: 'Alpha', crestUrl: null, headshotUrl: null,
+  price: 9.7, active: true, availabilityStatus: 'READY', availability: 'Ready',
+};
+const cardGame = (round: number, over: Partial<CardGame> = {}): CardGame => ({
+  gameCode: `G${round}`, round, turn: 1, date: '2026-12-01T18:00:00.000Z', home: true, team: cardTeam('AAA', 'AAA'), opponent: cardTeam('MAD', 'RMB'), teamScore: 90, opponentScore: 80,
+  won: true, dnp: false, score: 13.2, pir: 12, seconds: 1241, starter: true,
+  stats: { points: 10, rebounds: 4, assists: 2, steals: 0, blocks: 0, foulsDrawn: 0, turnovers: 0, blocksAgainst: 0, foulsCommitted: 0, missedShots: 3, missedFreeThrows: 1 },
+  price: 9.5, priceChange: 0.2, ...over,
+});
+const DNP = { dnp: true, score: 0, pir: null, seconds: 0, starter: false, stats: null } as const;
+const CARD: PlayerCard = {
+  player: VIEWED,
+  gain: 1.2,
+  pickedPct: 38,
+  averages: { games: 2, season: 8.3, last5: 8.3, last10: 8.3 },
+  games: [cardGame(3, { ...DNP, price: 9.7, priceChange: -0.1 }), cardGame(2), cardGame(1, { score: -4, pir: -4, won: false, teamScore: 70, home: false, price: null, priceChange: null })],
+  next: [{ gameCode: 'G4', round: 4, date: '2026-12-30T19:00:00.000Z', confirmed: false, home: false, opponent: cardTeam('PAN', 'PAO') }],
+};
+
+describe('player pop-up', () => {
+  async function open(card: PlayerCard, player = VIEWED) {
+    server.use(http.get(url('/api/public/players/:code/card'), () => HttpResponse.json(card)));
+    const { rerender } = render(PlayerCardDialog, { props: { player: null } });
+    await rerender({ player });
+    return userEvent.setup();
+  }
+
+  it('shows the numbers, next games, averages and every Round with its price', async () => {
+    await open(CARD);
+    const table = await screen.findByRole('table', { name: /Round by Round/ });
+    const rows = within(table).getAllByRole('row').slice(1).map((tr) => [...tr.children].slice(0, 7).map((td) => td.textContent?.trim()));
+    expect(rows).toEqual([
+      ['3', 'v RMB', '9.7', '−0.1', '0', 'DNP', '–'],
+      ['2', 'v RMB', '9.5', '+0.2', '13.2', '20:41', '10'],
+      ['1', '@ RMB', '–', '–', '−4.0', '20:41', '10'],
+    ]);
+    expect(screen.getByText('+1.2')).toBeTruthy();
+    expect(screen.getByText('38%')).toBeTruthy();
+    expect(screen.getByText('@ PAO')).toBeTruthy();
+    expect(screen.getByText('TBC')).toBeTruthy();
+    // The trend, oldest first, in words for screen readers.
+    expect(within(screen.getByRole('region', { name: 'Fantasy points per Round' })).getAllByRole('listitem').map((li) => li.getAttribute('title'))).toEqual([
+      'Round 1 @ RMB: −4.0 fantasy points, below his credits', 'Round 2 v RMB: 13.2 fantasy points, above his credits', 'Round 3 v RMB: did not play',
+    ]);
+    // Nothing to do with him outside the team builder.
+    expect(screen.queryByRole('button', { name: /^(Captain|Substitute|Sell|Buy)/ })).toBeNull();
+  });
+
+  it('colours the trend by PIR against his credits in that Round, or today\'s price without one', async () => {
+    await open({
+      ...CARD,
+      games: [
+        cardGame(5, DNP),
+        // The win bonus lifts the points above his credits, the PIR isn't.
+        cardGame(4, { pir: 9, score: 9.9, price: 9.5 }),
+        cardGame(3, { pir: 10, score: 11, price: 10 }),
+        cardGame(2, { pir: 10, score: 11, price: null }),
+        cardGame(1, { pir: 9, score: 9.9, price: null }),
+      ],
+    });
+    const items = within(await screen.findByRole('region', { name: 'Fantasy points per Round' })).getAllByRole('listitem');
+    expect(items.map((li) => /pc-(above|below|even)/.exec(li.innerHTML)?.[1] ?? null)).toEqual(['below', 'above', 'even', 'below', null]);
+  });
+
+  it('opens the Game tab on the last game he played; arrows and the table lead to the others', async () => {
+    const user = await open(CARD);
+    await screen.findByRole('table', { name: /Round by Round/ });
+    screen.getByRole('tab', { name: 'Info' }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Game', selected: true }));
+    expect(screen.getByRole('heading', { name: 'Round 2 · Turn 1' })).toBeTruthy();
+    expect(screen.getByTestId('game-score').textContent).toBe('13.2');
+    const points = screen.getByRole('table', { name: 'How his fantasy points add up' });
+    const cellsOf = (name: string) => within(within(points).getByRole('row', { name: new RegExp(`^${name}`) })).getAllByRole('cell').map((td) => td.textContent);
+    expect(cellsOf('Missed shots')).toEqual(['3', '−3']);
+    expect(cellsOf('PIR')).toEqual(['', '12']);
+    expect(cellsOf('Win bonus')).toEqual(['', '+1.2']);
+
+    await user.click(screen.getByRole('button', { name: 'Next game: Round 3' }));
+    expect(screen.getByText('Did not play in this game.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Next game/ })).toBeNull();
+    // The pressed arrow is gone: the focus went to the other one.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Previous game: Round 2' })));
+
+    await user.click(screen.getByRole('tab', { name: 'Info' }));
+    await user.click(screen.getByRole('button', { name: 'Round 1 @ RMB: open the game' }));
+    expect(screen.getByRole('heading', { name: 'Round 1 · Turn 1' })).toBeTruthy();
+    expect(screen.queryByRole('row', { name: /^Win bonus/ })).toBeNull();
+  });
+
+  it('opens a tab from its start when the card was scrolled down (phones)', async () => {
+    const user = await open(CARD);
+    await screen.findByRole('table', { name: /Round by Round/ });
+    const body = document.querySelector<HTMLElement>('.pc-body')!;
+    Object.defineProperty(document.querySelector('.pc-head')!, 'offsetHeight', { value: 200 });
+    body.scrollTop = 700;
+    await user.click(screen.getByRole('button', { name: 'Round 1 @ RMB: open the game' }));
+    await waitFor(() => expect(body.scrollTop).toBe(200)); // the tabs at the top, the game right below
+    body.scrollTop = 50;
+    await user.click(screen.getByRole('tab', { name: 'Info' }));
+    expect(body.scrollTop).toBe(50); // nothing hidden: stays where it is
+  });
+
+  it('shows a head coach by his results, and says when there is nothing yet or the request fails', async () => {
+    const coach = { ...VIEWED, position: 'HC' as const };
+    const user = await open({ ...CARD, player: coach, pickedPct: null, games: [cardGame(2, { score: 10, pir: null, stats: null })] }, coach);
+    expect((await screen.findByRole('table', { name: /Round by Round/ })).textContent).toContain('W 90–80');
+    await user.click(screen.getByRole('tab', { name: 'Game' }));
+    expect(screen.getByText(/Win by 10\./)).toBeTruthy();
+    cleanup();
+
+    await open({ ...CARD, games: [], next: [], gain: null, averages: { games: 0, season: null, last5: null, last10: null } });
+    expect(await screen.findByText('No games played yet.')).toBeTruthy();
+    expect(screen.getByText('No games scheduled.')).toBeTruthy();
+    cleanup();
+
+    server.use(http.get(url('/api/public/players/:code/card'), () => HttpResponse.json({ error: 'Player not found.' }, { status: 404 })));
+    const { rerender } = render(PlayerCardDialog, { props: { player: null } });
+    await rerender({ player: VIEWED });
+    expect((await screen.findByRole('alert')).textContent).toBe('Player not found.');
+  });
+});
+
 describe('season stats store', () => {
   it('loads once, then revalidates with the ETag and keeps its copy on 304', async () => {
     const seen = serveStats();
@@ -370,7 +501,7 @@ describe('Stats page', () => {
     server.use(
       http.get(url('/api/public/players/:code/card'), () => {
         cards++;
-        return HttpResponse.json({ averages: { games: 2, score: 8.3, points: 7.5, rebounds: 2, assists: 1, minutes: 15 }, last: [], next: [] });
+        return HttpResponse.json(CARD);
       }),
     );
     render(StatsPage, { global: { plugins: [createPinia()] } });

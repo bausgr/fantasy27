@@ -11,6 +11,7 @@ import { cached } from '../lib/cache.js';
 import { NotFound, parseOrThrow } from '../lib/errors.js';
 import { pageInfo } from '../lib/http.js';
 import { isAllowedImageUrl } from '../shared/images.js';
+import { teamTag } from '../shared/userteams.js';
 
 export const publicGameRouter = Router();
 
@@ -19,13 +20,13 @@ const NEWS_PAGE_SIZE = 9;
 const LEADERS = 5;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-const teamSelect = { select: { code: true, name: true, abbreviatedName: true, crestUrl: true } } as const;
-type TeamRow = { code: string; name: string; abbreviatedName: string | null; crestUrl: string | null };
+const teamSelect = { select: { code: true, tvCode: true, name: true, abbreviatedName: true, crestUrl: true } } as const;
+type TeamRow = { code: string; tvCode: string | null; name: string; abbreviatedName: string | null; crestUrl: string | null };
 
 /** Only https images reach the player app. */
 /** Images only from the hosts the app's CSP allows (older rows may hold others). */
 const httpsOnly = (url: string | null) => (isAllowedImageUrl(url) ? url : null);
-const team = (t: TeamRow) => ({ code: t.code, name: t.name, shortName: t.abbreviatedName ?? t.name, crestUrl: httpsOnly(t.crestUrl) });
+const team = (t: TeamRow) => ({ code: t.code, tag: teamTag(t), name: t.name, shortName: t.abbreviatedName ?? t.name, crestUrl: httpsOnly(t.crestUrl) });
 const isoDate = (d: Date | string) => (typeof d === 'string' ? d : d.toISOString()).slice(0, 10);
 
 /** "DORSEY, TYLER" → { surname: 'DORSEY', firstName: 'Tyler' }. */
@@ -125,6 +126,7 @@ const statSelect = {
   freeThrowsMade: true,
   freeThrowsAttempted: true,
   player: { select: { name: true } },
+  team: { select: { code: true, tvCode: true } },
   game: { select: { homeScore: true, awayScore: true } },
 } as const;
 
@@ -132,7 +134,7 @@ export interface Leader {
   playerCode: string;
   surname: string;
   firstName: string;
-  teamCode: string;
+  teamTag: string;
   score: number;
 }
 
@@ -143,7 +145,7 @@ async function leaders(gameCodes: string[]): Promise<Leader[]> {
   const totals = new Map<string, Leader>();
   for (const line of lines) {
     const score = baseScore(pirFromStats(line), sideWon(line.isHome, line.game.homeScore, line.game.awayScore));
-    const entry = totals.get(line.playerCode) ?? { playerCode: line.playerCode, ...splitName(line.player.name), teamCode: line.teamCode, score: 0 };
+    const entry = totals.get(line.playerCode) ?? { playerCode: line.playerCode, ...splitName(line.player.name), teamTag: teamTag(line.team), score: 0 };
     entry.score = Math.round((entry.score + score) * 10) / 10;
     totals.set(line.playerCode, entry);
   }

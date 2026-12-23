@@ -52,7 +52,7 @@ const crest = (code: string) => props.stats.clubs.get(code)?.crestUrl ?? null;
         <ol class="grid gap-2 md:grid-cols-3">
           <li v-for="(r, i) in view.rows.slice(0, 3)" :key="r.club" class="flex items-center gap-3 bg-(--panel) border-l-4 border-(--orange) px-3 py-2.5">
             <span class="num text-3xl text-(--orange) w-6" aria-hidden="true">{{ i + 1 }}</span>
-            <TeamCrest :code="r.club" :url="crest(r.club)" />
+            <TeamCrest :code="clubTag(stats.clubs, r.club)" :url="crest(r.club)" />
             <span class="min-w-0 flex-1">
               <span class="block display font-bold text-lg truncate">{{ name(r.club) }}</span>
               <span class="block text-xs text-(--muted)">Opponents allow {{ fixed(r.run) }} FPT per game to {{ posName }}</span>
@@ -82,7 +82,7 @@ const crest = (code: string) => props.stats.clubs.get(code)?.crestUrl ?? null;
               <tr v-for="r in view.rows" :key="r.club" class="border-t border-(--line)">
                 <th scope="row" class="px-3 py-1.5 font-normal sticky left-0 bg-(--panel) z-10">
                   <span class="flex items-center gap-2 whitespace-nowrap">
-                    <TeamCrest :code="r.club" :url="crest(r.club)" size="w-6 h-6" />
+                    <TeamCrest :code="clubTag(stats.clubs, r.club)" :url="crest(r.club)" size="w-6 h-6" />
                     <span class="display font-bold text-base">{{ name(r.club) }}</span>
                   </span>
                 </th>

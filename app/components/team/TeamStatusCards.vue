@@ -1,10 +1,10 @@
-<!-- The builder's status row: Round and Turn, the lock countdown (or the live / checking state), credits left, trades left, team value and global rank. -->
+<!-- The builder's status row: Round and Turn, the lock countdown (or the live / checking state), credits left, trades left, team value, global rank and the game status. -->
 <script setup lang="ts">
 import { computed } from "vue";
 import type { Evaluation, TeamStatus } from "@shared/team-rules";
 import type { TeamScores, UserteamState } from "@shared/userteams";
 import { useCountdown } from "~/composables/useCountdown";
-import { formatRank, formatScore, isReadOnlyStatus } from "~/utils/game";
+import { formatRank, formatScore, isReadOnlyStatus, STATUS_LABEL, STATUS_TONE } from "~/utils/game";
 
 const props = defineProps<{
   state: UserteamState;
@@ -52,7 +52,7 @@ const trades = computed(() => {
 <template>
   <section aria-label="Team status">
     <dl
-      class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-px bg-(--line) border border-(--line)"
+      class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-px bg-(--line) border border-(--line)"
     >
       <div class="bg-(--panel) px-4 py-3 min-w-0">
         <dt class="text-xs text-(--muted)">Round</dt>
@@ -81,7 +81,7 @@ const trades = computed(() => {
         <dd v-else-if="locked" class="num text-3xl leading-tight">
           <span class="live"><span class="live-dot" aria-hidden="true"></span>Live</span>
         </dd>
-        <dd v-else-if="state.turn?.lockAt" class="num text-3xl leading-tight">
+        <dd v-else-if="state.turn?.lockAt" class="num text-3xl xl:max-2xl:text-2xl leading-tight">
           <span role="timer" :aria-label="`Locks in ${words}`"><span aria-hidden="true">{{ text }}</span></span>
         </dd>
         <dd v-else class="num text-3xl leading-tight">TBC</dd>
@@ -126,6 +126,13 @@ const trades = computed(() => {
           <template v-else>–</template>
         </dd>
         <dd class="text-xs text-(--muted) truncate">Season total {{ formatScore(seasonScore) }}</dd>
+      </div>
+      <div class="bg-(--panel) px-4 py-3 min-w-0 col-span-2 md:col-span-3 xl:col-span-1">
+        <dt class="text-xs text-(--muted)">Game status</dt>
+        <dd v-if="status" class="mt-1.5">
+          <span class="inline-block rounded-lg px-2.5 py-1.5 text-sm leading-tight text-center display font-bold uppercase tracking-wide" :class="STATUS_TONE[status]" data-testid="team-status">{{ STATUS_LABEL[status] }}</span>
+        </dd>
+        <dd v-else class="num text-3xl leading-tight">–</dd>
       </div>
     </dl>
   </section>

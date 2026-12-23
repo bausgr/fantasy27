@@ -12,7 +12,7 @@ import { cached } from '../lib/cache.js';
 import { parseOrThrow } from '../lib/errors.js';
 import { pageInfo } from '../lib/http.js';
 import { isAllowedImageUrl } from '../shared/images.js';
-import type { RankingRow, Rankings } from '../shared/userteams.js';
+import { teamTag, type RankingRow, type Rankings } from '../shared/userteams.js';
 import { ownerName } from '../userteams/view-routes.js';
 
 export const rankingsRouter = Router();
@@ -36,7 +36,7 @@ const teamSelect = {
   id: true,
   name: true,
   user: { select: { firstName: true, lastName: true, name: true } },
-  favouriteTeam: { select: { code: true, crestUrl: true } },
+  favouriteTeam: { select: { code: true, tvCode: true, crestUrl: true } },
 } as const;
 
 type TeamRow = Prisma.UserteamGetPayload<{ select: typeof teamSelect }>;
@@ -46,7 +46,7 @@ const row = (t: TeamRow, rank: number, score: number): RankingRow => ({
   teamId: t.id,
   name: t.name,
   ownerName: ownerName(t.user),
-  favouriteTeamCode: t.favouriteTeam?.code ?? null,
+  favouriteTeamTag: t.favouriteTeam ? teamTag(t.favouriteTeam) : null,
   crestUrl: isAllowedImageUrl(t.favouriteTeam?.crestUrl ?? null) ? t.favouriteTeam!.crestUrl : null,
   score,
 });

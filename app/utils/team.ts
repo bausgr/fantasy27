@@ -8,7 +8,7 @@ export const POSITION_NAME: Record<Position, string> = { G: 'guard', F: 'forward
 export function fixtureLabel(fixtures: Record<string, MarketFixture[]> | undefined, teamCode: string): string {
   const games = fixtures?.[teamCode] ?? [];
   if (!games.length) return 'No game';
-  return games.map((g) => `T${g.turn} ${g.home ? 'v' : '@'} ${g.opponentCode}`).join(', ');
+  return games.map((g) => `T${g.turn} ${g.home ? 'v' : '@'} ${g.opponentTag}`).join(', ');
 }
 
 /** "Vezenkov" from "VEZENKOV" (names come upper-case from the EuroLeague feed); "Walker IV" keeps its numeral. */
@@ -21,3 +21,15 @@ export function displayName(name: string): string {
 
 export const shortName = (p: Pick<TeamPlayerView, 'surname'>) => displayName(p.surname);
 export const fullName = (p: Pick<TeamPlayerView, 'surname' | 'firstName'>) => `${displayName(p.firstName)} ${displayName(p.surname)}`.trim();
+
+/** One decimal with a real minus sign: "23.4", "−5.0". */
+export const pointsText = (v: number): string => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
+
+/** "+0.3", "−0.1", "0.0", or "–" for no value. */
+export function signed(v: number | null | undefined): string {
+  if (v === null || v === undefined) return '–';
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
+}
+
+/** Seconds as "20:41". */
+export const minutesText = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

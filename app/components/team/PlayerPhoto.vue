@@ -2,13 +2,13 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 
-const props = defineProps<{ url: string | null; label: string; size: 'xs' | 'sm' | 'md' | 'lg' }>();
+const props = defineProps<{ url: string | null; label: string; size: 'xs' | 'sm' | 'md' | 'court' | 'lg' }>();
 const broken = ref(false);
 watch(
   () => props.url,
   () => (broken.value = false),
 );
-const SIZE = { xs: 'w-8 h-8', sm: 'w-10 h-10', md: 'w-11 h-11', lg: 'w-12 h-12 sm:w-16 sm:h-16' } as const;
+const SIZE = { xs: 'w-8 h-8', sm: 'w-10 h-10', md: 'w-11 h-11', court: 'w-11 h-11 sm:w-12 sm:h-12', lg: 'w-12 h-12 sm:w-16 sm:h-16' } as const;
 </script>
 
 <template>

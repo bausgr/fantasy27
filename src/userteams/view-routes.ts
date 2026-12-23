@@ -9,7 +9,7 @@ import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup
 import { NotFound } from '../lib/errors.js';
 import { idParam } from '../lib/http.js';
 import { isAllowedImageUrl } from '../shared/images.js';
-import type { TeamView } from '../shared/userteams.js';
+import { teamTag, type TeamView } from '../shared/userteams.js';
 import { loadPlayers } from './state.js';
 
 export const teamViewRouter = Router();
@@ -32,7 +32,7 @@ teamViewRouter.get('/:id', async (req, res) => {
       seasonScore: true,
       globalRank: true,
       user: { select: { firstName: true, lastName: true, name: true } },
-      favouriteTeam: { select: { code: true, crestUrl: true } },
+      favouriteTeam: { select: { code: true, tvCode: true, crestUrl: true } },
     },
   });
   if (!team) throw new NotFound('Team not found.');
@@ -51,7 +51,7 @@ teamViewRouter.get('/:id', async (req, res) => {
     id: team.id,
     name: team.name,
     ownerName: ownerName(team.user),
-    favouriteTeamCode: team.favouriteTeam?.code ?? null,
+    favouriteTeamTag: team.favouriteTeam ? teamTag(team.favouriteTeam) : null,
     crestUrl: isAllowedImageUrl(team.favouriteTeam?.crestUrl ?? null) ? team.favouriteTeam!.crestUrl : null,
     seasonScore: Number(team.seasonScore),
     globalRank: team.globalRank,

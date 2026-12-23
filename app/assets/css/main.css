@@ -51,6 +51,18 @@ body {
 }
 .court svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
+/* Team pages: a brighter brown court (use with .court) and matching 6th man, coach and bench rows. The rows carry muted
+   and orange text, so they stay at #4a2f1b or darker (4.5:1). */
+.court-warm {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 178, 102, 0.16), transparent 65%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 48px),
+    linear-gradient(180deg, #6b4526, #4a2f1b);
+}
+.reserve-warm { background: linear-gradient(135deg, #4a2f1b, #332318); }
+/* The gradient would hide .token-over's tint (a background colour). */
+.reserve-warm.token-over { background: linear-gradient(rgba(255, 122, 26, 0.16), rgba(255, 122, 26, 0.16)), linear-gradient(135deg, #4a2f1b, #332318); }
+
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
   min-height: 44px; padding: 0 1.1rem;
@@ -129,7 +141,8 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 }
 
 /* Phase 6: status banners, court token badges, rankings. */
-.banner-live { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a1712; color: #ffd2c9; }
+.banner-live { display: inline-flex; align-items: center; gap: 0.55rem; background: #c9302c; color: #fff; }
+.banner-live .live-dot { background: #fff; }
 .banner-check { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a2a0e; color: #ffe3a3; }
 .live-dot.lg { width: 11px; height: 11px; }
 .dot-amber { width: 10px; height: 10px; border-radius: 999px; background: #f2b53c; box-shadow: 0 0 0 3px rgba(242, 181, 60, 0.22); flex: none; }
@@ -158,3 +171,62 @@ dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: m
 .avail-compact { gap: 0.35rem; }
 .avail-compact .avail-track { width: 28px; }
 @media (max-width: 639px) { .avail-compact .avail-track { display: none; } }
+
+/* Player pop-up (design/mockups/player-popup). On a phone it fills the screen: the head scrolls away and the tabs stay;
+   from sm up only the panel under the tabs scrolls. */
+dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px)); }
+.pc-body { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); }
+.pc-head { background: radial-gradient(ellipse at 20% 0, rgba(255, 178, 102, 0.18), transparent 60%), linear-gradient(135deg, #4a2f1b, #2a1c13); flex: none; }
+.pc-tabs { display: flex; flex: none; background: var(--panel); }
+.pc-tab { flex: 1; min-height: 48px; font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 1.15rem; color: var(--muted); box-shadow: inset 0 -1px 0 var(--line); cursor: pointer; }
+.pc-tab[aria-selected='true'] { color: var(--text); box-shadow: inset 0 -3px 0 var(--orange); }
+.pc-tab:focus-visible, .pc-scroll:focus-visible { outline-offset: -3px; }
+.pc-panel { background: var(--ink); overflow-y: auto; min-height: 0; }
+.pc-act { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 84px; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
+.pc-act-icon { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; }
+/* A light plate, so dark crests (ASVEL) stay visible. */
+.pc-crest { width: 38px; height: 38px; border-radius: 999px; background: var(--text); display: grid; place-items: center; overflow: hidden; flex: none; }
+.pc-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(32px, 1fr); min-width: 100%; }
+.pc-bar-fill, .pc-bar-none { position: absolute; left: 50%; width: 22px; transform: translateX(-50%); }
+.pc-bar-fill { border-radius: 4px 4px 0 0; }
+.pc-bar-fill.negative { border-radius: 0 0 4px 4px; }
+/* The player's PIR against his credits (at least 3:1 on the panel). */
+.pc-above { background: #7fd88f; }
+.pc-below { background: #b8453f; }
+.pc-even { background: #f2d13c; }
+.pc-bar-none { height: 3px; margin-top: -3px; background: var(--muted); opacity: 0.5; }
+.pc-bar:hover .pc-bar-fill { filter: brightness(1.15); }
+/* Wide parts scroll inside themselves. The bar always shows where the browser lets it be styled; iPhones hide theirs,
+   so an edge with more behind it also fades (scroll-driven: no fade when everything fits, or in browsers without it). */
+.pc-scroll::-webkit-scrollbar { height: 8px; }
+.pc-scroll::-webkit-scrollbar-track { background: var(--panel-2); }
+.pc-scroll::-webkit-scrollbar-thumb { background: var(--orange); border-radius: 999px; }
+@supports not selector(::-webkit-scrollbar) {
+  .pc-scroll { scrollbar-width: thin; scrollbar-color: var(--orange) var(--panel-2); }
+}
+@property --pc-fade-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --pc-fade-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@supports (animation-timeline: scroll(self inline)) {
+  .pc-scroll {
+    mask-image: linear-gradient(90deg, transparent, #000 var(--pc-fade-l), #000 calc(100% - var(--pc-fade-r)), transparent);
+    animation: pc-fade-r linear both;
+    animation-timeline: scroll(self inline);
+  }
+  /* The table's first columns stay put, so only the chart fades on the left. */
+  .pc-scroll-both { animation-name: pc-fade-r, pc-fade-l; }
+}
+@keyframes pc-fade-r { 0%, 90% { --pc-fade-r: 36px; } 100% { --pc-fade-r: 0px; } }
+@keyframes pc-fade-l { 0% { --pc-fade-l: 0px; } 10%, 100% { --pc-fade-l: 36px; } }
+.pc-table th, .pc-table td { padding: 0.5rem 0.55rem; text-align: right; white-space: nowrap; }
+.pc-table thead th { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
+.pc-table abbr { text-decoration: none; }
+.pc-table .pc-col-round, .pc-table .pc-col-vs { position: sticky; background: var(--panel); text-align: left; }
+.pc-table .pc-col-round { left: 0; width: 46px; min-width: 46px; }
+.pc-table .pc-col-vs { left: 46px; box-shadow: 1px 0 0 var(--line); }
+.pc-table tbody tr:hover > * { background: var(--panel-2); }
+@media (max-width: 639px) {
+  dialog.player-card { margin: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; }
+  .pc-body { height: 100%; max-height: none; overflow-y: auto; }
+  .pc-tabs { position: sticky; top: 0; z-index: 5; }
+  .pc-panel { overflow: visible; flex: 1 0 auto; }
+}

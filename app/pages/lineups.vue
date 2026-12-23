@@ -100,8 +100,8 @@ function open(p: StatsPlayer) {
               >
                 <span class="text-[11px] font-semibold" :class="{ 'text-(--muted)': g.code !== selected.code }">{{ time(g) }}</span>
                 <span class="flex items-center gap-1.5" aria-hidden="true">
-                  <TeamCrest :code="g.home" :url="crest(g.home)" size="w-6 h-6" />
-                  <TeamCrest :code="g.away" :url="crest(g.away)" size="w-6 h-6" />
+                  <TeamCrest :code="clubTag(stats.clubs, g.home)" :url="crest(g.home)" size="w-6 h-6" />
+                  <TeamCrest :code="clubTag(stats.clubs, g.away)" :url="crest(g.away)" size="w-6 h-6" />
                 </span>
                 <span class="display font-bold text-sm" aria-hidden="true">{{ clubTag(stats.clubs, g.home) }} · {{ clubTag(stats.clubs, g.away) }}</span>
                 <span class="sr-only">{{ clubName(g.home) }} against {{ clubName(g.away) }}, {{ time(g) }}</span>
@@ -115,7 +115,7 @@ function open(p: StatsPlayer) {
         <h2 id="game-h" class="sr-only">{{ clubName(selected.home) }} against {{ clubName(selected.away) }}</h2>
         <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 py-4">
           <span class="flex items-center gap-3 min-w-0">
-            <TeamCrest :code="selected.home" :url="crest(selected.home)" size="w-12 h-12" />
+            <TeamCrest :code="clubTag(stats.clubs, selected.home)" :url="crest(selected.home)" size="w-12 h-12" />
             <span class="display font-bold text-xl sm:text-2xl truncate"><span class="sm:hidden">{{ clubTag(stats.clubs, selected.home) }}</span><span class="hidden sm:inline">{{ clubName(selected.home) }}</span></span>
           </span>
           <span class="text-center">
@@ -124,7 +124,7 @@ function open(p: StatsPlayer) {
             <span v-if="selected.turn" class="block text-xs text-(--muted)">Turn {{ selected.turn }}</span>
           </span>
           <span class="flex items-center gap-3 min-w-0 flex-row-reverse text-right">
-            <TeamCrest :code="selected.away" :url="crest(selected.away)" size="w-12 h-12" />
+            <TeamCrest :code="clubTag(stats.clubs, selected.away)" :url="crest(selected.away)" size="w-12 h-12" />
             <span class="display font-bold text-xl sm:text-2xl truncate"><span class="sm:hidden">{{ clubTag(stats.clubs, selected.away) }}</span><span class="hidden sm:inline">{{ clubName(selected.away) }}</span></span>
           </span>
         </div>
@@ -133,7 +133,7 @@ function open(p: StatsPlayer) {
       <div class="grid gap-8 sm:grid-cols-2">
         <section v-for="s in sides" :key="s.club" :aria-labelledby="`side-${s.club}`" class="min-w-0">
           <h3 :id="`side-${s.club}`" class="flex items-center gap-2 mb-3" :class="{ 'sm:flex-row-reverse sm:text-right': s.right }">
-            <TeamCrest :code="s.club" :url="crest(s.club)" size="w-8 h-8" />
+            <TeamCrest :code="clubTag(stats.clubs, s.club)" :url="crest(s.club)" size="w-8 h-8" />
             <span class="display font-bold text-2xl">{{ clubName(s.club) }}</span>
           </h3>
           <template v-for="part in [{ title: 'Starting five', list: s.starters }, { title: 'Bench', list: s.bench }]" :key="part.title">

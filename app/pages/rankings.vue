@@ -190,7 +190,7 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
               </td>
               <td class="px-2 py-1 min-w-0">
                 <NuxtLink :to="`/teams/${r.teamId}`" class="flex items-center gap-2 sm:gap-3 min-w-0 group min-h-11">
-                  <TeamCrest :code="r.favouriteTeamCode ?? ''" :url="r.crestUrl" />
+                  <TeamCrest :code="r.favouriteTeamTag ?? ''" :url="r.crestUrl" />
                   <span class="min-w-0 flex-1">
                     <span class="block display font-bold text-lg leading-tight truncate group-hover:text-(--orange)">{{ r.name }}</span>
                     <span class="block text-xs text-(--muted) truncate">{{ r.ownerName }}</span>

@@ -121,8 +121,8 @@ describe('rankings', () => {
       { number: 15, name: 'Round 15' },
     ],
     items: [
-      { rank: 1, teamId: 42, name: 'Downtown Kings', ownerName: 'Maria Georgiou', favouriteTeamCode: 'OLY', crestUrl: null, score: 2048.6 },
-      { rank: 2, teamId: 43, name: 'Paint Wolves', ownerName: 'Luka Petrovic', favouriteTeamCode: null, crestUrl: null, score: 2040.1 },
+      { rank: 1, teamId: 42, name: 'Downtown Kings', ownerName: 'Maria Georgiou', favouriteTeamTag: 'OLY', crestUrl: null, score: 2048.6 },
+      { rank: 2, teamId: 43, name: 'Paint Wolves', ownerName: 'Luka Petrovic', favouriteTeamTag: null, crestUrl: null, score: 2040.1 },
     ],
     total: 128431,
     page: 1,
@@ -199,6 +199,7 @@ describe('another team, read-only', () => {
     firstName: 'TEST',
     position,
     teamCode: 'OLY',
+    teamTag: 'OLY',
     teamName: 'Olympiacos',
     crestUrl: null,
     headshotUrl: null,
@@ -209,12 +210,12 @@ describe('another team, read-only', () => {
     ...over,
   });
   const VIEW: TeamView = {
-    team: { id: 42, name: 'Downtown Kings', ownerName: 'Maria Georgiou', favouriteTeamCode: 'OLY', crestUrl: null, seasonScore: 2048.6, globalRank: 1 },
+    team: { id: 42, name: 'Downtown Kings', ownerName: 'Maria Georgiou', favouriteTeamTag: 'OLY', crestUrl: null, seasonScore: 2048.6, globalRank: 1 },
     turn: { roundNumber: 16, roundName: 'Round 16', number: 1, live: true },
     slots: [
       { slot: 1, position: 'G', role: 'STARTER', player: p(1, 'G', 'WALKUP', { hot: true }), base: 15, points: 30, dnp: false, earlier: null, roundPoints: 30, roundDnp: false },
       { slot: 5, position: 'F', role: 'STARTER', player: p(5, 'F', 'VEZENKOV'), base: null, points: 0, dnp: true, earlier: null, roundPoints: 0, roundDnp: true },
-      { slot: 9, position: 'C', role: 'STARTER', player: p(9, 'C', 'MILUTINOV', { teamCode: 'PAN' }), base: null, points: null, dnp: false, earlier: null, roundPoints: null, roundDnp: false },
+      { slot: 9, position: 'C', role: 'STARTER', player: p(9, 'C', 'MILUTINOV', { teamCode: 'PAN', teamTag: 'PAO' }), base: null, points: null, dnp: false, earlier: null, roundPoints: null, roundDnp: false },
       { slot: 3, position: 'G', role: 'SIXTH', player: p(3, 'G', 'DORSEY'), base: 8, points: 8, dnp: false, earlier: null, roundPoints: 8, roundDnp: false },
       { slot: 4, position: 'G', role: 'BENCH', player: p(4, 'G', 'LARENTZAKIS'), base: 4, points: 2, dnp: false, earlier: null, roundPoints: 2, roundDnp: false },
       { slot: 11, position: 'HC', role: 'COACH', player: p(11, 'HC', 'BARTZOKAS'), base: 10, points: 10, dnp: false, earlier: null, roundPoints: 10, roundDnp: false },
@@ -232,7 +233,7 @@ describe('another team, read-only', () => {
       http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'GAME_LOCKED' }))),
       http.get(url('/api/userteam-views/42'), () => HttpResponse.json(VIEW)),
       http.get(url('/api/public/market'), () =>
-        HttpResponse.json({ season: 'E2026', round: null, fixtures: { OLY: [{ turn: 1, opponentCode: 'PAN', home: true }] }, players: [] }),
+        HttpResponse.json({ season: 'E2026', round: null, fixtures: { OLY: [{ turn: 1, opponentTag: 'PAO', home: true }] }, players: [] }),
       ),
     );
     render(TeamViewPage, { global: { plugins: [signedIn()] } });

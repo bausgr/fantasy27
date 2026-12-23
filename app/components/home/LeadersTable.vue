@@ -23,7 +23,7 @@ const id = useId();
             <span class="flex items-center gap-2 min-h-9 min-w-0 max-w-full">
               <span class="num w-5" :class="i === 0 ? 'text-(--orange)' : 'text-(--muted)'">{{ i + 1 }}</span>
               <span class="font-semibold uppercase tracking-wide truncate">{{ p.surname }} <span class="normal-case">{{ p.firstName }}</span></span>
-              <span class="text-(--muted)">({{ p.teamCode }})</span>
+              <span class="text-(--muted)">({{ p.teamTag }})</span>
             </span>
           </td>
           <td class="px-4 py-2 text-right num text-xl">{{ p.score.toFixed(1) }}</td>

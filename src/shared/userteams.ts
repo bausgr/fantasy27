@@ -63,6 +63,9 @@ export const draftSchema = z.object({
   baseVersion: z.number().int().min(0).max(2_147_483_647),
 });
 
+/** The club abbreviation the app shows: the official site's (as on the Stats page, "RMB"), else the club's code ("MAD"). */
+export const teamTag = (t: { code: string; tvCode: string | null }): string => t.tvCode || t.code;
+
 /** A player as the builder shows him (market rows, court tokens, held players). */
 export interface TeamPlayerView {
   id: number;
@@ -70,7 +73,10 @@ export interface TeamPlayerView {
   surname: string;
   firstName: string;
   position: 'G' | 'F' | 'C' | 'HC';
+  /** His club's key (fixtures, club limit). */
   teamCode: string;
+  /** The abbreviation to show. */
+  teamTag: string;
   teamName: string;
   crestUrl: string | null;
   headshotUrl: string | null;
@@ -148,7 +154,7 @@ export interface SaveResult {
 
 export interface MarketFixture {
   turn: number;
-  opponentCode: string;
+  opponentTag: string;
   home: boolean;
 }
 
@@ -170,15 +176,76 @@ export interface Market {
 
 export interface CardTeam {
   code: string;
+  tag: string;
   shortName: string;
   crestUrl: string | null;
 }
 
+/** The counts that make up his PIR (missed = attempted − made). */
+export interface CardStats {
+  points: number;
+  rebounds: number;
+  assists: number;
+  steals: number;
+  blocks: number;
+  foulsDrawn: number;
+  turnovers: number;
+  blocksAgainst: number;
+  foulsCommitted: number;
+  missedShots: number;
+  missedFreeThrows: number;
+}
+
+/** One played game of his club: his line, or DNP. */
+export interface CardGame {
+  gameCode: string;
+  round: number;
+  /** null: the game is in no built Turn. */
+  turn: number | null;
+  date: string;
+  home: boolean;
+  /** The club he played for in this game. */
+  team: CardTeam;
+  opponent: CardTeam;
+  teamScore: number | null;
+  opponentScore: number | null;
+  /** null without a final, untied score. */
+  won: boolean | null;
+  dnp: boolean;
+  /** Fantasy points before captain and bench; 0 for DNP. */
+  score: number;
+  /** null for DNP and for head coaches. */
+  pir: number | null;
+  seconds: number;
+  starter: boolean;
+  stats: CardStats | null;
+  /** His price in that Round and its change after it; null until the Round is completed. */
+  price: number | null;
+  priceChange: number | null;
+}
+
+export interface CardNextGame {
+  gameCode: string;
+  round: number;
+  date: string;
+  /** Date and time confirmed (else TBC). */
+  confirmed: boolean;
+  home: boolean;
+  opponent: CardTeam;
+}
+
+/** GET /api/public/players/:code/card: the player pop-up. */
 export interface PlayerCard {
   player: TeamPlayerView;
-  last: { gameCode: string; date: string; opponent: CardTeam; home: boolean; score: number }[];
-  next: { gameCode: string; date: string; round: number; opponent: CardTeam; home: boolean }[];
-  averages: { games: number; points: number | null; rebounds: number | null; assists: number | null; minutes: number | null; score: number | null };
+  /** The season's price change so far (price − initial value). */
+  gain: number | null;
+  /** Share of saved teams holding him, in %; null for head coaches. */
+  pickedPct: number | null;
+  /** Average score per game played (DNP left out): season, last 5, last 10. */
+  averages: { games: number; season: number | null; last5: number | null; last10: number | null };
+  /** Newest first. */
+  games: CardGame[];
+  next: CardNextGame[];
 }
 
 // ---------------------------------------------------------------------------
@@ -220,7 +287,7 @@ export interface TeamScores {
 
 /** GET /api/userteam-views/:id: another team at its latest lock. */
 export interface TeamView {
-  team: { id: number; name: string; ownerName: string; favouriteTeamCode: string | null; crestUrl: string | null; seasonScore: number; globalRank: number | null };
+  team: { id: number; name: string; ownerName: string; favouriteTeamTag: string | null; crestUrl: string | null; seasonScore: number; globalRank: number | null };
   turn: { roundNumber: number; roundName: string; number: number; live: boolean } | null;
   slots: ScoredSlot[];
   captainPlayerId: number | null;
@@ -236,7 +303,7 @@ export interface RankingRow {
   teamId: number;
   name: string;
   ownerName: string;
-  favouriteTeamCode: string | null;
+  favouriteTeamTag: string | null;
   crestUrl: string | null;
   score: number;
 }

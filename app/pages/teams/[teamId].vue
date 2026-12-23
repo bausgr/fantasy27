@@ -91,7 +91,7 @@ const cards = computed(() => {
     <p v-else-if="!view" class="text-(--muted)" role="status">Loading the team…</p>
     <template v-else>
       <div class="flex flex-wrap items-center gap-4 mb-4">
-        <TeamCrest :code="view.team.favouriteTeamCode ?? ''" :url="view.team.crestUrl" />
+        <TeamCrest :code="view.team.favouriteTeamTag ?? ''" :url="view.team.crestUrl" />
         <div class="min-w-0 mr-auto">
           <h1 class="display font-bold text-4xl leading-none truncate">{{ view.team.name }}</h1>
           <p class="text-(--muted) mt-1">{{ view.team.ownerName }}</p>
@@ -109,7 +109,7 @@ const cards = computed(() => {
       <div v-if="view.slots.length" class="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <section aria-labelledby="tv-court" class="min-w-0">
           <h2 id="tv-court" class="display font-bold text-2xl mb-2">Starting five</h2>
-          <div class="court border border-(--line) aspect-[4/5] sm:aspect-square relative">
+          <div class="court court-warm border border-(--line) aspect-[4/5] sm:aspect-square relative">
             <CourtLines />
             <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" class="absolute -translate-x-1/2 -translate-y-1/2" :class="spot">
               <PlayerToken
@@ -119,7 +119,6 @@ const cards = computed(() => {
                 :played="false"
                 :picked="false"
                 :target="false"
-                :cap-mode="false"
                 :can-trade="false"
                 :can-edit="false"
                 :fixtures="fixturesOf(slot)"

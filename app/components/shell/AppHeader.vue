@@ -1,11 +1,14 @@
 <!-- Top bar: the logo (below lg), the competition label, the status strip and the sponsor slot (xl+). -->
 <script setup lang="ts">
+import { computed } from 'vue';
 import AppLogo from '../AppLogo.vue';
 import StatusStrip from './StatusStrip.vue';
 import { useGameState } from '~/composables/useGameState';
 import { isHttpUrl } from '~/utils/game';
 
 const { state, refresh } = useGameState();
+const route = useRoute();
+const onTeamPage = computed(() => /^\/team\/[^/]+\/?$/.test(route.path));
 </script>
 
 <template>
@@ -13,7 +16,7 @@ const { state, refresh } = useGameState();
     <div class="mx-auto max-w-[1360px] px-4 md:px-6 h-16 flex items-center gap-4">
       <AppLogo class="lg:hidden shrink-0" compact />
       <span class="hidden md:inline display font-bold text-lg border border-(--line) px-3 py-1.5">EuroLeague</span>
-      <StatusStrip v-if="state" :state="state" @expired="refresh" />
+      <StatusStrip v-if="state" :state="state" :hide-status="onTeamPage" @expired="refresh" />
       <p v-if="state?.sponsor" class="ml-auto hidden xl:flex items-center gap-2 text-xs text-(--muted)">
         Presented by
         <a

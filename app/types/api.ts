@@ -21,6 +21,8 @@ export type GameStatus = 'TRADES_OPEN' | 'GAME_LOCKED' | 'CHECK_LIVE_SCORES' | '
 
 export interface PublicGameTeam {
   code: string;
+  /** The abbreviation to show ("RMB"); `code` is the key ("MAD"). */
+  tag: string;
   name: string;
   shortName: string;
   crestUrl: string | null;
@@ -53,7 +55,7 @@ export interface Leader {
   playerCode: string;
   surname: string;
   firstName: string;
-  teamCode: string;
+  teamTag: string;
   score: number;
 }
 

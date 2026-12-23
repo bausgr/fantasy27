@@ -47,7 +47,7 @@ const short = (first: string, surname: string) => (first ? `${first.charAt(0).to
     <p class="sr-only">{{ label }}</p>
     <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3" aria-hidden="true">
       <span class="flex items-center gap-3 min-w-0">
-        <TeamCrest :code="game.home" :url="clubs.get(game.home)?.crestUrl ?? null" />
+        <TeamCrest :code="clubTag(clubs, game.home)" :url="clubs.get(game.home)?.crestUrl ?? null" />
         <span class="display font-bold text-lg leading-tight truncate" :class="{ 'text-(--muted)': homeWon === false }">
           <span class="sm:hidden">{{ clubTag(clubs, game.home) }}</span><span class="hidden sm:inline">{{ name(game.home) }}</span>
         </span>
@@ -66,7 +66,7 @@ const short = (first: string, surname: string) => (first ? `${first.charAt(0).to
         </template>
       </span>
       <span class="flex items-center gap-3 min-w-0 flex-row-reverse text-right">
-        <TeamCrest :code="game.away" :url="clubs.get(game.away)?.crestUrl ?? null" />
+        <TeamCrest :code="clubTag(clubs, game.away)" :url="clubs.get(game.away)?.crestUrl ?? null" />
         <span class="display font-bold text-lg leading-tight truncate" :class="{ 'text-(--muted)': homeWon === true }">
           <span class="sm:hidden">{{ clubTag(clubs, game.away) }}</span><span class="hidden sm:inline">{{ name(game.away) }}</span>
         </span>

@@ -5,6 +5,7 @@ import { computed } from 'vue';
 import type { StandingsResponse, WinLoss } from '@shared/stats';
 import TeamCrest from '~/components/home/TeamCrest.vue';
 import { usePublicContent } from '~/composables/usePublicContent';
+import { clubTag } from '~/utils/stats';
 
 definePageMeta({ layout: 'app' });
 useHead({ title: 'Standings' });
@@ -68,7 +69,7 @@ const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
               <td class="px-3 py-2 border-l-4 num text-lg" :class="zone(r.rank)">{{ r.rank }}<span v-if="zoneName(r.rank)" class="sr-only">, {{ zoneName(r.rank) }}</span></td>
               <th scope="row" class="px-3 py-2 font-normal sticky left-0 bg-(--panel) z-10">
                 <span class="flex items-center gap-2 whitespace-nowrap">
-                  <TeamCrest :code="r.club" :url="clubs.get(r.club)?.crestUrl ?? null" size="w-7 h-7" />
+                  <TeamCrest :code="clubTag(clubs, r.club)" :url="clubs.get(r.club)?.crestUrl ?? null" size="w-7 h-7" />
                   <span class="display font-bold text-base">{{ clubs.get(r.club)?.shortName ?? r.club }}</span>
                 </span>
               </th>

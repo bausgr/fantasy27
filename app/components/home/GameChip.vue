@@ -19,7 +19,7 @@ const label = computed(() => {
 <template>
   <li class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 bg-(--panel) border-l-4 px-3 py-2" :class="final ? 'border-(--line)' : 'border-(--orange)'" :aria-label="label">
     <span class="flex items-center gap-3 min-w-0" aria-hidden="true">
-      <TeamCrest :code="game.home.code" :url="game.home.crestUrl" />
+      <TeamCrest :code="game.home.tag" :url="game.home.crestUrl" />
       <span class="display font-bold text-lg leading-tight truncate" :class="{ 'text-(--muted)': homeWon === false }">
         <span class="sm:hidden">{{ game.home.shortName }}</span><span class="hidden sm:inline">{{ game.home.name }}</span>
       </span>
@@ -39,7 +39,7 @@ const label = computed(() => {
       </template>
     </span>
     <span class="flex items-center gap-3 min-w-0 flex-row-reverse text-right" aria-hidden="true">
-      <TeamCrest :code="game.away.code" :url="game.away.crestUrl" />
+      <TeamCrest :code="game.away.tag" :url="game.away.crestUrl" />
       <span class="display font-bold text-lg leading-tight truncate" :class="{ 'text-(--muted)': homeWon === true }">
         <span class="sm:hidden">{{ game.away.shortName }}</span><span class="hidden sm:inline">{{ game.away.name }}</span>
       </span>

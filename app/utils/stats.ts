@@ -496,6 +496,7 @@ export function cardPlayer(p: StatsPlayer, club: StatsClub | undefined): TeamPla
     firstName: p.firstName,
     position: p.position,
     teamCode: p.club,
+    teamTag: club?.tvCode || p.club,
     teamName: club?.name ?? p.club,
     crestUrl: club?.crestUrl ?? null,
     headshotUrl: p.headshotUrl,
