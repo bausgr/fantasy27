@@ -535,4 +535,20 @@ describe('/api/injuries', () => {
     await call('PATCH', '/api/game-players/3', { availabilityStatus: 'READY', active: true });
     expect((f.player.update.mock.calls[1]![0] as { data: Record<string, unknown> }).data).not.toHaveProperty('availabilitySource');
   });
+
+  it('a status picked when adding a player sticks (source ADMIN); Ready or none stays with the scraper', async () => {
+    const f = fake();
+    const row = { ...brief(), competition: 'E', seasonCode: 'E2026', price: null, initialValue: null, active: true, locked: true, team: { name: 'BAR Club' }, addedRound: null };
+    f.player.create.mockResolvedValue(row);
+    const added = { seasonCode: 'E2026', playerCode: 'P3', teamCode: 'BAR', position: 'C', price: '', initialValue: '' };
+    expect((await call('POST', '/api/game-players', { ...added, availabilityStatus: 'OUT' })).status).toBe(201);
+    expect(f.player.create.mock.calls[0]![0]).toMatchObject({ data: { availabilityStatus: 'OUT', availabilitySource: 'ADMIN', locked: true } });
+    for (const body of [{ ...added, availabilityStatus: 'READY' }, added]) {
+      f.player.create.mockClear();
+      expect((await call('POST', '/api/game-players', body)).status).toBe(201);
+      const { data } = f.player.create.mock.calls[0]![0] as { data: Record<string, unknown> };
+      expect(data.availabilityStatus).toBe('READY');
+      expect(data).not.toHaveProperty('availabilitySource');
+    }
+  });
 });
