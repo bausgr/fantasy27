@@ -48,7 +48,7 @@ describe('player app API client', () => {
     const refresh = vi.fn();
     server.use(
       http.post(url('/api/auth/login'), () =>
-        HttpResponse.json({ error: 'Verify your email first.', code: 'EMAIL_NOT_VERIFIED' }, { status: 403 }),
+        HttpResponse.json({ error: 'Not allowed.', code: 'SOME_REASON' }, { status: 403 }),
       ),
       http.post(url('/api/auth/refresh'), refresh),
     );
@@ -56,7 +56,7 @@ describe('player app API client', () => {
     const error = await apiRequest('/api/auth/login', { method: 'POST', body: {} }).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(ApiError);
-    expect((error as ApiError).code).toBe('EMAIL_NOT_VERIFIED');
+    expect((error as ApiError).code).toBe('SOME_REASON');
     expect(refresh).not.toHaveBeenCalled();
   });
 

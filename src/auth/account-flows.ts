@@ -138,7 +138,9 @@ accountFlowsRouter.post('/verify', async (req, res) => {
   await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date(), passwordHash: null } });
   await revokeAllSessions(user.id);
   const resetToken = await issueEmailToken(user.id, 'RESET_PASSWORD');
-  res.json({ verified: true, resetToken });
+  // The email, so the page can say whose account this is: a stranger could pass on the link of their own account
+  // and take it back later with a password reset. Only the holder of a working link gets here.
+  res.json({ verified: true, resetToken, email: user.email });
 });
 
 accountFlowsRouter.post('/resend-verification', async (req, res) => {

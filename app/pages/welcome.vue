@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Landing page after verification or a password reset; Continue goes to the home page.
+// Landing page after verification or a password reset. /team opens the first team, or Create team without one.
 import { computed } from 'vue';
 import { useSessionStore } from '~/stores/session';
 
@@ -20,9 +20,12 @@ const fromReset = route.query.from === 'reset';
       <h1 id="welcome-title" class="display font-extrabold text-6xl md:text-8xl leading-[0.9] break-words">
         You're in,<br /><span class="text-(--orange)">{{ firstName }}.</span>
       </h1>
-      <p class="mt-5 text-lg max-w-[48ch]">Your account is ready. Team building opens in an upcoming update; until then, follow the countdown and read the rules.</p>
+      <p class="mt-5 text-lg max-w-[48ch]">Your account is ready. Build your team before the next lock.</p>
+      <!-- Also after a reset link: shows whose account this is, in case the link was somebody else's. -->
+      <p v-if="session.user" class="mt-2 break-words">Signed in as {{ session.user.email }}</p>
       <div class="mt-6 flex flex-wrap gap-3">
-        <NuxtLink to="/" class="btn btn-orange tag">Continue</NuxtLink>
+        <NuxtLink to="/team" class="btn btn-orange tag">My team</NuxtLink>
+        <NuxtLink to="/" class="btn btn-ghost bg-(--ink)/70">Home</NuxtLink>
         <NuxtLink to="/account" class="btn btn-ghost bg-(--ink)/70">My account</NuxtLink>
       </div>
     </div>

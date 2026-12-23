@@ -249,7 +249,8 @@ describe('email links', () => {
       const res = await call('POST', '/api/auth/verify', { token: TOKEN }, cookies());
       expect(res.status).toBe(200);
       const body = await json(res);
-      expect(body).toEqual({ verified: true, resetToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+      // The email lets the page say whose account this is: the link may have been sent on by someone else.
+      expect(body).toEqual({ verified: true, resetToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), email: 'nikos@example.com' });
       // The stranger's password stops working at once, and any session is gone.
       expect(m('user').update.mock.calls[0]![0].data).toEqual({ emailVerifiedAt: expect.any(Date), passwordHash: null });
       expect(m('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
@@ -379,7 +380,7 @@ describe('sign-up to verify link, end to end', () => {
     const owner = await signUp(GOOD_PASSWORD);
     expect(users).toHaveLength(1);
     const res = await call('POST', '/api/auth/verify', { token: firstLink }, [owner.cookie]);
-    expect(await json(res)).toEqual({ verified: true, resetToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+    expect(await json(res)).toEqual({ verified: true, resetToken: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), email: 'nikos@example.com' });
     expect(users[0]!['passwordHash']).toBeNull();
     expect(setCookies(res)).not.toMatch(/access_token=[^;]|refresh_token=[^;]/);
     expect(m('refreshToken').create).not.toHaveBeenCalled();
@@ -443,13 +444,18 @@ describe('POST /api/auth/login', () => {
     expect((await json(res)).user).toEqual({ id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' });
   });
 
-  it('tells an unverified account to verify, but only after the right password', async () => {
+  it('answers the right password of an unverified account like a wrong password or an unknown email', async () => {
+    // Otherwise signing up with someone's email and then signing in would tell whether that email had an account.
+    const answer = async (res: Response) => ({ status: res.status, body: await json(res), session: /access_token|refresh_token/.test(setCookies(res)) });
     m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
-    const res = await login({});
-    expect(res.status).toBe(403);
-    expect((await json(res)).code).toBe('EMAIL_NOT_VERIFIED');
-    expect(setCookies(res)).not.toMatch(/access_token/);
-    expect((await login({ password: 'Wrong#2026x' })).status).toBe(401);
+    const unverified = await answer(await login({}));
+    m('user').findUnique.mockResolvedValue(user());
+    const wrongPassword = await answer(await login({ password: 'Wrong#2026x' }));
+    m('user').findUnique.mockResolvedValue(null);
+    const unknown = await answer(await login({}));
+    expect(unverified).toEqual({ status: 401, body: { error: 'Incorrect email or password.' }, session: false });
+    expect(wrongPassword).toEqual(unverified);
+    expect(unknown).toEqual(unverified);
   });
 
   it('blocks an account after 20 wrong passwords in an hour, whatever the IP (createApp wiring)', async () => {

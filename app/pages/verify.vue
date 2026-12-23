@@ -24,6 +24,8 @@ let token = '';
 const doneHeading = useTemplateRef<HTMLHeadingElement>('doneHeading');
 /** Set when the link was opened away from the sign-up browser: the owner chooses a password with it. */
 const resetToken = ref('');
+/** Whose account that is, shown with the password form: the link may be somebody else's, passed on. */
+const accountEmail = ref('');
 
 const email = ref('');
 const emailError = ref('');
@@ -43,12 +45,13 @@ onMounted(async () => {
 async function verify() {
   state.value = 'verifying';
   try {
-    const res = await api<{ user?: SessionUser; verified?: true; resetToken?: string }>('/api/auth/verify', { method: 'POST', body: { token } });
+    const res = await api<{ user?: SessionUser; verified?: true; resetToken?: string; email?: string }>('/api/auth/verify', { method: 'POST', body: { token } });
     if (res.user) {
       session.signedIn(res.user);
       state.value = 'done';
     } else {
       resetToken.value = res.resetToken ?? '';
+      accountEmail.value = res.email ?? '';
       state.value = 'confirmed';
     }
     await nextTick();
@@ -109,6 +112,9 @@ async function resend() {
       <p>
         You opened the link in a different browser from the one you signed up in, so choose your password now. This
         keeps your account safe if someone else signed up with your email.
+      </p>
+      <p v-if="accountEmail">
+        This account belongs to <strong class="break-words">{{ accountEmail }}</strong>. Not your address? Close this page.
       </p>
       <SetPasswordForm :token="resetToken" labelledby="confirmed-title" password-label="Password" @saved="onPasswordSaved" @expired="resetToken = ''" />
     </template>
