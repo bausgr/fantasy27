@@ -23,10 +23,17 @@ const LINK_INVALID = 'This link no longer works. Ask for a new one.';
 /*
  * The sign-up browser. Someone could sign up with another person's email and pick the password; if the owner
  * then opened the verify link and was signed straight in, they would be using an account whose password a
- * stranger knows. So sign-up leaves a signed cookie (a hash of the email, never the email itself) in the
- * browser that signed up, and the verify link signs in only there. Anywhere else it confirms the email, clears
+ * stranger knows. So sign-up leaves a signed cookie in the browser, and the verify link signs in only where the
+ * cookie proves that this browser chose the account's password. Anywhere else it confirms the email, clears
  * the password chosen at sign-up (so a stranger who chose it loses access at once) and answers with a one-time
  * reset token: the verify page asks the owner to choose a password right away (POST /reset).
+ *
+ * The proof is a SHA-256 of the argon2id hash made for that sign-up request. Its random salt makes it different
+ * for every request, and it is stored (users.password_hash) only if that request created the account. So every
+ * sign-up can get a cookie, new email or not, but a sign-up for an email that already has an account gets one
+ * that matches nothing. Never tie the cookie to the email alone: the owner who signs up after a stranger would
+ * then pass for the browser that created the stranger's account. The salt also means the value can't be used to
+ * guess the password.
  */
 const SIGNUP_COOKIE = 'signup_device';
 const SIGNUP_AUDIENCE = 'signup-device';
@@ -38,16 +45,18 @@ const signupCookieOptions = {
   path: '/api/auth',
 };
 
-function markSignupDevice(res: Response, email: string) {
-  res.cookie(SIGNUP_COOKIE, signCookieValue({ e: hashToken(email) }, SIGNUP_AUDIENCE, SIGNUP_TTL_SECONDS), {
+function markSignupDevice(res: Response, passwordHash: string) {
+  res.cookie(SIGNUP_COOKIE, signCookieValue({ p: hashToken(passwordHash) }, SIGNUP_AUDIENCE, SIGNUP_TTL_SECONDS), {
     ...signupCookieOptions,
     maxAge: SIGNUP_TTL_SECONDS * 1000,
   });
 }
 
-function isSignupDevice(req: Request, email: string): boolean {
+/** True if this browser's sign-up is the one that set the account's current password. */
+function isSignupDevice(req: Request, passwordHash: string | null): boolean {
+  if (!passwordHash) return false;
   const payload = verifyCookieValue(req.cookies?.[SIGNUP_COOKIE], SIGNUP_AUDIENCE);
-  return typeof payload?.['e'] === 'string' && payload['e'] === hashToken(email);
+  return payload?.['p'] === hashToken(passwordHash);
 }
 
 const link = (path: string, token: string) => `${baseUrl()}${path}?token=${encodeURIComponent(token)}`;
@@ -102,7 +111,7 @@ accountFlowsRouter.post('/signup', async (req, res) => {
     }
   });
   // Set for every sign-up, new email or not, so the answer still tells nothing.
-  markSignupDevice(res, email);
+  markSignupDevice(res, passwordHash);
   res.status(202).json(CHECK_EMAIL);
 });
 
@@ -111,7 +120,7 @@ accountFlowsRouter.post('/verify', async (req, res) => {
   const userId = parsed.success ? await consumeEmailToken(parsed.data.token, 'VERIFY_EMAIL') : null;
   const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
   if (!user || user.status !== 'ACTIVE') throw new AppError(400, LINK_INVALID);
-  const sameDevice = isSignupDevice(req, user.email);
+  const sameDevice = isSignupDevice(req, user.passwordHash);
   res.clearCookie(SIGNUP_COOKIE, signupCookieOptions);
   if (sameDevice) {
     const verified = user.emailVerifiedAt
