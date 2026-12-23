@@ -176,14 +176,19 @@ accountFlowsRouter.post('/reset', async (req, res) => {
   if (!user || user.status !== 'ACTIVE') throw new AppError(400, LINK_INVALID);
 
   // The link proves the address, so a reset also verifies it. Every old session ends.
-  const updated = await prisma.user.update({
+  const update = prisma.user.update({
     where: { id: user.id },
     data: { passwordHash, emailVerifiedAt: user.emailVerifiedAt ?? new Date() },
   });
+  // The Google link goes too: it may be a former holder's of the address. Gmail and Workspace players are linked again at
+  // their next Google sign-in. An account without a password got its link from an address Google vouched for: it stays.
+  const [updated, unlinked] = user.passwordHash
+    ? await prisma.$transaction([update, prisma.oAuthAccount.deleteMany({ where: { userId: user.id, provider: 'google' } })])
+    : [await update, { count: 0 }];
   await revokeAllSessions(user.id);
   await prisma.emailToken.deleteMany({ where: { userId: user.id } });
   void runInBackground('Password changed notice', () =>
-    sendEmail({ to: updated.email, template: 'password-changed', data: { firstName: firstNameOf(updated) } }),
+    sendEmail({ to: updated.email, template: 'password-changed', data: { firstName: firstNameOf(updated), googleUnlinked: unlinked.count > 0 } }),
   );
   res.json({ user: await startSession(res, updated) });
 });

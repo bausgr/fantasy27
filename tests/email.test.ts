@@ -72,6 +72,12 @@ describe('templates', () => {
     for (const body of [mail.text, mail.html]) expect(body).toContain('https://f27.example/account');
   });
 
+  it('mentions Google in the password notice only when it was unlinked', () => {
+    const notice = (googleUnlinked?: boolean) => renderEmail({ template: 'password-changed', data: { firstName: 'Nikos', googleUnlinked } });
+    for (const body of [notice(true).text, notice(true).html]) expect(body).toContain('Google sign-in was unlinked too');
+    for (const body of [notice().text, notice(false).html]) expect(body).not.toContain('Google');
+  });
+
   it('escapes user values, including Brevo placeholders', () => {
     expect(escapeHtml('<b>{{params.x}}</b>')).toBe('&#60;b&#62;&#123;&#123;params.x&#125;&#125;&#60;/b&#62;');
     const html = renderEmail({ template: 'reset', data: { firstName: '<script>', link: 'https://x.example/r?token=a&b' } }).html;

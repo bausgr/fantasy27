@@ -31,7 +31,7 @@ const resent = ref('');
 const NOTICES: Record<string, string> = {
   google: 'Google sign-in did not finish. Try again, or sign in with your email.',
   'google-admin': 'Admin accounts sign in with their email and password, not Google.',
-  'google-link': 'This email already has an account. Sign in with your password (or reset it), then link Google on My account.',
+  'google-link': 'Google can’t confirm that this email address is still yours. Sign in with your password, or create an account with this email, then link Google on My account.',
   deleted: 'Your account was deleted.',
   expired: 'Your session ended. Sign in again.',
 };

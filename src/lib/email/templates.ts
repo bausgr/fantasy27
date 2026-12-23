@@ -4,7 +4,7 @@ export type EmailTemplate =
   | { template: 'verify'; data: { firstName: string; link: string } }
   | { template: 'already-registered'; data: { firstName: string; link: string } }
   | { template: 'reset'; data: { firstName: string; link: string } }
-  | { template: 'password-changed'; data: { firstName: string } }
+  | { template: 'password-changed'; data: { firstName: string; googleUnlinked?: boolean } }
   | { template: 'google-linked'; data: { firstName: string; link: string } }
   | { template: 'round-reminder'; data: { firstName: string; roundName: string; deadline: string; link: string; settingsLink: string } };
 
@@ -61,11 +61,12 @@ export function renderEmail(email: EmailTemplate): RenderedEmail {
       };
     }
     case 'password-changed': {
-      const { firstName } = email.data;
+      const { firstName, googleUnlinked } = email.data;
+      const google = googleUnlinked ? ' Google sign-in was unlinked too: use it again, or link it on your account page.' : '';
       return {
         subject: 'Your Fantasy27 password was changed',
-        text: `${hi(firstName)}\n\nYour Fantasy27 password was just changed and your other devices were signed out. If this wasn't you, reset your password now and contact us.`,
-        html: layout('Your password was changed', [escapeHtml(hi(firstName)), 'Your Fantasy27 password was just changed and your other devices were signed out. If this wasn’t you, reset your password now and contact us.']),
+        text: `${hi(firstName)}\n\nYour Fantasy27 password was just changed and your other devices were signed out.${google} If this wasn't you, reset your password now and contact us.`,
+        html: layout('Your password was changed', [escapeHtml(hi(firstName)), `Your Fantasy27 password was just changed and your other devices were signed out.${google} If this wasn’t you, reset your password now and contact us.`]),
       };
     }
     case 'google-linked': {
