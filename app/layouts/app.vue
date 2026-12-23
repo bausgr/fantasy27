@@ -41,7 +41,7 @@ async function signOut() {
 </script>
 
 <template>
-  <aside class="sidebar hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 bg-(--ink) border-r border-(--line)" aria-label="Sidebar">
+  <aside class="sidebar hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 border-r border-(--line)" aria-label="Sidebar">
     <div class="h-16 flex items-center px-4 border-b border-(--line)"><AppLogo /></div>
     <nav aria-label="Main" class="flex-1 overflow-y-auto py-3">
       <MainNav :current="route.path" :signed-in="!!user" />

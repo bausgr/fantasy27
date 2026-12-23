@@ -1,7 +1,7 @@
 import { useSessionStore } from '~/stores/session';
 import { safeNext } from '~/utils/safe-next';
 
-/** Sign-in and sign-up pages: a player who is already signed in goes on (to ?next=, else /welcome). UX only. */
+/** Sign-in and sign-up pages: a player who is already signed in goes on (to ?next=, else the home page). UX only. */
 export default defineNuxtRouteMiddleware(async (to) => {
   if (import.meta.server) return;
   const target = safeNext(to.query.next);

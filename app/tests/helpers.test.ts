@@ -11,9 +11,9 @@ describe('safeNext', () => {
   });
 
   it.each([undefined, '', 'https://evil.example', '//evil.example', '/\\evil.example', '/api/auth/logout', '/admin/users', '/admin'])(
-    'falls back to /welcome for %s',
+    'falls back to / for %s',
     (value) => {
-      expect(safeNext(value)).toBe('/welcome');
+      expect(safeNext(value)).toBe('/');
     },
   );
 });

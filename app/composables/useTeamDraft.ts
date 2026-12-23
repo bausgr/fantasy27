@@ -109,6 +109,12 @@ export function useTeamDraft(teamId: () => number) {
   const isNewTeam = computed(() => !!state.value && !state.value.team.saved);
   /** Buying and selling: trades open (a team never saved also only then). */
   const canTrade = computed(() => status.value === 'TRADES_OPEN');
+  /** Random team: until the team's first Round locks (saved or not), never in a later Round. */
+  const canRandom = computed(() => {
+    const s = state.value;
+    if (!s || !canTrade.value) return false;
+    return !s.team.saved || (!!s.round && s.team.joinedRoundNumber === s.round.number);
+  });
   /** Swaps, formation and captain: any open status, once the team exists (a new team picks while trades are open). */
   const canEdit = computed(() => {
     if (!state.value || isLockedStatus(status.value ?? '')) return false;
@@ -198,12 +204,23 @@ export function useTeamDraft(teamId: () => number) {
   const canSwap = (slotA: number, slotB: number) => !!draft.value && !!ctx.value && applySwap(draft.value, slotA, slotB, ctx.value).ok;
   const setFormation = (formation: string) => apply((d, c) => applyFormation(d, formation, c));
   const setCaptain = (playerId: number) => apply((d, c) => applyCaptain(d, playerId, c));
-  const random = () => apply((d, c) => randomFill(d, c));
+  /** Fills the empty slots; a full squad is replaced by a new random one. */
+  const random = () =>
+    apply((d, c) => {
+      const full = d.slots.every((s) => s.playerId !== null);
+      return randomFill(full ? { ...d, slots: d.slots.map((s) => ({ ...s, playerId: null })), captainPlayerId: null } : d, c);
+    });
 
-  /** Trades open: back to the team at the start of the Round. Otherwise: back to the saved team. */
+  /**
+   * Until the team's first Round locks (as Random team): every slot empty, the formation kept. Later, with trades
+   * open: back to the team at the start of the Round. Otherwise: back to the saved team.
+   */
   const resetTarget = computed<Draft | null>(() => {
     const s = state.value;
     if (!s) return null;
+    if (canRandom.value && draft.value) {
+      return { ...draft.value, slots: draft.value.slots.map((slot) => ({ ...slot, playerId: null })), captainPlayerId: null };
+    }
     return status.value === 'TRADES_OPEN' && s.roundBase ? s.roundBase : s.saved;
   });
   const canReset = computed(() => canEdit.value && !!resetTarget.value && !sameTeam(draft.value, resetTarget.value));
@@ -248,6 +265,7 @@ export function useTeamDraft(teamId: () => number) {
     status,
     isNewTeam,
     canTrade,
+    canRandom,
     canEdit,
     canReset,
     played,

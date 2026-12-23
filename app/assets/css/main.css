@@ -31,6 +31,8 @@ body {
 .display { font-family: 'Barlow Condensed', 'Barlow', sans-serif; letter-spacing: 0.005em; }
 .num { font-family: 'Barlow Condensed', sans-serif; font-style: italic; font-weight: 800; font-variant-numeric: tabular-nums; }
 :focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+/* Focused by the page itself (skip link, page change), not a control: no ring around the whole page. */
+#main:focus-visible { outline: none; }
 /* In a layer, so Tailwind text-colour utilities on links win over it. */
 @layer base { a { color: inherit; } }
 
@@ -59,6 +61,19 @@ body {
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 48px),
     linear-gradient(180deg, #6b4526, #4a2f1b);
 }
+/* The builder's 6th man, coach and bench slots: rows as high as a full token, so an empty slot moves nothing. */
+.reserve-grid { display: grid; grid-auto-rows: minmax(8.5rem, auto); gap: 2.25rem 1.5rem; }
+@media (min-width: 1536px) { .reserve-grid { column-gap: 2.5rem; } }
+/* 6th man and coach: room between their two panels (side by side on a phone). */
+.reserve-grid:not(.pale-slot) { column-gap: 2.25rem; }
+.reserve-grid .token-plate { background: var(--panel-2); }
+.reserve-grid > li { position: relative; display: grid; place-items: center; min-width: 112px; }
+@media (min-width: 640px) { .reserve-grid > li { min-width: 142px; } }
+/* A pale panel behind the 6th man, one behind the coach, and one behind all four bench players, a little larger than the slots (no layout change). */
+.pale-slot { position: relative; isolation: isolate; }
+.pale-slot::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 10px; background: rgba(255, 236, 217, 0.12); }
+/* The coach: a little darker. */
+.pale-slot-dim::before { background: rgba(255, 236, 217, 0.07); }
 .reserve-warm { background: linear-gradient(135deg, #4a2f1b, #332318); }
 /* The gradient would hide .token-over's tint (a background colour). */
 .reserve-warm.token-over { background: linear-gradient(rgba(255, 122, 26, 0.16), rgba(255, 122, 26, 0.16)), linear-gradient(135deg, #4a2f1b, #332318); }
@@ -117,7 +132,8 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 .prose-f27 li { margin: 0.25rem 0; }
 
 /* App shell (Phase 4): fixed sidebar from lg up, live marker, countdown tick, crest fallback, availability bars. */
-.sidebar { width: 16rem; }
+/* The sidebar is a brighter brown than the page. Its muted text and lines are lighter too (4.5:1 on the top colour). */
+.sidebar { --muted: #dccbbb; --line: #6b4930; width: 16rem; background: linear-gradient(180deg, #543620, #3f2818 55%, #2d1c0e); }
 .nav-link[aria-current='page'] { background: var(--panel-2); color: var(--text); box-shadow: inset 3px 0 0 var(--orange); }
 .live { display: inline-flex; align-items: center; gap: 0.35rem; font-family: 'Barlow Condensed', sans-serif; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #ff9b9b; }
 .live-dot { width: 8px; height: 8px; border-radius: 999px; background: #ff5c5c; }
@@ -128,6 +144,8 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 .avail { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .avail-track { position: relative; width: 64px; height: 6px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); flex: none; }
 .avail-fill { position: absolute; inset: 0 auto 0 0; }
+.avail-line { display: flex; margin: 3px 0; }
+.avail-line .avail-track { height: 2px; background: #6b5546; box-shadow: none; }
 .avail-label { font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 @media (prefers-reduced-motion: no-preference) {
   .tick { animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both; }
@@ -146,9 +164,10 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 .banner-check { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a2a0e; color: #ffe3a3; }
 .live-dot.lg { width: 11px; height: 11px; }
 .dot-amber { width: 10px; height: 10px; border-radius: 999px; background: #f2b53c; box-shadow: 0 0 0 3px rgba(242, 181, 60, 0.22); flex: none; }
-.sell-x { background: #fff; color: #140e0a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
-.sell-x:hover { background: #ffe2cf; }
-.hot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; flex: none;
+/* A small × in a 24px button, so it stays easy to hit (WCAG 2.5.8). */
+.sell-x-mark { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: #fff; color: #140e0a; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.sell-x:hover .sell-x-mark { background: #ffe2cf; }
+.hot { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; flex: none;
   background: radial-gradient(circle at 35% 30%, #ffe08a, #e6a623 70%); box-shadow: 0 0 0 2px var(--ink); color: #8a1308; }
 /* Fire icon #8a1308 on the gold #e6a623: about 4.5:1 (WCAG 1.4.11 needs 3:1 for a meaningful graphic). */
 .hot.sm { width: 18px; height: 18px; box-shadow: none; }
@@ -168,6 +187,12 @@ dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: m
 .drag-zone.dragging [data-slot]:not(.token-target):not(.token-picked) { opacity: 0.4; transition: opacity 120ms; }
 .drag-ghost { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -70%); }
 @media (prefers-reduced-motion: reduce) { .drag-zone.dragging [data-slot] { transition: none; } }
+/* "Unsaved changes": red, slowly fading out and in until the team is saved (still with reduced motion). */
+.unsaved { color: #ff5c5c; }
+@media (prefers-reduced-motion: no-preference) {
+  .unsaved { animation: unsaved-fade 3s ease-in-out infinite; }
+  @keyframes unsaved-fade { 50% { opacity: 0.1; } }
+}
 .avail-compact { gap: 0.35rem; }
 .avail-compact .avail-track { width: 28px; }
 @media (max-width: 639px) { .avail-compact .avail-track { display: none; } }

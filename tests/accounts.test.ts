@@ -573,7 +573,7 @@ describe('Google sign-in', () => {
     fakeGoogle(info);
     m('oAuthAccount').findUnique.mockResolvedValue({ user: user() });
     const res = await callback(cookie, state);
-    expect(res.headers.get('location')).toBe('/welcome');
+    expect(res.headers.get('location')).toBe('/');
     expect(setCookies(res)).toMatch(/refresh_token=/);
   });
 
@@ -585,7 +585,7 @@ describe('Google sign-in', () => {
     m('user').update.mockResolvedValue(user());
     m('oAuthAccount').create.mockResolvedValue({});
     const res = await callback(cookie, state);
-    expect(res.headers.get('location')).toBe('/welcome');
+    expect(res.headers.get('location')).toBe('/');
     expect(m('user').update.mock.calls[0]![0].data).toEqual({});
     expect(m('oAuthAccount').create.mock.calls[0]![0].data).toEqual({ userId: 5, provider: 'google', providerUserId: 'g-1', email: 'nikos@example.com' });
     expect(m('refreshToken').deleteMany).not.toHaveBeenCalled();
@@ -599,7 +599,7 @@ describe('Google sign-in', () => {
     m('user').findUnique.mockResolvedValue(user({ email: 'nikos@gmail.com' }));
     m('user').update.mockResolvedValue(user({ email: 'nikos@gmail.com' }));
     m('oAuthAccount').create.mockResolvedValue({});
-    expect((await callback(cookie, state)).headers.get('location')).toBe('/welcome');
+    expect((await callback(cookie, state)).headers.get('location')).toBe('/');
     expect(m('oAuthAccount').create).toHaveBeenCalledOnce();
   });
 
@@ -750,7 +750,7 @@ describe('Google sign-in', () => {
     m('oAuthAccount').create.mockResolvedValue({});
     m('emailToken').deleteMany.mockResolvedValue({ count: 1 });
     const res = await callback(cookie, state);
-    expect(res.headers.get('location')).toBe('/welcome');
+    expect(res.headers.get('location')).toBe('/');
     expect(m('user').update.mock.calls[0]![0].data).toEqual({ emailVerifiedAt: expect.any(Date), passwordHash: null });
     expect(m('emailToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
     expect(m('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });

@@ -4,11 +4,10 @@ import type { MarketFixture, TeamPlayerView } from '@shared/userteams';
 
 export const POSITION_NAME: Record<Position, string> = { G: 'guard', F: 'forward', C: 'center', HC: 'head coach' };
 
-/** "T1 v PAN", "T2 @ OLY", or "No game" when his club has no game this Round. */
-export function fixtureLabel(fixtures: Record<string, MarketFixture[]> | undefined, teamCode: string): string {
-  const games = fixtures?.[teamCode] ?? [];
-  if (!games.length) return 'No game';
-  return games.map((g) => `T${g.turn} ${g.home ? 'v' : '@'} ${g.opponentTag}`).join(', ');
+/** "OLY vs PAN" (home), "OLY @ PAN" (away), "OLY vs PAN, @ RMB" for two games, or "OLY · No game" this Round. */
+export function matchupLabel(teamTag: string, fixtures: MarketFixture[] | undefined): string {
+  if (!fixtures?.length) return `${teamTag} · No game`;
+  return `${teamTag} ${fixtures.map((g) => `${g.home ? 'vs' : '@'} ${g.opponentTag}`).join(', ')}`;
 }
 
 /** "Vezenkov" from "VEZENKOV" (names come upper-case from the EuroLeague feed); "Walker IV" keeps its numeral. */

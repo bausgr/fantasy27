@@ -428,7 +428,7 @@ describe('randomFill', () => {
     expect(slotOf(d, 1).slot).toBe(1);
   });
 
-  it('is only for a team that has never been saved, while trades are open', () => {
+  it('is only for a team in its first Round, while trades are open', () => {
     expect(randomFill(fullDraft(), savedCtx(), seq(1)).ok).toBe(false);
     expect(randomFill(emptyDraft(), ctx({ status: 'SUBS_OPEN' }), seq(1)).ok).toBe(false);
   });
