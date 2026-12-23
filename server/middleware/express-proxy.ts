@@ -31,5 +31,8 @@ export default defineEventHandler(async (event) => {
       // h3 drops Accept by default; Vite's SPA fallback for the admin app needs it.
       accept: getRequestHeader(event, 'accept'),
     },
+    // fetch follows redirects by default: the browser would get the target's page as a 200, without the redirect's
+    // Location and cookies (Google sign-in needs both).
+    fetchOptions: { redirect: 'manual' },
   });
 });
