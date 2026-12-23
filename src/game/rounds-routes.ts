@@ -6,6 +6,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { invalidate, invalidateOnWrite } from '../lib/cache.js';
 import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
 import { dateOnly, idParam, isForeignKeyError, isNotFound, isUniqueError, optionalDateTime, requiredInt, seasonCode } from '../lib/http.js';
+import { clearEngineCaches } from '../engine/sql.js';
 import { startJob } from '../jobs/runner.js';
 import { buildRoundsAndTurns } from './builders.js';
 import { buildBody, defaultSeason, requiredId, roundStatus, turnStatus } from './fields.js';
@@ -142,7 +143,8 @@ roundsRouter.post('/build', async (req, res) => {
   const { season } = parseOrThrow(buildBody, req.body);
   const job = await startJob(prisma, 'build-rounds', req.user?.id, async (report) => {
     const result = await buildRoundsAndTurns(prisma, season, report);
-    await invalidate('market:');
+    // Lock times and the current Turn may have changed: the settings and game state too, not only the market.
+    await clearEngineCaches();
     return { season, ...result };
   });
   res.status(202).json(job);
@@ -229,19 +231,23 @@ const gameCodeParam = z.string().trim().min(1).max(30);
 
 /**
  * Moves a game to this Turn (e.g. a postponed game). The assignment is locked, so the Build job keeps it.
- * The game must be in the same season as the Turn's Round.
+ * The game must be in the same season as the Turn's Round. Never out of or into a completed Turn: its scores were made
+ * from the games it had. A locked Turn's games can still move (e.g. postponed to the next day), as completion scores
+ * the games it finds then.
  */
 turnsRouter.put('/:id/games/:gameCode', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   const gameCode = gameCodeParam.safeParse(req.params.gameCode);
   if (!id.success || !gameCode.success) throw new NotFound('Turn or game not found.');
   const [turn, game] = await Promise.all([
-    prisma.turn.findUnique({ where: { id: id.data }, select: { id: true, competition: true, round: { select: { seasonCode: true } } } }),
-    prisma.elgGame.findUnique({ where: { gameCode: gameCode.data }, select: { seasonCode: true } }),
+    prisma.turn.findUnique({ where: { id: id.data }, select: { id: true, competition: true, status: true, round: { select: { seasonCode: true } } } }),
+    prisma.elgGame.findUnique({ where: { gameCode: gameCode.data }, select: { seasonCode: true, turnGame: { select: { turn: { select: { status: true } } } } } }),
   ]);
   if (!turn) throw new NotFound('Turn not found.');
   if (!game) throw new NotFound('Game not found.');
   if (game.seasonCode !== turn.round.seasonCode) throw new Validation({ turnId: ['Choose a Turn of the game’s season.'] });
+  if (game.turnGame?.turn.status === 'COMPLETED') throw new Conflict('This game\'s Turn is completed: the game can\'t move out of it.');
+  if (turn.status === 'COMPLETED') throw new Conflict('This Turn is completed: no game can move into it.');
   await prisma.turnGame.upsert({
     where: { gameCode: gameCode.data },
     create: { gameCode: gameCode.data, turnId: turn.id, competition: turn.competition, locked: true },

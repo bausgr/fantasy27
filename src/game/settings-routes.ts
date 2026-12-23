@@ -103,18 +103,26 @@ gameSettingsRouter.patch('/', async (req, res) => {
 
   // The current Round and Turn must be in the game's season, and the Turn must belong to the Round.
   const season = body.seasonCode ?? stored?.seasonCode ?? defaultSeason();
+  // A completed Round or Turn can't become the current one (a stale page would put the game back on it); the stored
+  // one may stay, since after the season's last Turn the game remains on it.
   const roundId = body.currentRoundId !== undefined ? body.currentRoundId : (stored?.currentRoundId ?? null);
   const turnId = body.currentTurnId !== undefined ? body.currentTurnId : (stored?.currentTurnId ?? null);
   if (roundId !== null) {
-    const round = await prisma.round.findUnique({ where: { id: roundId }, select: { seasonCode: true } });
+    const round = await prisma.round.findUnique({ where: { id: roundId }, select: { seasonCode: true, status: true } });
     if (!round) throw new Validation({ currentRoundId: ['This Round does not exist.'] });
     if (round.seasonCode !== season) throw new Validation({ currentRoundId: [`Choose a Round of season ${season}.`] });
+    if (round.status === 'COMPLETED' && roundId !== stored?.currentRoundId) {
+      throw new Validation({ currentRoundId: ['This Round is completed. Choose a later one.'] });
+    }
   }
   if (turnId !== null) {
-    const turn = await prisma.turn.findUnique({ where: { id: turnId }, select: { roundId: true, round: { select: { seasonCode: true } } } });
+    const turn = await prisma.turn.findUnique({ where: { id: turnId }, select: { roundId: true, status: true, round: { select: { seasonCode: true } } } });
     if (!turn) throw new Validation({ currentTurnId: ['This Turn does not exist.'] });
     if (turn.round.seasonCode !== season) throw new Validation({ currentTurnId: [`Choose a Turn of season ${season}.`] });
     if (roundId !== null && turn.roundId !== roundId) throw new Validation({ currentTurnId: ['Choose a Turn of the current Round.'] });
+    if (turn.status === 'COMPLETED' && turnId !== stored?.currentTurnId) {
+      throw new Validation({ currentTurnId: ['This Turn is completed. Choose a later one.'] });
+    }
   }
 
   const statusChanged = body.status !== undefined && body.status !== (stored?.status ?? DEFAULTS.status);

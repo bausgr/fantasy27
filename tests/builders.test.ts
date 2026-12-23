@@ -75,6 +75,8 @@ describe('reconcileTurns', () => {
     number,
     gameDate,
     locked: false,
+    started: false,
+    current: false,
     hasLockedGames: false,
     ...extra,
   });
@@ -113,6 +115,33 @@ describe('reconcileTurns', () => {
     expect(plan.actions.map((a) => (a.kind === 'create' ? 'new' : a.id))).toEqual([2, 3, 'new']);
     // Turn 2 keeps number 2; the others take 1 and 3.
     expect(plan.actions.map((a) => a.number)).toEqual([2, 1, 3]);
+  });
+
+  it('leaves a started Turn as it is: never removed, renumbered or given games', () => {
+    const plan = reconcileTurns(
+      [existing(1, 1, '2026-12-08', { started: true }), existing(2, 2, '2026-12-09', { started: true }), existing(3, 3, '2026-12-10')],
+      [planned('2026-12-09'), planned('2026-12-10')],
+    );
+    expect(plan.remove).toEqual([]);
+    expect(plan.actions).toMatchObject([
+      { kind: 'keep', id: 1, number: 1, turn: null },
+      { kind: 'keep', id: 2, number: 2, turn: null },
+      { kind: 'update', id: 3, number: 3 },
+    ]);
+  });
+
+  it('removes the current Turn only when a later open Turn can take over', () => {
+    const turns = [existing(1, 1, '2026-12-08', { started: true }), existing(2, 2, '2026-12-09', { current: true })];
+    expect(reconcileTurns(turns, [planned('2026-12-11')])).toMatchObject({ remove: [2], actions: [{ id: 1 }, { kind: 'create', number: 2 }] });
+    expect(reconcileTurns(turns, [])).toMatchObject({ remove: [], actions: [{ id: 1 }, { kind: 'keep', id: 2, number: 2 }] });
+  });
+
+  it('numbers a new Turn after the started ones, even on an earlier day (the engine only moves forward)', () => {
+    const plan = reconcileTurns([existing(5, 2, '2026-12-11', { started: true })], [planned('2026-12-09'), planned('2026-12-11')]);
+    expect(plan.actions).toMatchObject([
+      { kind: 'create', number: 3 },
+      { kind: 'keep', id: 5, number: 2 },
+    ]);
   });
 });
 

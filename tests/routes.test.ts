@@ -349,6 +349,36 @@ describe('game settings', () => {
     expect(mocked('gameSettings').upsert).not.toHaveBeenCalled();
   });
 
+  it('refuses a completed Round or Turn as the current one', async () => {
+    mocked('gameSettings').findUnique.mockResolvedValue({ seasonCode: 'E2026', currentRoundId: 2, currentTurnId: 6, status: 'SUBS_OPEN' });
+    mocked('round').findUnique.mockResolvedValue({ seasonCode: 'E2026', status: 'IN_PROGRESS' });
+    mocked('turn').findUnique.mockResolvedValue({ roundId: 2, status: 'COMPLETED', round: { seasonCode: 'E2026' } });
+    const turn = await call('PATCH', '/api/game-settings', { currentTurnId: 5 });
+    expect(turn.status).toBe(400);
+    expect((await errorBody(turn)).fields?.currentTurnId).toEqual(['This Turn is completed. Choose a later one.']);
+
+    mocked('round').findUnique.mockResolvedValue({ seasonCode: 'E2026', status: 'COMPLETED' });
+    const round = await call('PATCH', '/api/game-settings', { currentRoundId: 1, currentTurnId: '' });
+    expect(round.status).toBe(400);
+    expect((await errorBody(round)).fields?.currentRoundId).toEqual(['This Round is completed. Choose a later one.']);
+    expect(mocked('gameSettings').upsert).not.toHaveBeenCalled();
+  });
+
+  it('still saves other fields once the season is over (the stored Round and Turn are completed)', async () => {
+    mocked('gameSettings').findUnique.mockResolvedValue({
+      seasonCode: 'E2026',
+      currentRoundId: 2,
+      currentTurnId: 6,
+      status: 'CHECK_LIVE_SCORES',
+      budget: new Prisma.Decimal(100),
+      lateJoinPerRound: new Prisma.Decimal(0.3),
+    });
+    mocked('round').findUnique.mockResolvedValue({ seasonCode: 'E2026', status: 'COMPLETED' });
+    mocked('turn').findUnique.mockResolvedValue({ roundId: 2, status: 'COMPLETED', round: { seasonCode: 'E2026' } });
+    expect((await call('PATCH', '/api/game-settings', { sponsorText: 'Thanks' })).status).toBe(200);
+    expect(mocked('gameSettings').upsert.mock.calls[0]![0]).toMatchObject({ update: { sponsorText: 'Thanks' } });
+  });
+
   it('accepts only full http(s) sponsor links', async () => {
     for (const sponsorUrl of ['//evil.example', 'www.sponsor.com', 'javascript:alert(1)']) {
       const res = await call('PATCH', '/api/game-settings', { sponsorUrl });
@@ -399,6 +429,29 @@ describe('rounds, turns and jobs', () => {
     mocked('turnGame').upsert.mockResolvedValue({});
     expect((await call('PUT', '/api/turns/4/games/E2026_1')).status).toBe(200);
     expect(mocked('turnGame').upsert.mock.calls[0]![0]).toMatchObject({ update: { turnId: 4, locked: true } });
+  });
+
+  it('moves no game out of or into a completed Turn; a locked Turn is still fine', async () => {
+    const target = (status: string) => mocked('turn').findUnique.mockResolvedValue({ id: 4, competition: 'E', status, round: { seasonCode: 'E2026' } });
+    const source = (status: string) => mocked('elgGame').findUnique.mockResolvedValue({ seasonCode: 'E2026', turnGame: { turn: { status } } });
+    mocked('turnGame').upsert.mockResolvedValue({});
+
+    target('UPCOMING');
+    source('COMPLETED');
+    const out = await call('PUT', '/api/turns/4/games/E2026_1');
+    expect(out.status).toBe(409);
+    expect((await errorBody(out)).error).toMatch(/can't move out/);
+
+    target('COMPLETED');
+    source('UPCOMING');
+    const into = await call('PUT', '/api/turns/4/games/E2026_1');
+    expect(into.status).toBe(409);
+    expect((await errorBody(into)).error).toMatch(/no game can move into it/);
+    expect(mocked('turnGame').upsert).not.toHaveBeenCalled();
+
+    target('UPCOMING');
+    source('LOCKED');
+    expect((await call('PUT', '/api/turns/4/games/E2026_1')).status).toBe(200);
   });
 
   it('reads a missing job as 404', async () => {

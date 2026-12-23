@@ -445,7 +445,8 @@ describe('Game settings, Phase 6', () => {
     await user.type(poll, '3');
     await user.click(screen.getByLabelText(/Fetch the current Turn's games/));
     await user.click(screen.getByRole('button', { name: 'Save settings' }));
-    await waitFor(() => expect(patches[0]).toMatchObject({ liveEnabled: false, livePollMinutes: 3, liveGraceMinutes: '30' }));
+    // Only what changed.
+    await waitFor(() => expect(patches).toEqual([{ liveEnabled: false, livePollMinutes: 3 }]));
   });
 });
 

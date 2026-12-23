@@ -37,6 +37,12 @@ type Form = {
   liveGraceMinutes: string;
 };
 const form = ref<Form | null>(null);
+/** The form as it was filled in: saving sends only what differs from it. */
+const loaded = ref<Form | null>(null);
+function fillForm(s: GameSettings) {
+  form.value = toForm(s);
+  loaded.value = toForm(s);
+}
 
 function toForm(s: GameSettings): Form {
   const text = (v: number | string | null) => (v == null ? '' : String(v));
@@ -66,10 +72,10 @@ async function loadRounds(seasonCode: string) {
 
 async function load() {
   try {
-    const loaded = await api<GameSettings>('/api/game-settings');
-    settings.value = loaded;
-    form.value = toForm(loaded);
-    await loadRounds(form.value.seasonCode);
+    const stored = await api<GameSettings>('/api/game-settings');
+    settings.value = stored;
+    fillForm(stored);
+    await loadRounds(form.value!.seasonCode);
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : 'Could not load the settings.';
   }
@@ -95,13 +101,20 @@ function roundChanged() {
 }
 
 const save = useSubmit();
+/**
+ * Only the changed fields: the engine moves the current Round and Turn on by itself, so sending the ones this page
+ * loaded could put the game back. The first save sends everything (it creates the row).
+ */
+function changedFields(current: Form, before: Form): Record<string, string | boolean> {
+  return Object.fromEntries(Object.entries(current).filter(([key, value]) => String(value) !== String(before[key as keyof Form])));
+}
 async function submit() {
-  const body = form.value;
-  if (!body) return;
+  if (!form.value || !loaded.value) return;
+  const body = settings.value?.exists ? changedFields(form.value, loaded.value) : form.value;
   const result = await save.run(() => api<GameSettings>('/api/game-settings', { method: 'PATCH', body }));
   if (!result.ok) return;
   settings.value = result.value;
-  form.value = toForm(result.value);
+  fillForm(result.value);
   toast.show('Game settings saved.');
 }
 
@@ -188,7 +201,9 @@ const STATUS_HELP: Record<GameStatus, string> = {
           <template #default="{ id, invalid, describedBy }">
             <select :id="id" v-model="form.currentRoundId" class="field" :aria-invalid="invalid || undefined" :aria-describedby="describedBy" @change="roundChanged">
               <option value="">None</option>
-              <option v-for="r in rounds" :key="r.id" :value="String(r.id)">{{ r.name }} ({{ r.phase }})</option>
+              <option v-for="r in rounds" :key="r.id" :value="String(r.id)" :disabled="r.status === 'COMPLETED' && String(r.id) !== loaded?.currentRoundId">
+                {{ r.name }} ({{ r.phase }}){{ r.status === 'COMPLETED' ? ' · completed' : '' }}
+              </option>
             </select>
           </template>
         </FormField>
@@ -196,7 +211,9 @@ const STATUS_HELP: Record<GameStatus, string> = {
           <template #default="{ id, invalid, describedBy }">
             <select :id="id" v-model="form.currentTurnId" class="field" :disabled="!turnsOfRound.length" :aria-invalid="invalid || undefined" :aria-describedby="describedBy">
               <option value="">None</option>
-              <option v-for="t in turnsOfRound" :key="t.id" :value="String(t.id)">T{{ t.number }} · lock {{ formatTipOff(t.lockAt) }}</option>
+              <option v-for="t in turnsOfRound" :key="t.id" :value="String(t.id)" :disabled="t.status === 'COMPLETED' && String(t.id) !== loaded?.currentTurnId">
+                T{{ t.number }} · lock {{ formatTipOff(t.lockAt) }}{{ t.status === 'COMPLETED' ? ' · completed' : '' }}
+              </option>
             </select>
           </template>
         </FormField>

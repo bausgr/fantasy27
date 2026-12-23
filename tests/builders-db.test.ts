@@ -5,7 +5,7 @@ import type { Db } from '../src/db.js';
 import { buildGamePlayers, buildRoundsAndTurns } from '../src/game/builders.js';
 
 type RoundRow = { id: number; competition: string; seasonCode: string; number: number; name: string; phase: string; locked: boolean };
-type TurnRow = { id: number; competition: string; roundId: number; number: number; gameDate: Date; lockAt: Date | null; locked: boolean };
+type TurnRow = { id: number; competition: string; roundId: number; number: number; gameDate: Date; lockAt: Date | null; locked: boolean; status?: string };
 type TurnGameRow = { gameCode: string; turnId: number; competition: string; locked: boolean };
 type GameRow = { gameCode: string; gameday: number; round: string; date: Date; tipOffAt: Date | null };
 
@@ -18,10 +18,11 @@ const game = (gameCode: string, gameday: number, tipOff: string): GameRow => ({
   tipOffAt: new Date(tipOff),
 });
 
-function roundsDb(games: GameRow[], seed: { rounds?: RoundRow[]; turns?: TurnRow[]; turnGames?: TurnGameRow[] } = {}) {
+function roundsDb(games: GameRow[], seed: { rounds?: RoundRow[]; turns?: TurnRow[]; turnGames?: TurnGameRow[]; currentTurnId?: number } = {}) {
   const rounds = [...(seed.rounds ?? [])];
   const turns = [...(seed.turns ?? [])];
   const turnGames = [...(seed.turnGames ?? [])];
+  const settings = { currentTurnId: seed.currentTurnId ?? null, status: 'TRADES_OPEN' };
   let nextId = 100;
   const checkUnique = (turn: TurnRow) => {
     if (turns.some((t) => t !== turn && t.roundId === turn.roundId && t.number === turn.number)) {
@@ -29,6 +30,15 @@ function roundsDb(games: GameRow[], seed: { rounds?: RoundRow[]; turns?: TurnRow
     }
   };
   const db = {
+    // The row lock on the Round's Turns.
+    $queryRaw: async () => [],
+    gameSettings: {
+      findUnique: async () => ({ ...settings }),
+      updateMany: async ({ data }: { data: { currentTurnId: number } }) => {
+        Object.assign(settings, data);
+        return { count: 1 };
+      },
+    },
     elgGame: { findMany: async () => games },
     round: {
       findUnique: async ({ where }: { where: { competition_seasonCode_number: { seasonCode: string; number: number } } }) =>
@@ -44,7 +54,11 @@ function roundsDb(games: GameRow[], seed: { rounds?: RoundRow[]; turns?: TurnRow
       findMany: async ({ where }: { where: { roundId: number } }) =>
         turns
           .filter((t) => t.roundId === where.roundId)
-          .map((t) => ({ ...t, games: turnGames.filter((g) => g.turnId === t.id && g.locked).map((g) => ({ gameCode: g.gameCode })) })),
+          .map((t) => ({ ...t, status: t.status ?? 'UPCOMING', games: turnGames.filter((g) => g.turnId === t.id).map((g) => ({ gameCode: g.gameCode, locked: g.locked })) })),
+      findFirst: async ({ where }: { where: { roundId: number; id: { notIn: number[] } } }) =>
+        turns
+          .filter((t) => t.roundId === where.roundId && (t.status ?? 'UPCOMING') === 'UPCOMING' && !where.id.notIn.includes(t.id))
+          .sort((a, b) => a.number - b.number)[0] ?? null,
       create: async ({ data }: { data: Omit<TurnRow, 'id' | 'locked'> }) => {
         const row = { id: nextId++, locked: false, ...data };
         checkUnique(row);
@@ -58,13 +72,23 @@ function roundsDb(games: GameRow[], seed: { rounds?: RoundRow[]; turns?: TurnRow
         return Object.assign(row, data);
       },
       deleteMany: async ({ where }: { where: { id: { in: number[] } } }) => {
-        for (const id of where.id.in) turns.splice(turns.findIndex((t) => t.id === id), 1);
+        for (const id of where.id.in) {
+          turns.splice(turns.findIndex((t) => t.id === id), 1);
+          // As the database: a deleted Turn takes its game assignments with it and clears the current Turn.
+          if (settings.currentTurnId === id) settings.currentTurnId = null;
+          for (const row of turnGames.filter((g) => g.turnId === id)) turnGames.splice(turnGames.indexOf(row), 1);
+        }
         return { count: where.id.in.length };
       },
     },
     turnGame: {
-      findMany: async ({ where }: { where: { gameCode: { in: string[] }; locked: boolean } }) =>
-        turnGames.filter((g) => where.gameCode.in.includes(g.gameCode) && g.locked === where.locked),
+      findMany: async ({ where }: { where: { gameCode: { in: string[] } } }) =>
+        turnGames
+          .filter((g) => where.gameCode.in.includes(g.gameCode))
+          .map((g) => {
+            const turn = turns.find((t) => t.id === g.turnId)!;
+            return { gameCode: g.gameCode, locked: g.locked, turn: { id: turn.id, status: turn.status ?? 'UPCOMING', lockAt: turn.lockAt, roundId: turn.roundId, gameDate: turn.gameDate } };
+          }),
       upsert: async ({ where, create, update }: { where: { gameCode: string }; create: Omit<TurnGameRow, 'locked'>; update: { turnId: number } }) => {
         const row = turnGames.find((g) => g.gameCode === where.gameCode);
         if (row) return Object.assign(row, update);
@@ -75,7 +99,7 @@ function roundsDb(games: GameRow[], seed: { rounds?: RoundRow[]; turns?: TurnRow
     },
     $transaction: async (fn: (tx: unknown) => Promise<void>) => fn(db),
   };
-  return { db: db as unknown as Db, rounds, turns, turnGames };
+  return { db: db as unknown as Db, rounds, turns, turnGames, settings };
 }
 
 const report = vi.fn(async () => {});
@@ -127,6 +151,150 @@ describe('buildRoundsAndTurns', () => {
       ['2026-12-11', 3],
     ]);
     expect(turnGames.find((g) => g.gameCode === 'E2026_3')).toMatchObject({ turnId: 11, locked: true });
+  });
+
+  describe('Turns that have started', () => {
+    const round: RoundRow = { id: 1, competition: 'E', seasonCode: 'E2026', number: 16, name: 'Round 16', phase: 'RS', locked: false };
+    const turn = (id: number, number: number, date: string, extra: Partial<TurnRow> = {}): TurnRow => ({
+      id, competition: 'E', roundId: 1, number, gameDate: day(date), lockAt: new Date(`${date}T17:45:00Z`), locked: false, ...extra,
+    });
+    const inTurn = (gameCode: string, turnId: number): TurnGameRow => ({ gameCode, turnId, competition: 'E', locked: false });
+    const turnOf = (turnGames: TurnGameRow[], code: string) => turnGames.find((g) => g.gameCode === code)?.turnId;
+
+    it.each(['LOCKED', 'COMPLETED'])('keeps a %s Turn, its lock time and its games after a schedule change', async (status) => {
+      // Game 1 was postponed from the 8th to the 20th (alone there); game 2 now tips off earlier on the 9th.
+      const { db, turns, turnGames } = roundsDb(
+        [game('E2026_1', 16, '2026-12-20T19:00:00Z'), game('E2026_2', 16, '2026-12-09T16:00:00Z'), game('E2026_3', 16, '2026-12-10T19:00:00Z')],
+        {
+          rounds: [{ ...round }],
+          turns: [turn(10, 1, '2026-12-08', { status }), turn(11, 2, '2026-12-09', { status }), turn(12, 3, '2026-12-10')],
+          turnGames: [inTurn('E2026_1', 10), inTurn('E2026_2', 11), inTurn('E2026_3', 12)],
+        },
+      );
+      const result = await buildRoundsAndTurns(db, 'E2026', report);
+      expect(result).toMatchObject({ startedTurnsKept: 2, turnsRemoved: 0, turns: 3, gamesAssigned: 1 });
+      // No empty Turn on the 20th; the Turns that started are untouched, the open one follows the schedule.
+      expect(turns.map((t) => [t.id, t.number, t.lockAt?.toISOString()])).toEqual([
+        [10, 1, '2026-12-08T17:45:00.000Z'],
+        [11, 2, '2026-12-09T17:45:00.000Z'],
+        [12, 3, '2026-12-10T19:00:00.000Z'],
+      ]);
+      expect(['E2026_1', 'E2026_2', 'E2026_3'].map((code) => turnOf(turnGames, code))).toEqual([10, 11, 12]);
+    });
+
+    it('adds no game to a started Turn: it stays in its own Turn, which is kept', async () => {
+      const { db, turns, turnGames } = roundsDb([game('E2026_1', 16, '2026-12-08T17:45:00Z'), game('E2026_2', 16, '2026-12-08T19:00:00Z')], {
+        rounds: [{ ...round }],
+        turns: [turn(10, 1, '2026-12-08', { status: 'COMPLETED' }), turn(11, 2, '2026-12-09')],
+        turnGames: [inTurn('E2026_1', 10), inTurn('E2026_2', 11)],
+      });
+      await buildRoundsAndTurns(db, 'E2026', report);
+      expect(turns.map((t) => [t.id, t.number])).toEqual([[10, 1], [11, 2]]);
+      expect(turnOf(turnGames, 'E2026_2')).toBe(11);
+    });
+
+    it('counts the current Turn as started from its lock time, before the tick locks it', async () => {
+      const seed = () => ({
+        rounds: [{ ...round }],
+        turns: [turn(10, 1, '2026-01-08')],
+        turnGames: [inTurn('E2026_1', 10)],
+      });
+      const later = [game('E2026_1', 16, '2026-01-09T19:00:00Z')];
+      const current = roundsDb(later, { ...seed(), currentTurnId: 10 });
+      await buildRoundsAndTurns(current.db, 'E2026', report);
+      expect(current.turns.map((t) => t.id)).toEqual([10]);
+      expect(turnOf(current.turnGames, 'E2026_1')).toBe(10);
+
+      // A past Turn the game never played (it isn't the current one) still follows the schedule.
+      const other = roundsDb(later, seed());
+      await buildRoundsAndTurns(other.db, 'E2026', report);
+      expect(other.turns.map((t) => t.gameDate.toISOString().slice(0, 10))).toEqual(['2026-01-09']);
+    });
+  });
+
+  // Far in the future, so the current Turn is still open.
+  describe('the open current Turn and empty Turns', () => {
+    const round: RoundRow = { id: 1, competition: 'E', seasonCode: 'E2026', number: 16, name: 'Round 16', phase: 'RS', locked: false };
+    const turn = (id: number, number: number, date: string, status = 'UPCOMING'): TurnRow => ({
+      id, competition: 'E', roundId: 1, number, gameDate: day(date), lockAt: new Date(`${date}T17:45:00Z`), locked: false, status,
+    });
+    const inTurn = (gameCode: string, turnId: number, locked = false): TurnGameRow => ({ gameCode, turnId, competition: 'E', locked });
+    const numbers = (turns: TurnRow[]) => turns.map((t) => [t.number, t.gameDate.toISOString().slice(0, 10)]).sort((a, b) => Number(a[0]) - Number(b[0]));
+
+    it('moves the game on to the new Turn when the current one\'s games move to another day', async () => {
+      const { db, turns, turnGames, settings } = roundsDb([game('E2026_1', 16, '2099-12-08T17:45:00Z'), game('E2026_2', 16, '2099-12-11T19:00:00Z')], {
+        rounds: [{ ...round }],
+        turns: [turn(10, 1, '2099-12-08', 'COMPLETED'), turn(11, 2, '2099-12-09')],
+        turnGames: [inTurn('E2026_1', 10), inTurn('E2026_2', 11)],
+        currentTurnId: 11,
+      });
+      const result = await buildRoundsAndTurns(db, 'E2026', report);
+      expect(numbers(turns)).toEqual([[1, '2099-12-08'], [2, '2099-12-11']]);
+      expect(result.currentTurnMoved).toBe('Round 16, Turn 2');
+      expect(settings.currentTurnId).toBe(turns.find((t) => t.number === 2)!.id);
+      expect(turnGames.find((g) => g.gameCode === 'E2026_2')!.turnId).toBe(settings.currentTurnId);
+    });
+
+    it('makes a new day before the current Turn the current one, but never a Turn already passed over', async () => {
+      const early = roundsDb([game('E2026_1', 16, '2099-12-09T19:00:00Z'), game('E2026_2', 16, '2099-12-10T19:00:00Z')], {
+        rounds: [{ ...round }],
+        turns: [turn(11, 1, '2099-12-10')],
+        turnGames: [inTurn('E2026_1', 11), inTurn('E2026_2', 11)],
+        currentTurnId: 11,
+      });
+      await buildRoundsAndTurns(early.db, 'E2026', report);
+      expect(numbers(early.turns)).toEqual([[1, '2099-12-09'], [2, '2099-12-10']]);
+      expect(early.settings.currentTurnId).toBe(early.turns.find((t) => t.number === 1)!.id);
+
+      const passed = roundsDb([game('E2026_1', 16, '2099-12-09T19:00:00Z'), game('E2026_2', 16, '2099-12-10T19:00:00Z')], {
+        rounds: [{ ...round }],
+        turns: [turn(10, 1, '2099-12-09'), turn(11, 2, '2099-12-10')],
+        turnGames: [inTurn('E2026_1', 10), inTurn('E2026_2', 11)],
+        currentTurnId: 11,
+      });
+      expect((await buildRoundsAndTurns(passed.db, 'E2026', report)).currentTurnMoved).toBeNull();
+      expect(passed.settings.currentTurnId).toBe(11);
+    });
+
+    it('keeps the current Turn when its Round has no other open Turn left', async () => {
+      // Game 2 now belongs to Round 17.
+      const { db, turns, settings } = roundsDb([game('E2026_1', 16, '2099-12-08T17:45:00Z'), game('E2026_2', 17, '2099-12-16T19:00:00Z')], {
+        rounds: [{ ...round }],
+        turns: [turn(10, 1, '2099-12-08', 'COMPLETED'), turn(11, 2, '2099-12-09')],
+        turnGames: [inTurn('E2026_1', 10), inTurn('E2026_2', 11)],
+        currentTurnId: 11,
+      });
+      await buildRoundsAndTurns(db, 'E2026', report);
+      expect(numbers(turns.filter((t) => t.roundId === 1))).toEqual([[1, '2099-12-08'], [2, '2099-12-09']]);
+      expect(settings.currentTurnId).toBe(11);
+    });
+
+    it('leaves no empty Turn on a day whose only game the admin moved, and no lock time from a moved game', async () => {
+      const { db, turns, turnGames } = roundsDb(
+        [game('E2026_1', 16, '2099-12-09T19:00:00Z'), game('E2026_2', 16, '2099-12-10T19:00:00Z'), game('E2026_3', 16, '2099-12-09T16:00:00Z')],
+        {
+          rounds: [{ ...round }],
+          turns: [turn(10, 1, '2099-12-09'), turn(11, 2, '2099-12-10'), turn(12, 3, '2099-12-12')],
+          // Moved by hand: game 2 to the 9th, game 3 to the 12th.
+          turnGames: [inTurn('E2026_1', 10), inTurn('E2026_2', 10, true), inTurn('E2026_3', 12, true)],
+        },
+      );
+      const result = await buildRoundsAndTurns(db, 'E2026', report);
+      expect(result).toMatchObject({ turnsRemoved: 1, lockedGamesKept: 2 });
+      expect(numbers(turns)).toEqual([[1, '2099-12-09'], [2, '2099-12-12']]);
+      expect(turns.find((t) => t.id === 10)!.lockAt?.toISOString()).toBe('2099-12-09T19:00:00.000Z');
+      expect(turnGames.map((g) => [g.gameCode, g.turnId])).toEqual([['E2026_1', 10], ['E2026_2', 10], ['E2026_3', 12]]);
+    });
+
+    it('still follows the tip-off of a locked game that sits on its own day (e.g. marked postponed)', async () => {
+      const { db, turns } = roundsDb([game('E2026_1', 16, '2099-12-09T16:00:00Z')], {
+        rounds: [{ ...round }],
+        turns: [turn(10, 1, '2099-12-09')],
+        turnGames: [inTurn('E2026_1', 10, true)],
+      });
+      await buildRoundsAndTurns(db, 'E2026', report);
+      expect(turns.map((t) => [t.id, t.lockAt?.toISOString()])).toEqual([[10, '2099-12-09T16:00:00.000Z']]);
+    });
   });
 
   it('fails clearly when the season has no games', async () => {

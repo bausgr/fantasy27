@@ -61,6 +61,35 @@ describe('game settings page', () => {
     expect(patches).toEqual([{ status: 'GAME_LOCKED', seasonCode: 'E2026' }]);
     expect(screen.getByRole('status').textContent).toContain('Status changed to Game locked.');
   });
+
+  it('saves only the changed fields, so an old page never puts the game back on an earlier Turn', async () => {
+    signedIn();
+    const patches: unknown[] = [];
+    const turn = (id: number, number: number, status: 'UPCOMING' | 'LOCKED' | 'COMPLETED') => ({
+      id, roundId: 3, number, gameDate: '2026-12-17', lockAt: '2026-12-17T19:30:00.000Z', status, completedAt: null, locked: false, games: [],
+    });
+    const round = { id: 3, seasonCode: 'E2026', number: 16, name: 'Round 16', phase: 'RS', unlimitedTrades: false, status: 'IN_PROGRESS', completedAt: null, locked: false };
+    const stored = settings({ exists: true, id: 1, currentRoundId: 3, currentTurnId: 8 });
+    server.use(
+      http.get(url('/api/game-settings'), () => HttpResponse.json(stored)),
+      http.get(url('/api/rounds'), () => HttpResponse.json({ season: 'E2026', items: [{ ...round, turns: [turn(7, 1, 'COMPLETED'), turn(8, 2, 'LOCKED')] }], unassigned: [] })),
+      http.patch(url('/api/game-settings'), async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json({ ...stored, sponsorText: 'Sponsor' });
+      }),
+    );
+    await renderApp('/settings');
+    const user = userEvent.setup();
+
+    // A completed Turn can't be picked.
+    const completed = await screen.findByRole<HTMLOptionElement>('option', { name: /^T1 .*completed$/ });
+    expect(completed.disabled).toBe(true);
+    expect(screen.getByRole<HTMLOptionElement>('option', { name: /^T2 / }).disabled).toBe(false);
+
+    await user.type(screen.getByLabelText('Sponsor text'), 'Sponsor');
+    await user.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(patches).toEqual([{ sponsorText: 'Sponsor' }]));
+  });
 });
 
 const player: GamePlayer = {
