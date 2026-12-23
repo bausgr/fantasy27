@@ -20,7 +20,8 @@ const model = () => ({
   aggregate: vi.fn(),
   upsert: vi.fn(),
 });
-const db = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof model>> & { $transaction?: Fn });
+// $queryRaw answers the simulation check (src/game/sim-view.ts): none in progress.
+const db = vi.hoisted(() => ({ $queryRaw: async () => [] }) as unknown as Record<string, ReturnType<typeof model>> & { $transaction?: Fn });
 vi.mock('../src/db.js', () => ({ prisma: db }));
 
 const ADMIN = { id: 1, name: 'Admin', email: 'admin@example.com', role: 'ADMIN', status: 'ACTIVE', emailVerifiedAt: new Date('2026-01-01') };

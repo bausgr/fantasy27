@@ -5,6 +5,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { AVAILABILITY_LABEL, DEFAULT_COMPETITION, EUROLEAGUE } from '../game/rules.js';
 import { num } from '../game/fields.js';
 import { loadGameSettings } from '../game/settings-routes.js';
+import { loadSimView, type SimView } from '../game/sim-view.js';
 import { splitName } from '../public/game-routes.js';
 import { isAllowedImageUrl } from '../shared/images.js';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
@@ -104,7 +105,9 @@ const playerSelect = (seasonCode: string) =>
 
 type PlayerRow = Prisma.PlayerGetPayload<{ select: ReturnType<typeof playerSelect> }>;
 
-export function toPlayerView(row: PlayerRow): TeamPlayerView {
+/** `sim`: during a season simulation everyone is Ready (only today's injury report is stored). */
+export function toPlayerView(row: PlayerRow, sim?: Pick<SimView, 'active'>): TeamPlayerView {
+  const availabilityStatus = sim?.active ? 'READY' : row.availabilityStatus;
   const headshot = row.elgPlayer.rosters.find((r) => r.teamCode === row.teamCode && r.headshotUrl)?.headshotUrl ?? row.elgPlayer.rosters.find((r) => r.headshotUrl)?.headshotUrl ?? null;
   return {
     id: row.id,
@@ -118,8 +121,8 @@ export function toPlayerView(row: PlayerRow): TeamPlayerView {
     headshotUrl: isAllowedImageUrl(headshot) ? headshot : null,
     price: num(row.price),
     active: row.active,
-    availabilityStatus: row.availabilityStatus,
-    availability: AVAILABILITY_LABEL[row.availabilityStatus],
+    availabilityStatus,
+    availability: AVAILABILITY_LABEL[availabilityStatus],
   };
 }
 
@@ -149,14 +152,15 @@ export async function hotPlayerIds(seasonCode: string): Promise<Set<number>> {
 export async function loadPlayers(seasonCode: string, ids: Iterable<number>): Promise<{ rules: Map<number, TeamPlayer>; views: TeamPlayerView[] }> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return { rules: new Map(), views: [] };
-  const [rows, hot] = await Promise.all([
+  const [rows, hot, sim] = await Promise.all([
     prisma.player.findMany({
       where: { id: { in: unique }, competition: DEFAULT_COMPETITION, seasonCode },
       select: playerSelect(seasonCode),
     }),
     hotPlayerIds(seasonCode),
+    loadSimView(seasonCode),
   ]);
-  const views = rows.map((row) => ({ ...toPlayerView(row), hot: hot.has(row.id) }));
+  const views = rows.map((row) => ({ ...toPlayerView(row, sim), hot: hot.has(row.id) }));
   return { rules: new Map(views.map((v) => [v.id, { id: v.id, position: v.position, teamCode: v.teamCode, price: v.price, active: v.active }])), views };
 }
 

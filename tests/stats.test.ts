@@ -11,7 +11,8 @@ import { stubFrontend } from './helpers.js';
 
 type Fn = ReturnType<typeof vi.fn>;
 const model = () => ({ findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), aggregate: vi.fn(), count: vi.fn() });
-const db = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof model>> & { $transaction?: Fn });
+// $queryRaw answers the simulation check (src/game/sim-view.ts): none in progress.
+const db = vi.hoisted(() => ({ $queryRaw: async () => [] }) as unknown as Record<string, ReturnType<typeof model>> & { $transaction?: Fn });
 vi.mock('../src/db.js', () => ({ prisma: db }));
 
 let server: Server;

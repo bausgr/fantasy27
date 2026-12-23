@@ -8,6 +8,7 @@ import { num } from '../game/fields.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { baseScore, coachScore, pirFromStats, round1, sideWon } from '../game/scoring.js';
 import { loadGameSettings } from '../game/settings-routes.js';
+import { asUpcoming, loadSimView, notHidden, type SimView } from '../game/sim-view.js';
 import { cached } from '../lib/cache.js';
 import { NotFound } from '../lib/errors.js';
 import { isAllowedImageUrl } from '../shared/images.js';
@@ -47,7 +48,7 @@ const pirSelect = {
  * the player's side won (sideWon), rounded half away from zero to one decimal per game, then averaged and rounded
  * the same way. Postgres ROUND on numeric rounds halves away from zero, like round1().
  */
-function seasonAverages(season: string) {
+function seasonAverages(season: string, sim: SimView) {
   return prisma.$queryRaw<{ player_code: string; games: number; avg_score: number }[]>`
     WITH scores AS (
       SELECT s.player_code,
@@ -63,6 +64,7 @@ function seasonAverages(season: string) {
       FROM elg_player_game_stats s
       JOIN elg_games g ON g.game_code = s.game_code
       WHERE g.season_code = ${season} AND g.played AND s.time_played > 0
+        AND g.game_code <> ALL(${sim.hidden}::text[])
     )
     SELECT player_code, COUNT(*)::int AS games,
            ROUND(AVG(ROUND(pir + CASE WHEN won THEN 0.1 * ABS(pir) ELSE 0 END, 1)), 1)::float8 AS avg_score
@@ -75,12 +77,13 @@ export async function loadMarket(): Promise<Market> {
   const season = settings.seasonCode;
   return cached(`market:${DEFAULT_COMPETITION}:${season}`, MARKET_TTL, async () => {
     const roundId = settings.currentRound?.id ?? null;
+    const sim = await loadSimView(season);
     const [rows, averages, picks, completeTeams, roundGames, hot] = await Promise.all([
       prisma.player.findMany({
         where: { competition: DEFAULT_COMPETITION, seasonCode: season, active: true, price: { not: null } },
         select: playerSelect(season),
       }),
-      seasonAverages(season),
+      seasonAverages(season, sim),
       prisma.userteamSlot.groupBy({
         by: ['playerId'],
         where: { userteam: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null } } },
@@ -107,7 +110,7 @@ export async function loadMarket(): Promise<Market> {
     for (const list of Object.values(fixtures)) list.sort((a, b) => a.turn - b.turn);
 
     const players: MarketPlayer[] = rows.map((row) => {
-      const view = toPlayerView(row);
+      const view = toPlayerView(row, sim);
       const t = totals.get(row.playerCode);
       return {
         ...view,
@@ -166,18 +169,19 @@ function averageScore(games: readonly CardGame[], count?: number): number | null
   return scores.length ? round1(scores.reduce((sum, g) => sum + g.score, 0) / scores.length) : null;
 }
 
-async function buildCard(season: string, code: string): Promise<PlayerCard | null> {
+export async function buildCard(season: string, code: string): Promise<PlayerCard | null> {
   const player = await prisma.player.findFirst({
     where: { competition: DEFAULT_COMPETITION, seasonCode: season, playerCode: code },
     select: { ...playerSelect(season), initialValue: true },
   });
   if (!player) return null;
   const coach = player.position === 'HC';
+  const sim = await loadSimView(season);
   const [lines, stints, prices, hot] = await Promise.all([
     coach
       ? Promise.resolve([])
       : prisma.elgPlayerGameStat.findMany({
-          where: { playerCode: code, game: { seasonCode: season, played: true } },
+          where: { playerCode: code, game: { seasonCode: season, played: true }, ...notHidden(sim) },
           select: { gameCode: true, teamCode: true, isHome: true, startFive: true, timePlayed: true, ...pirSelect },
         }),
     coach
@@ -193,11 +197,14 @@ async function buildCard(season: string, code: string): Promise<PlayerCard | nul
     hotPlayerIds(season),
   ]);
   const clubs = [...new Set([player.teamCode, ...lines.map((l) => l.teamCode), ...stints.map((s) => s.teamCode)])];
-  const clubGames = await prisma.elgGame.findMany({
-    where: { seasonCode: season, OR: [{ homeCode: { in: clubs } }, { awayCode: { in: clubs } }] },
-    orderBy: [{ date: 'asc' }, { game: 'asc' }],
-    select: clubGameSelect,
-  });
+  const clubGames = asUpcoming(
+    await prisma.elgGame.findMany({
+      where: { seasonCode: season, OR: [{ homeCode: { in: clubs } }, { awayCode: { in: clubs } }] },
+      orderBy: [{ date: 'asc' }, { game: 'asc' }],
+      select: clubGameSelect,
+    }),
+    sim,
+  );
 
   const lineOf = new Map(lines.map((l) => [l.gameCode, l]));
   const priceOf = new Map(prices.map((p) => [p.round.number, p]));
@@ -261,7 +268,7 @@ async function buildCard(season: string, code: string): Promise<PlayerCard | nul
   // A postponed game keeps its old date until the league sets a new one: not a next game before that.
   const now = new Date();
   const waitsForDate = (g: (typeof clubGames)[number]) => g.turnGame?.outcome === 'POSTPONED' && (g.tipOffAt ?? g.date) < now;
-  const view = toPlayerView(player);
+  const view = toPlayerView(player, sim);
   const initialValue = num(player.initialValue);
   return {
     player: { ...view, hot: hot.has(player.id) },
