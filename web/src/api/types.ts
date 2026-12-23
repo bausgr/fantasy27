@@ -592,10 +592,14 @@ export interface SimReport {
   users: string[];
   passwordFile: string;
   seed: number;
+  /** Teams left to their owner (missing in reports from before 2026-12-23). */
+  manual?: string[];
 }
 
 /** GET /api/simulation */
 export interface SimulationState {
   state: { round: number | null; turn: number | null; status: GameStatus | null; teams: number };
+  /** The signed-in admin's own teams. */
+  myTeams: { id: number; name: string }[];
   lastJob: Job | null;
 }

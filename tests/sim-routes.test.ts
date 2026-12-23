@@ -40,10 +40,11 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-function call(method: string, path: string, who?: 'admin' | 'me') {
+function call(method: string, path: string, who?: 'admin' | 'me', body?: unknown) {
   return fetch(base + path, {
     method,
-    headers: { cookie: [`csrf_token=${TOKEN}`, ...(who ? [cookie[who]] : [])].join('; '), 'X-CSRF-Token': TOKEN },
+    headers: { cookie: [`csrf_token=${TOKEN}`, ...(who ? [cookie[who]] : [])].join('; '), 'X-CSRF-Token': TOKEN, ...(body !== undefined && { 'Content-Type': 'application/json' }) },
+    ...(body !== undefined && { body: JSON.stringify(body) }),
   });
 }
 const m = (name: string) => db[name]!;
@@ -73,6 +74,7 @@ beforeEach(() => {
     currentTurn: { number: 2 },
   });
   m('userteam').count.mockResolvedValue(24);
+  m('userteam').findMany.mockResolvedValue([{ id: 3, name: 'Bausada1' }]);
   m('job').findFirst.mockResolvedValue(null);
   m('job').updateMany.mockResolvedValue({ count: 0 });
   db.$queryRaw = vi.fn(async () => [{ exists: false }]); // no scratch schema: no heartbeat
@@ -117,8 +119,9 @@ describe('/api/simulation', () => {
     );
     const res = await call('GET', '/api/simulation', 'admin');
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ state: { round: 18, turn: 2, status: 'SUBS_OPEN', teams: 24 }, lastJob: { id: 9, status: 'SUCCEEDED' } });
+    expect(await res.json()).toMatchObject({ state: { round: 18, turn: 2, status: 'SUBS_OPEN', teams: 24 }, myTeams: [{ id: 3, name: 'Bausada1' }], lastJob: { id: 9, status: 'SUCCEEDED' } });
     expect(m('job').findFirst.mock.calls[0]![0]).toMatchObject({ where: { type: 'season-sim' } });
+    expect(m('userteam').findMany.mock.calls[0]![0]).toMatchObject({ where: { userId: 1, seasonCode: 'E2026' } });
   });
 
   it('POST /run: 202 with a season-sim job, seed 27 and the sync on', async () => {
@@ -126,7 +129,17 @@ describe('/api/simulation', () => {
     expect(res.status).toBe(202);
     expect(await res.json()).toMatchObject({ id: 42, type: 'season-sim' });
     expect(m('job').create.mock.calls[0]![0].data).toMatchObject({ type: 'season-sim', createdBy: 1 });
-    expect(sim.job.mock.calls[0]![2]).toMatchObject({ seed: 27, sync: true });
+    expect(sim.job.mock.calls[0]![2]).toMatchObject({ seed: 27, sync: true, manual: [] });
+  });
+
+  it('POST /run: leaves the admin the teams they play', async () => {
+    expect((await call('POST', '/api/simulation/run', 'admin', { manualTeamIds: [3] })).status).toBe(202);
+    expect(sim.job.mock.calls[0]![2]).toMatchObject({ manual: [3] });
+  });
+
+  it.each([[[4]], [['3']], [[3, 4, 5]], ['3']])('POST /run: refuses the teams %j and starts nothing', async (manualTeamIds) => {
+    expect((await call('POST', '/api/simulation/run', 'admin', { manualTeamIds })).status).toBe(400);
+    expect(m('job').create).not.toHaveBeenCalled();
   });
 
   it('marks a run that died without a word (no heartbeat for 5 minutes) as failed, before GET and POST', async () => {

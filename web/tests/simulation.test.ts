@@ -19,6 +19,7 @@ const report: SimReport = {
   users: ['admin@example.com', 'sim01@example.com', 'sim02@example.com', 'sim10@example.com'],
   passwordFile: 'C:\\Temp\\f27-sim-password.txt',
   seed: 27,
+  manual: ['Bausada1'],
 };
 
 const job = (over: Partial<Job> = {}): Job => ({
@@ -35,7 +36,7 @@ const job = (over: Partial<Job> = {}): Job => ({
   ...over,
 });
 
-const state = (lastJob: Job | null = null): SimulationState => ({ state: { round: 18, turn: 2, status: 'SUBS_OPEN', teams: 24 }, lastJob });
+const state = (lastJob: Job | null = null): SimulationState => ({ state: { round: 18, turn: 2, status: 'SUBS_OPEN', teams: 24 }, myTeams: [{ id: 3, name: 'Bausada1' }, { id: 4, name: 'Iron Owls' }], lastJob });
 
 function page(opts: { allowed?: boolean; lastJob?: Job | null } = {}) {
   signedIn();
@@ -90,6 +91,29 @@ describe('Season simulation', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: 'Run simulation' }) as HTMLButtonElement).disabled).toBe(true));
   });
 
+  it('sends the teams the admin plays: all ticked at first, one unticked here', async () => {
+    page();
+    let body: unknown;
+    server.use(
+      http.post(url('/api/simulation/run'), async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(job({ status: 'RUNNING' }), { status: 202 });
+      }),
+      http.get(url('/api/jobs/77'), () => HttpResponse.json(job({ status: 'RUNNING' }))),
+    );
+    const user = userEvent.setup();
+    await renderApp('/simulation');
+    const group = await screen.findByRole('group', { name: 'Teams I play myself' });
+    const boxes = within(group).getAllByRole('checkbox') as HTMLInputElement[];
+    expect(boxes.map((b) => b.checked)).toEqual([true, true]);
+    await user.click(within(group).getByRole('checkbox', { name: 'Iron Owls' }));
+    await user.click(screen.getByRole('button', { name: 'Run simulation' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/You play Bausada1 yourself/)).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Run simulation' }));
+    await waitFor(() => expect(body).toEqual({ manualTeamIds: [3] }));
+  });
+
   it('shows the last run: the report table, the sign-in line, warnings and players without a price', async () => {
     page({ lastJob: job() });
     await renderApp('/simulation');
@@ -103,6 +127,7 @@ describe('Season simulation', () => {
     expect(screen.getByText(/C:\\Temp\\f27-sim-password.txt/)).toBeTruthy();
     expect(screen.getByText('Round 18 Turn 2: something to look at.')).toBeTruthy();
     expect(screen.getByText(/013579 SIMA, ALIOU/)).toBeTruthy();
+    expect(screen.getByText(/Left to their owner: Bausada1/)).toBeTruthy();
   });
 
   it('resumes the progress of a run that is still going', async () => {

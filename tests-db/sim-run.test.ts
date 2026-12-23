@@ -54,6 +54,7 @@ const squad = (club: string, round: number): string[] => {
 async function season() {
   await c.query(`INSERT INTO users (name, email, role, updated_at) VALUES ('Admin One', 'admin1@example.com', 'ADMIN', now()), ('Admin Two', 'admin2@example.com', 'ADMIN', now())`);
   await c.query(`INSERT INTO users (name, email, role, status, updated_at) VALUES ('Old Admin', 'old-admin@example.com', 'ADMIN', 'INACTIVE', now())`);
+  await c.query(`INSERT INTO users (name, email, email_verified_at, updated_at) VALUES ('Player One', 'player1@example.com', now(), now()), ('Not Verified', 'unverified@example.com', NULL, now())`);
   for (const [n, club] of ['AAA', 'BBB', 'CCC', 'DDD'].entries()) {
     for (let i = 1; i <= 4; i++) await member(`${club}G${i}`, club, 'G', 5 + ((i + n) % 4));
     for (let i = 1; i <= 4; i++) await member(`${club}F${i}`, club, 'F', 5 + ((i + n + 1) % 4));
@@ -141,13 +142,15 @@ describe('the season simulation', () => {
     expect((await one<{ status: string }>(c, `SELECT status FROM turns WHERE id = $1`, [turns['2.2']])).status).toBe('COMPLETED');
   });
 
-  it('creates 10 sim users and 2 teams for each admin and sim user', async () => {
+  it('creates 10 sim users and 2 teams for every account that can sign in', async () => {
     expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM users WHERE email LIKE 'sim%@example.com' AND role = 'USER'`)).n).toBe(10);
     const perUser = await rows<{ n: number }>(c, `SELECT count(*)::int AS n FROM userteams GROUP BY user_id`);
-    expect(perUser).toHaveLength(12);
+    expect(perUser).toHaveLength(13);
     expect(perUser.every((r) => r.n === 2)).toBe(true);
-    expect(report.users).toHaveLength(12);
-    const inactive = await rows(c, `SELECT 1 FROM userteams u JOIN users x ON x.id = u.user_id WHERE x.status = 'INACTIVE'`);
+    expect(report.users).toHaveLength(13);
+    expect(report.users).toContain('player1@example.com');
+    expect(report.manual).toEqual([]);
+    const inactive = await rows(c, `SELECT 1 FROM userteams u JOIN users x ON x.id = u.user_id WHERE x.status = 'INACTIVE' OR x.email = 'unverified@example.com'`);
     expect(inactive).toEqual([]);
   });
 
@@ -159,7 +162,7 @@ describe('the season simulation', () => {
 
   it('saves every team, and every save keeps the rules', async () => {
     expect(report.rounds.every((r) => r.refusedSaves === 0)).toBe(true);
-    expect(report.rounds[0]!.teamsSaved).toBeGreaterThanOrEqual(24);
+    expect(report.rounds[0]!.teamsSaved).toBeGreaterThanOrEqual(26);
     const trades = await one<{ max: number | null }>(c, `SELECT max(trades_used)::int AS max FROM userteam_rounds WHERE round_id = ANY($1)`, [roundIds.slice(1)]);
     expect(trades.max ?? 0).toBeLessThanOrEqual(4);
     expect(report.rounds.slice(1).some((r) => r.trades > 0)).toBe(true);
@@ -287,8 +290,8 @@ describe('the season simulation', () => {
     }, 180_000);
 
     it('reuses the users and teams', async () => {
-      expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM users`)).n).toBe(13);
-      expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM userteams`)).n).toBe(24);
+      expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM users`)).n).toBe(15);
+      expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM userteams`)).n).toBe(26);
       expect(second.rounds.every((r) => r.refusedSaves === 0)).toBe(true);
       expect(second.endedAt).toEqual(report.endedAt);
     });
@@ -296,6 +299,69 @@ describe('the season simulation', () => {
     it('restores the leftover scratch table first', async () => {
       expect(await snapshot()).toEqual(before);
       expect(second.warnings.some((m) => m.startsWith('A previous run had stopped halfway'))).toBe(true);
+    });
+  });
+
+  describe('a team its owner plays', () => {
+    const team = (id: number) => one<{ name: string; version: number; saved: boolean; slots: number }>(
+      c,
+      `SELECT name, version, first_saved_at IS NOT NULL AS saved, (SELECT count(*)::int FROM userteam_slots s WHERE s.userteam_id = u.id) AS slots FROM userteams u WHERE id = $1`,
+      [id],
+    );
+    const lineup = (id: number) => rows(c, `SELECT slot, role, player_id FROM userteam_slots WHERE userteam_id = $1 ORDER BY slot`, [id]);
+    let mine: number;
+    let other: number;
+    beforeAll(async () => {
+      [mine, other] = (await rows<{ id: number }>(c, `SELECT t.id FROM userteams t JOIN users u ON u.id = t.user_id WHERE u.email = 'admin1@example.com' ORDER BY t.team_number`)).map((r) => r.id) as [number, number];
+    });
+
+    it('is emptied by the reset, then left alone, while the second team is played', async () => {
+      const { runSimulation } = await import('../src/sim/run.js');
+      const start = await team(mine);
+      const result = await runSimulation(db, {} as EuroleagueApi, { seed: 27, sync: false, manual: [mine], report: async () => undefined });
+      expect(result.manual).toEqual([start.name]);
+      expect(await team(mine)).toEqual({ name: start.name, version: start.version + 1, saved: false, slots: 0 });
+      expect(await team(other)).toMatchObject({ saved: true, slots: 11 });
+    }, 180_000);
+
+    it('keeps the lineup its owner saved, and scores it', async () => {
+      const { runSimulation } = await import('../src/sim/run.js');
+      let saved: unknown;
+      await runSimulation(db, {} as EuroleagueApi, {
+        seed: 27,
+        sync: false,
+        manual: [mine],
+        report: async (_p, message) => {
+          if (message !== 'Round 1 Turn 2 completed.') return;
+          // The owner saves a team between two Rounds (here: a copy of the second team's lineup).
+          await c.query(`INSERT INTO userteam_slots (userteam_id, slot, position, role, player_id) SELECT $1, slot, position, role, player_id FROM userteam_slots WHERE userteam_id = $2`, [mine, other]);
+          await c.query(
+            `UPDATE userteams m SET first_saved_at = now(), joined_round_id = $3, captain_player_id = o.captain_player_id, bank = o.bank FROM userteams o WHERE m.id = $1 AND o.id = $2`,
+            [mine, other, roundIds[1]],
+          );
+          saved = await lineup(mine);
+        },
+      });
+      expect(saved).toHaveLength(11);
+      expect(await lineup(mine)).toEqual(saved);
+      const scored = await rows<{ score: string | null }>(c, `SELECT ut.score FROM userteam_turns ut JOIN turns t ON t.id = ut.turn_id WHERE ut.userteam_id = $1 AND t.round_id = $2`, [mine, roundIds[1]]);
+      expect(scored).toHaveLength(2);
+      expect(scored.every((r) => r.score !== null)).toBe(true);
+    }, 180_000);
+
+    it('stops before the reset when the team does not exist', async () => {
+      const { runSimulation } = await import('../src/sim/run.js');
+      const start = await lineup(other);
+      await expect(runSimulation(db, {} as EuroleagueApi, { seed: 27, sync: false, manual: [999_999], report: async () => undefined })).rejects.toThrow(/no team/i);
+      expect(await lineup(other)).toEqual(start);
+      await expect(snapshot()).resolves.toEqual(before);
+    });
+
+    it('is found by its name, whatever the case', async () => {
+      const { findTeamsByName } = await import('../src/sim/managers.js');
+      const { name } = await team(mine);
+      expect(await findTeamsByName(db, [name.toUpperCase()])).toEqual([mine]);
+      await expect(findTeamsByName(db, ['No Such Team'])).rejects.toThrow('There is no team called "No Such Team".');
     });
   });
 });

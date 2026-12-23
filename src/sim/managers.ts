@@ -1,5 +1,5 @@
-// The season simulation's managers (Chris, 2026-12-18): ten sim users (sim01…sim10@example.com) plus every admin,
-// two teams each, created through the same code as the player app's "Create team". Created once; later runs
+// The season simulation's managers (Chris, 2026-12-18): ten sim users (sim01…sim10@example.com) plus every
+// account that can sign in (Chris, 2026-12-23: all accounts have two teams), two teams each, created through the same code as the player app's "Create team". Created once; later runs
 // reuse them. The users share one random password, hashed as the app hashes (argon2id) and written to a file in
 // the OS temp folder (owner-only), never printed or logged.
 import { randomBytes } from 'node:crypto';
@@ -11,7 +11,7 @@ import type { Db } from '../db.js';
 import { seasonTeams } from '../auth/season.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { AppError } from '../lib/errors.js';
-import { MAX_TEAMS } from '../shared/userteams.js';
+import { MAX_TEAMS, teamNameKey } from '../shared/userteams.js';
 import { createTeam } from '../userteams/save.js';
 import { pick, type Random } from './decide.js';
 import { FIRST_NAMES, LAST_NAMES, TEAM_FIRST, TEAM_SECOND } from './names.js';
@@ -23,7 +23,7 @@ export const SIM_EMAILS = Array.from({ length: SIM_USERS }, (_, i) => simEmail(i
 export const passwordFilePath = () => process.env['F27_SIM_PASSWORD_FILE'] || join(tmpdir(), 'f27-sim-password.txt');
 
 export interface Managers {
-  /** Every user who manages teams: the admins, then the sim users. */
+  /** Every user who manages teams: the real accounts, then the sim users. */
   users: number[];
   emails: string[];
   /** Sim users created by this run. */
@@ -34,7 +34,7 @@ export interface Managers {
   passwordFile: string | null;
 }
 
-/** Creates the missing sim users and tops every admin and sim user up to two teams. Needs Trades open. */
+/** Creates the missing sim users and tops every account that can sign in up to two teams. Needs Trades open. */
 export async function ensureManagers(db: Db, season: string, rand: Random): Promise<Managers> {
   const existing = await db.user.findMany({ where: { email: { in: SIM_EMAILS } }, select: { email: true } });
   const missing = SIM_EMAILS.filter((e) => !existing.some((u) => u.email === e));
@@ -68,9 +68,14 @@ export async function ensureManagers(db: Db, season: string, rand: Random): Prom
     await writeFile(passwordFile, `${password}\n`, { mode: 0o600 });
   }
 
-  const admins = await db.user.findMany({ where: { role: 'ADMIN', status: 'ACTIVE' }, orderBy: { id: 'asc' }, select: { id: true, email: true } });
+  // Active admins, and active users with a verified email: the others can't sign in.
+  const accounts = await db.user.findMany({
+    where: { status: 'ACTIVE', email: { notIn: SIM_EMAILS }, OR: [{ role: 'ADMIN' }, { emailVerifiedAt: { not: null } }] },
+    orderBy: { id: 'asc' },
+    select: { id: true, email: true },
+  });
   const sims = await db.user.findMany({ where: { email: { in: SIM_EMAILS } }, orderBy: { email: 'asc' }, select: { id: true, email: true } });
-  const managers = [...admins, ...sims];
+  const managers = [...accounts, ...sims];
   const clubs = (await seasonTeams()).map((t) => t.code);
   if (clubs.length === 0) throw new Error(`Season ${season} has no clubs with a roster.`);
 
@@ -83,6 +88,22 @@ export async function ensureManagers(db: Db, season: string, rand: Random): Prom
     }
   }
   return { users: managers.map((u) => u.id), emails: managers.map((u) => u.email), created: missing.length, teamsCreated, passwordFile };
+}
+
+/** The ids of this season's teams with these names (as the app compares names); an unknown name is an error. */
+export async function findTeamsByName(db: Db, names: string[]): Promise<number[]> {
+  const settings = await db.gameSettings.findUnique({ where: { competition: DEFAULT_COMPETITION }, select: { seasonCode: true } });
+  if (!settings) throw new Error('There are no game settings yet.');
+  const ids: number[] = [];
+  for (const name of names) {
+    const team = await db.userteam.findFirst({
+      where: { competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, nameKey: teamNameKey(name) },
+      select: { id: true },
+    });
+    if (!team) throw new Error(`There is no team called "${name}".`);
+    ids.push(team.id);
+  }
+  return ids;
 }
 
 /** Random "<word> <word>" names until one is free (a taken name answers 400, as in the app). */
