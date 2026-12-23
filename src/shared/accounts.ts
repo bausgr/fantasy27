@@ -120,4 +120,6 @@ export interface AccountView {
   roundReminders: boolean;
   hasPassword: boolean;
   google: { email: string } | null;
+  /** Google-only accounts: this browser confirmed with Google in the last 10 minutes (needed to set a password or delete). */
+  googleConfirmed: boolean;
 }

@@ -301,6 +301,7 @@ describe('email links', () => {
     m('emailToken').updateMany.mockResolvedValue({ count: 1 });
     m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
     m('user').update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => user(data));
+    m('oAuthAccount').deleteMany.mockResolvedValue({ count: 0 });
     const res = await call('POST', '/api/auth/reset', { token: TOKEN, password: 'New-pass-77' });
     expect(res.status).toBe(200);
     const data = m('user').update.mock.calls[0]![0].data as Record<string, unknown>;
@@ -310,6 +311,23 @@ describe('email links', () => {
     expect(m('emailToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
     expect(setCookies(res)).toMatch(/refresh_token=/);
     await vi.waitFor(() => expect(logged.join('\n')).toContain('Your Fantasy27 password was changed'));
+    expect(logged.join('\n')).not.toContain('Google sign-in was unlinked');
+  });
+
+  it.each([
+    ['removes the Google link of an account with a password, and says so', true],
+    ['keeps the Google link of an account without one', false],
+  ])('reset %s', async (_label, hadPassword) => {
+    clientIp = `203.0.113.${hadPassword ? 20 : 21}`;
+    m('emailToken').findUnique.mockResolvedValue(row({ purpose: 'RESET_PASSWORD' }));
+    m('emailToken').updateMany.mockResolvedValue({ count: 1 });
+    m('user').findUnique.mockResolvedValue(user(hadPassword ? {} : { passwordHash: null }));
+    m('user').update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => user(data));
+    m('oAuthAccount').deleteMany.mockResolvedValue({ count: 1 });
+    expect((await call('POST', '/api/auth/reset', { token: TOKEN, password: 'New-pass-77' })).status).toBe(200);
+    expect(m('oAuthAccount').deleteMany.mock.calls).toEqual(hadPassword ? [[{ where: { userId: 5, provider: 'google' } }]] : []);
+    await vi.waitFor(() => expect(logged.join('\n')).toContain('password was just changed'));
+    expect(logged.join('\n').includes('Google sign-in was unlinked')).toBe(hadPassword);
   });
 
   it('reset reports a weak password as a form error before using the token', async () => {
@@ -592,15 +610,15 @@ describe('Google sign-in', () => {
     ['an ID token of another person', info, { ...workspace, sub: 'g-2' }],
     ['an ID token from another issuer', info, { ...workspace, iss: 'https://evil.example' }],
     ['a look-alike of gmail.com', { ...info, email: 'nikos@notgmail.com' }, undefined],
-  ])('sends an existing account to the password sign-in when Google does not vouch for the address: %s', async (_label, profile, claims) => {
-    for (const emailVerifiedAt of [new Date(), null]) {
+  ])('neither links nor signs up when Google does not vouch for the address, and answers the same either way: %s', async (_label, profile, claims) => {
+    for (const existing of [user(), user({ emailVerifiedAt: null }), user({ role: 'ADMIN' }), null]) {
       const { cookie, state } = await start();
       fakeGoogle(profile, claims);
       m('oAuthAccount').findUnique.mockResolvedValue(null);
-      m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt }));
+      m('user').findUnique.mockResolvedValue(existing);
       const res = await callback(cookie, state);
       expect(res.headers.get('location')).toBe('/login?error=google-link');
-      expect(setCookies(res)).not.toMatch(/access_token=[^;]|refresh_token=[^;]/);
+      expect(setCookies(res)).not.toMatch(/access_token=[^;]|refresh_token=[^;]|google_pending=[^;]/);
     }
     expect(m('oAuthAccount').create).not.toHaveBeenCalled();
     expect(m('user').update).not.toHaveBeenCalled();
@@ -658,10 +676,50 @@ describe('Google sign-in', () => {
       expect((await callback(cookie, 'x'.repeat(43))).headers.get('location')).toBe('/account?google=failed');
     });
 
-    it('needs a signed-in player, not an admin', async () => {
-      expect((await call('POST', '/api/auth/google/link')).status).toBe(401);
+    it.each(['link', 'confirm'])('%s needs a signed-in player, not an admin', async (action) => {
+      expect((await call('POST', `/api/auth/google/${action}`)).status).toBe(401);
       m('user').findUnique.mockResolvedValue(user({ role: 'ADMIN' }));
-      expect((await call('POST', '/api/auth/google/link', undefined, signedIn('ADMIN'))).status).toBe(403);
+      expect((await call('POST', `/api/auth/google/${action}`, undefined, signedIn('ADMIN'))).status).toBe(403);
+    });
+  });
+
+  describe('Confirm with Google on My account', () => {
+    const access = () => `access_token=${tokens.signAccessToken({ id: 5, role: 'USER' })}`;
+    async function startConfirm() {
+      m('user').findUnique.mockResolvedValue(user({ passwordHash: null, oauthAccounts: [{ email: 'nikos@example.com', providerUserId: 'g-1' }] }));
+      const res = await call('POST', '/api/auth/google/confirm', undefined, [access()]);
+      expect(res.status).toBe(200);
+      return { cookie: cookieValue(res, 'google_oauth')!, state: new URL((await json(res))['url'] as string).searchParams.get('state')! };
+    }
+
+    it('lets this browser use the account page for 10 minutes, and changes nothing else', async () => {
+      const { cookie, state } = await startConfirm();
+      fakeGoogle(info);
+      m('oAuthAccount').findUnique.mockResolvedValue({ userId: 5 });
+      const res = await callback(cookie, state);
+      expect(res.headers.get('location')).toBe('/account?google=confirmed');
+      expect(setCookies(res)).toMatch(/google_confirmed=[^;]+; Max-Age=600; Path=\/api\/account; .*HttpOnly/);
+      expect(m('refreshToken').create).not.toHaveBeenCalled();
+      expect(m('oAuthAccount').create).not.toHaveBeenCalled();
+      const account = await call('GET', '/api/account', undefined, [access(), cookieValue(res, 'google_confirmed')!]);
+      expect(await json(account)).toMatchObject({ hasPassword: false, googleConfirmed: true });
+    });
+
+    it.each([
+      ['linked to another user', { userId: 6 }],
+      ['linked to nobody', null],
+    ])('refuses a Google account %s', async (_label, link) => {
+      const { cookie, state } = await startConfirm();
+      fakeGoogle(info);
+      m('oAuthAccount').findUnique.mockResolvedValue(link);
+      const res = await callback(cookie, state);
+      expect(res.headers.get('location')).toBe('/account?google=other');
+      expect(setCookies(res)).not.toMatch(/google_confirmed=[^;]/);
+    });
+
+    it('goes back to My account when Google does not finish', async () => {
+      const { cookie } = await startConfirm();
+      expect((await callback(cookie, 'x'.repeat(43))).headers.get('location')).toBe('/account?google=unconfirmed');
     });
   });
 
@@ -674,7 +732,7 @@ describe('Google sign-in', () => {
     expect(setCookies(res)).not.toMatch(/refresh_token=[^;]/);
 
     ({ cookie, state } = await start());
-    fakeGoogle(info);
+    fakeGoogle(info, workspace);
     m('oAuthAccount').findUnique.mockResolvedValue(null);
     m('user').findUnique.mockResolvedValue(user({ role: 'ADMIN' }));
     res = await callback(cookie, state);
@@ -709,7 +767,7 @@ describe('Google sign-in', () => {
 
   it('sends a new user to /signup/google with a pending cookie, then creates a verified account', async () => {
     const { cookie, state } = await start();
-    fakeGoogle(info);
+    fakeGoogle(info, workspace);
     m('oAuthAccount').findUnique.mockResolvedValue(null);
     m('user').findUnique.mockResolvedValue(null);
     const res = await callback(cookie, state);
@@ -749,6 +807,10 @@ describe('/api/account', () => {
   const me = (over: Record<string, unknown> = {}) => user({ countryCode: 'GR', dateOfBirth: new Date('1990-07-23'), city: 'Athens', favouriteTeamCode: 'PAN', marketingOptIn: false, lastName: 'Galis', oauthAccounts: [], ...over });
   const signedIn = (id = 5, role = 'USER') => [`access_token=${tokens.signAccessToken({ id, role })}`];
   const as = (row: object) => m('user').findUnique.mockResolvedValue(row);
+  /** A Google-only account, and the cookie of a browser that confirmed with Google. */
+  const googleOnly = () => me({ passwordHash: null, oauthAccounts: [{ email: 'nikos@example.com', providerUserId: 'g-1' }] });
+  const confirmed = (payload: object = {}, audience = 'google-confirmed') =>
+    `google_confirmed=${tokens.signCookieValue({ userId: 5, sub: 'g-1', ...payload }, audience, 600)}`;
 
   it('needs a signed-in, verified user', async () => {
     expect((await call('GET', '/api/account')).status).toBe(401);
@@ -784,10 +846,36 @@ describe('/api/account', () => {
     expect(setCookies(ok)).toMatch(/refresh_token=/);
   });
 
-  it('lets a Google-only account set a password without a current one', async () => {
-    as(me({ passwordHash: null }));
+  it('lets a Google-only account set a password after confirming with Google, once', async () => {
+    as(googleOnly());
     m('user').update.mockResolvedValue(me());
-    expect((await call('POST', '/api/account/password', { newPassword: 'Better#2027' }, signedIn())).status).toBe(200);
+    const res = await call('POST', '/api/account/password', { newPassword: 'Better#2027' }, [...signedIn(), confirmed()]);
+    expect(res.status).toBe(200);
+    expect(cookieValue(res, 'google_confirmed')).toBe('google_confirmed=');
+  });
+
+  it.each([
+    ['no confirmation', () => []],
+    ['the confirmation of another user', () => [confirmed({ userId: 6 })]],
+    ['the confirmation of a Google account no longer linked', () => [confirmed({ sub: 'g-2' })]],
+    ['a cookie signed for something else', () => [confirmed({}, 'google-state')]],
+    ['a forged cookie', () => ['google_confirmed=forged']],
+  ])('refuses to set a password on, or delete, a Google-only account with %s', async (_label, cookies) => {
+    as(googleOnly());
+    const session = [...signedIn(), ...cookies()];
+    expect((await call('POST', '/api/account/password', { newPassword: 'Better#2027' }, session)).status).toBe(403);
+    expect((await call('DELETE', '/api/account', { confirm: 'DELETE' }, session)).status).toBe(403);
+    expect(await json(await call('GET', '/api/account', undefined, session))).toMatchObject({ googleConfirmed: false });
+    expect(m('user').update).not.toHaveBeenCalled();
+    expect(m('user').delete).not.toHaveBeenCalled();
+  });
+
+  it('a Google confirmation never replaces the password of an account that has one', async () => {
+    as(me({ oauthAccounts: [{ email: 'nikos@example.com', providerUserId: 'g-1' }] }));
+    const session = [...signedIn(), confirmed()];
+    expect((await call('POST', '/api/account/password', { newPassword: 'Better#2027' }, session)).status).toBe(400);
+    expect((await call('DELETE', '/api/account', { confirm: 'DELETE' }, session)).status).toBe(400);
+    expect(m('user').delete).not.toHaveBeenCalled();
   });
 
   it('unlinks Google only when a password exists', async () => {
@@ -826,10 +914,11 @@ describe('/api/account', () => {
     expect((await call('POST', '/api/account/password', { currentPassword: 'Nope#1234', newPassword: 'Better#2027' }, signedIn(78))).status).toBe(400);
   });
 
-  it('deletes a Google-only account after typing DELETE', async () => {
-    as(me({ passwordHash: null }));
-    expect((await call('DELETE', '/api/account', { confirm: 'delete' }, signedIn())).status).toBe(400);
-    expect((await call('DELETE', '/api/account', { confirm: 'DELETE' }, signedIn())).status).toBe(204);
+  it('deletes a Google-only account after confirming with Google and typing DELETE', async () => {
+    as(googleOnly());
+    const session = [...signedIn(), confirmed()];
+    expect((await call('DELETE', '/api/account', { confirm: 'delete' }, session)).status).toBe(400);
+    expect((await call('DELETE', '/api/account', { confirm: 'DELETE' }, session)).status).toBe(204);
   });
 });
 

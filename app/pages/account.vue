@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import DeleteAccountDialog from '~/components/account/DeleteAccountDialog.vue';
 import PasswordForm from '~/components/account/PasswordForm.vue';
 import ProfileForm from '~/components/account/ProfileForm.vue';
@@ -22,21 +22,28 @@ const loadError = ref('');
 const optInStatus = ref('');
 const optInSaving = ref(false);
 const googleStatus = ref('');
-const linking = ref(false);
-/** Answers of the server after "Link Google" (`/account?google=…`). */
+/** The Google page is opening ("Link Google" or "Confirm with Google"). */
+const openingGoogle = ref(false);
+/** Why "Confirm with Google" could not start, shown where it was pressed. */
+const confirmError = ref<{ at: 'password' | 'delete'; message: string } | null>(null);
+/** Answers of the server after a trip to Google (`/account?google=…`). */
 const LINK_RESULTS: Record<string, string> = {
   linked: 'Google linked.',
   email: 'Not linked: that Google account has a different email.',
   taken: 'Not linked: that Google account is already linked to an account.',
   failed: 'Not linked. Try again.',
+  confirmed: 'Confirmed with Google. For the next 10 minutes you can set a password or delete your account.',
+  other: 'Not confirmed: use the Google account linked here.',
+  unconfirmed: 'Not confirmed. Try again.',
 };
 
 onMounted(async () => {
   try {
     account.value = await api<AccountView>('/api/account');
     const result = String(route.query.google ?? '');
-    // After a later unlink and a reload the address still says "linked".
-    if (result !== 'linked' || account.value.google) googleStatus.value = LINK_RESULTS[result] ?? '';
+    // The address keeps the answer: after a reload it may no longer be true.
+    const stale = (result === 'linked' && !account.value.google) || (result === 'confirmed' && !account.value.googleConfirmed);
+    if (!stale) googleStatus.value = LINK_RESULTS[result] ?? '';
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : 'Your account could not be loaded.';
   }
@@ -67,16 +74,35 @@ async function toggle(field: keyof typeof SWITCH_NAME, event: Event) {
   }
 }
 
+// Back from the Google page can restore this page as it was left, with the buttons still disabled.
+function onPageShow(event: PageTransitionEvent) {
+  if (event.persisted) openingGoogle.value = false;
+}
+onMounted(() => window.addEventListener('pageshow', onPageShow));
+onBeforeUnmount(() => window.removeEventListener('pageshow', onPageShow));
+
+/** Leaves for Google; returns the error message if it could not start. */
+async function openGoogle(action: 'link' | 'confirm'): Promise<string> {
+  openingGoogle.value = true;
+  try {
+    const { url } = await api<{ url: string }>(`/api/auth/google/${action}`, { method: 'POST' });
+    await navigateTo(url, { external: true });
+    return '';
+  } catch (err) {
+    openingGoogle.value = false;
+    return err instanceof Error ? err.message : 'Google could not be opened. Try again.';
+  }
+}
+
 async function linkGoogle() {
   googleStatus.value = '';
-  linking.value = true;
-  try {
-    const { url } = await api<{ url: string }>('/api/auth/google/link', { method: 'POST' });
-    await navigateTo(url, { external: true });
-  } catch (err) {
-    googleStatus.value = err instanceof Error ? err.message : 'Not linked. Try again.';
-    linking.value = false;
-  }
+  googleStatus.value = await openGoogle('link');
+}
+
+async function confirmGoogle(at: 'password' | 'delete') {
+  confirmError.value = null;
+  const message = await openGoogle('confirm');
+  if (message) confirmError.value = { at, message };
 }
 
 async function unlinkGoogle() {
@@ -137,7 +163,14 @@ async function onDeleted() {
       <section aria-labelledby="password-title" class="slab p-5 sm:p-6">
         <h2 id="password-title" class="display font-bold text-2xl mb-4">{{ account.hasPassword ? 'Change password' : 'Set a password' }}</h2>
         <p v-if="!account.hasPassword" class="text-(--muted) mb-4">You sign in with Google. Set a password to also sign in with your email.</p>
-        <PasswordForm :has-password="account.hasPassword" @saved="updated" />
+        <PasswordForm v-if="account.hasPassword || account.googleConfirmed" :has-password="account.hasPassword" @saved="updated" />
+        <template v-else>
+          <p id="confirm-password-why" class="mb-4">To keep your account safe, confirm with Google first.</p>
+          <FormAlert :message="confirmError?.at === 'password' ? confirmError.message : ''" class="mb-4" />
+          <button type="button" class="btn btn-ghost" aria-describedby="confirm-password-why" :disabled="openingGoogle" @click="confirmGoogle('password')">
+            {{ openingGoogle ? 'Opening Google…' : 'Confirm with Google' }}
+          </button>
+        </template>
       </section>
 
       <section v-if="account.google || googleEnabled" aria-labelledby="google-title" class="slab p-5 sm:p-6">
@@ -160,7 +193,7 @@ async function onDeleted() {
         <p v-else-if="account.role === 'ADMIN'" class="text-(--muted)">Admin accounts sign in with their password, not Google.</p>
         <div v-else class="flex flex-wrap items-center justify-between gap-4">
           <p class="text-(--muted)">Not linked. Use the Google account for <strong class="text-(--text) break-words">{{ account.email }}</strong>.</p>
-          <button type="button" class="btn btn-ghost" :disabled="linking" @click="linkGoogle">{{ linking ? 'Opening Google…' : 'Link Google' }}</button>
+          <button type="button" class="btn btn-ghost" :disabled="openingGoogle" @click="linkGoogle">{{ openingGoogle ? 'Opening Google…' : 'Link Google' }}</button>
         </div>
         <p role="status" class="text-sm font-semibold mt-3 empty:hidden">{{ googleStatus }}</p>
       </section>
@@ -172,7 +205,14 @@ async function onDeleted() {
         </template>
         <template v-else>
           <p class="text-(--muted) mb-4">Removes your account, profile and teams for good.</p>
-          <DeleteAccountDialog :has-password="account.hasPassword" @deleted="onDeleted" />
+          <DeleteAccountDialog v-if="account.hasPassword || account.googleConfirmed" :has-password="account.hasPassword" @deleted="onDeleted" />
+          <template v-else>
+            <p id="confirm-delete-why" class="mb-4">To delete it, confirm with Google first.</p>
+            <FormAlert :message="confirmError?.at === 'delete' ? confirmError.message : ''" class="mb-4" />
+            <button type="button" class="btn btn-ghost" aria-describedby="confirm-delete-why" :disabled="openingGoogle" @click="confirmGoogle('delete')">
+              {{ openingGoogle ? 'Opening Google…' : 'Confirm with Google' }}
+            </button>
+          </template>
         </template>
       </section>
     </template>

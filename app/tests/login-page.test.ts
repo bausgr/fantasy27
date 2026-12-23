@@ -69,10 +69,10 @@ describe('sign-in page', () => {
     expect(resent).toEqual({ email: 'nikos@example.com' });
   });
 
-  it('explains how to link Google when the email already has an account', async () => {
+  it('explains what to do when Google cannot confirm the address', async () => {
     query = { error: 'google-link' };
     await signIn(() => HttpResponse.json({ user: USER }));
-    expect(screen.getByText(/already has an account.*then link Google on My account/)).toBeTruthy();
+    expect(screen.getByText(/can’t confirm that this email address.*then link Google on My account/)).toBeTruthy();
   });
 
   it('shows only the error when sign-in fails for another reason', async () => {

@@ -25,9 +25,11 @@ const PROVIDER = 'google';
 
 const STATE_COOKIE = 'google_oauth';
 const PENDING_COOKIE = 'google_pending';
+const CONFIRMED_COOKIE = 'google_confirmed';
 const COOKIE_PATH = '/api/auth/google';
 const STATE_TTL = 10 * 60;
 const PENDING_TTL = 30 * 60;
+const CONFIRMED_TTL = 10 * 60;
 
 export function googleConfig(env: NodeJS.ProcessEnv = process.env) {
   const clientId = env.GOOGLE_CLIENT_ID?.trim();
@@ -36,32 +38,36 @@ export function googleConfig(env: NodeJS.ProcessEnv = process.env) {
 }
 
 const redirectUri = () => `${baseUrl()}/api/auth/google/callback`;
-const cookieOptions = (maxAgeSeconds: number) => ({
+const cookieOptions = (maxAgeSeconds: number, path = COOKIE_PATH) => ({
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
   sameSite: 'lax' as const,
-  path: COOKIE_PATH,
+  path,
   maxAge: maxAgeSeconds * 1000,
 });
 const clearCookie = (res: Response, name: string) => res.clearCookie(name, { ...cookieOptions(0), maxAge: undefined });
 
 /** Where the browser goes when Google sign-in can't finish. */
 const failed = (res: Response, reason = 'google') => res.redirect(303, `/login?error=${reason}`);
-/** Back to My account after "Link Google" there. */
-const linkResult = (res: Response, result: 'linked' | 'email' | 'taken' | 'failed') => res.redirect(303, `/account?google=${result}`);
+type AccountResult = 'linked' | 'email' | 'taken' | 'failed' | 'confirmed' | 'other' | 'unconfirmed';
+/** Back to My account after "Link Google" or "Confirm with Google" there. */
+const accountResult = (res: Response, result: AccountResult) => res.redirect(303, `/account?google=${result}`);
+
+/** What a signed-in player started from My account (kept in the signed state cookie), instead of a sign-in. */
+const accountActionSchema = z.object({ action: z.enum(['link', 'confirm']), userId: z.number().int() });
+type AccountAction = z.infer<typeof accountActionSchema>;
 
 function sameString(a: unknown, b: unknown): boolean {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || !a) return false;
   return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 
-/** Starts the flow: sets the signed state cookie and returns Google's address. `linkUserId`: link that signed-in
- * user's account instead of signing in. */
-function startGoogle(res: Response, config: { clientId: string }, linkUserId?: number): string {
+/** Starts the flow: sets the signed state cookie and returns Google's address. */
+function startGoogle(res: Response, config: { clientId: string }, account?: AccountAction): string {
   const state = crypto.randomBytes(32).toString('base64url');
   const verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-  res.cookie(STATE_COOKIE, signCookieValue({ state, verifier, ...(linkUserId !== undefined && { linkUserId }) }, 'google-state', STATE_TTL), cookieOptions(STATE_TTL));
+  res.cookie(STATE_COOKIE, signCookieValue({ state, verifier, ...account }, 'google-state', STATE_TTL), cookieOptions(STATE_TTL));
   const url = new URL(AUTH_URL);
   url.search = new URLSearchParams({
     client_id: config.clientId,
@@ -82,13 +88,16 @@ googleRouter.get('/google', (_req, res) => {
   res.redirect(303, startGoogle(res, config));
 });
 
-/** "Link Google" on My account. A POST (CSRF-checked) that answers with the address to open, so another site can't start it. */
-googleRouter.post('/google/link', requireAuth, (req, res) => {
-  const config = googleConfig();
-  if (!config) throw new NotFound();
-  if (req.user!.role === 'ADMIN') throw new Forbidden('Admin accounts sign in with their password, not Google.');
-  res.json({ url: startGoogle(res, config, req.user!.id) });
-});
+/** "Link Google" and "Confirm with Google" on My account. POSTs (CSRF-checked) that answer with the address to open, so
+ * another site can't start them. */
+for (const action of ['link', 'confirm'] as const) {
+  googleRouter.post(`/google/${action}`, requireAuth, (req, res) => {
+    const config = googleConfig();
+    if (!config) throw new NotFound();
+    if (req.user!.role === 'ADMIN') throw new Forbidden('Admin accounts sign in with their password, not Google.');
+    res.json({ url: startGoogle(res, config, { action, userId: req.user!.id }) });
+  });
+}
 
 const googleUserSchema = z.object({
   sub: z.string().min(1).max(255),
@@ -152,18 +161,39 @@ function sendLinkedNotice(user: { email: string; firstName: string | null }) {
  * opens no new session, and only the Google account with the same email is accepted. */
 async function finishLink(res: Response, userId: number, google: GoogleUser) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user || !canSignIn(user) || user.role === 'ADMIN') { linkResult(res, 'failed'); return; }
-  if (user.email.toLowerCase() !== google.email) { linkResult(res, 'email'); return; }
+  if (!user || !canSignIn(user) || user.role === 'ADMIN') { accountResult(res, 'failed'); return; }
+  if (user.email.toLowerCase() !== google.email) { accountResult(res, 'email'); return; }
   try {
     await prisma.oAuthAccount.create({ data: { userId, provider: PROVIDER, providerUserId: google.sub, email: google.email } });
   } catch (err) {
     // This Google account, or this user, is already linked.
-    if (isUniqueError(err)) { linkResult(res, 'taken'); return; }
+    if (isUniqueError(err)) { accountResult(res, 'taken'); return; }
     throw err;
   }
   sendLinkedNotice(user);
-  linkResult(res, 'linked');
+  accountResult(res, 'linked');
 }
+
+/** Second half of "Confirm with Google": the Google account linked to that user has just signed in, so this browser may
+ * set the first password or delete the account for 10 minutes. A copied session alone can't do this. */
+async function finishConfirm(res: Response, userId: number, google: GoogleUser) {
+  const link = await prisma.oAuthAccount.findUnique({
+    where: { provider_providerUserId: { provider: PROVIDER, providerUserId: google.sub } },
+    select: { userId: true },
+  });
+  if (link?.userId !== userId) { accountResult(res, 'other'); return; }
+  res.cookie(CONFIRMED_COOKIE, signCookieValue({ userId, sub: google.sub }, 'google-confirmed', CONFIRMED_TTL), cookieOptions(CONFIRMED_TTL, '/api/account'));
+  accountResult(res, 'confirmed');
+}
+
+/** Did this browser confirm with the Google account linked to this user in the last 10 minutes? */
+export function isGoogleConfirmed(req: Request, user: { id: number; oauthAccounts: { providerUserId: string }[] }): boolean {
+  const saved = verifyCookieValue(req.cookies?.[CONFIRMED_COOKIE], 'google-confirmed');
+  return saved?.userId === user.id && user.oauthAccounts.some((a) => a.providerUserId === saved.sub);
+}
+
+export const clearGoogleConfirmed = (res: Response) =>
+  res.clearCookie(CONFIRMED_COOKIE, { ...cookieOptions(0, '/api/account'), maxAge: undefined });
 
 googleRouter.get('/google/callback', async (req: Request, res: Response) => {
   const config = googleConfig();
@@ -171,8 +201,11 @@ googleRouter.get('/google/callback', async (req: Request, res: Response) => {
   const saved = verifyCookieValue(req.cookies?.[STATE_COOKIE], 'google-state');
   clearCookie(res, STATE_COOKIE);
   const code = typeof req.query.code === 'string' ? req.query.code : '';
-  const linkUserId = typeof saved?.linkUserId === 'number' ? saved.linkUserId : null;
-  const stop = () => (linkUserId === null ? failed(res) : linkResult(res, 'failed'));
+  const account = accountActionSchema.safeParse(saved).data;
+  const stop = () => {
+    if (account) accountResult(res, account.action === 'link' ? 'failed' : 'unconfirmed');
+    else failed(res);
+  };
   if (!saved || !code || code.length > 2048 || !sameString(req.query.state, saved.state) || typeof saved.verifier !== 'string') {
     stop();
     return;
@@ -189,8 +222,8 @@ googleRouter.get('/google/callback', async (req: Request, res: Response) => {
     stop();
     return;
   }
-  if (linkUserId !== null) {
-    await finishLink(res, linkUserId, google);
+  if (account) {
+    await (account.action === 'link' ? finishLink : finishConfirm)(res, account.userId, google);
     return;
   }
 
@@ -211,15 +244,18 @@ googleRouter.get('/google/callback', async (req: Request, res: Response) => {
     return;
   }
 
-  // 2. An account with this email: link it, if Google vouches for who holds the address today. If the account was
-  //    never verified, whoever registered it may not own the address, so their password and sessions go before Google
-  //    takes over. For any other address the player signs in with the password first (or resets it) and links on My account.
+  // Google doesn't vouch for who holds this address today: no linking and no sign-up through Google. The player signs in
+  // (or signs up, which emails the address) with a password and links Google on My account. Checked before the lookup,
+  // so the answer doesn't tell a former holder of the address whether it has an account.
+  if (!google.ownsEmail) { failed(res, 'google-link'); return; }
+
+  // 2. An account with this email: link it. If it was never verified, whoever registered it may not own the address,
+  //    so their password and sessions go before Google takes over.
   const existing = await prisma.user.findUnique({ where: { email: google.email } });
   if (existing) {
     if (existing.status !== 'ACTIVE') { failed(res); return; }
     // Admin accounts sign in with their password only: a Google session would also open the admin API.
     if (existing.role === 'ADMIN') { failed(res, 'google-admin'); return; }
-    if (!google.ownsEmail) { failed(res, 'google-link'); return; }
     const unverified = !existing.emailVerifiedAt;
     try {
       const [user] = await prisma.$transaction([

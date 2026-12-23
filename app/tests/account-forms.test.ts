@@ -22,6 +22,7 @@ const ACCOUNT: AccountView = {
   roundReminders: false,
   hasPassword: true,
   google: null,
+  googleConfirmed: false,
 };
 const TEAMS = [{ code: 'PAN', name: 'Panathinaikos' }];
 

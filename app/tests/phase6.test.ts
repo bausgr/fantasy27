@@ -305,6 +305,7 @@ describe('account: Round reminders', () => {
       roundReminders: false,
       hasPassword: true,
       google: null,
+      googleConfirmed: false,
     };
     const patches: unknown[] = [];
     server.use(
