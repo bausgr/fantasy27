@@ -91,7 +91,7 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
       <section aria-labelledby="classic-h" class="grid gap-3 min-w-0">
         <h2 id="classic-h" class="display font-bold text-xl uppercase tracking-wide">Classic fantasy</h2>
         <div class="min-h-[9.5rem] grid">
-          <div v-if="session.checked && session.user" class="grid gap-3">
+          <div v-if="session.checked && session.user" class="grid gap-3 content-start">
             <NuxtLink
               v-for="t in userteams.teams"
               :key="t.id"
@@ -109,9 +109,9 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
               </span>
               <span class="num text-2xl text-(--orange)" aria-hidden="true">→</span>
             </NuxtLink>
-            <CreateTeamLink v-if="userteams.list ? userteams.canCreate : userteams.error" class="slab bg-(--ink)/85 border-dashed hover:border-(--orange) px-5 py-5 flex flex-col gap-1">
+            <CreateTeamLink v-if="userteams.list ? userteams.canCreate : userteams.error" class="slab !bg-(--text) text-(--ink) border-dashed hover:!border-(--orange) px-5 py-2.5 flex flex-col gap-1">
               <span class="display font-bold text-2xl">+ Create team</span>
-              <span v-if="userteams.list" class="text-sm text-(--muted)">{{ userteams.teams.length }} of {{ userteams.maxTeams }} teams used.</span>
+              <span v-if="userteams.list" class="text-sm text-[#5c4a3d]">{{ userteams.teams.length }} of {{ userteams.maxTeams }} teams used.</span>
             </CreateTeamLink>
           </div>
           <div v-else-if="session.checked" class="slab bg-(--ink)/85 px-5 py-5">

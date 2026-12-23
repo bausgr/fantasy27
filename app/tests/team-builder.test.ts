@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h } from 'vue';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Evaluation, type Position, type Role } from '@shared/team-rules';
 import type { Market, MarketPlayer, TeamScores, UserteamState } from '@shared/userteams';
-import { resetGameState } from '~/composables/useGameState';
+import { resetGameState, useGameState } from '~/composables/useGameState';
 import TeamPage from '~/pages/team/[teamId].vue';
 import { server, url } from './setup';
 
@@ -35,6 +36,7 @@ function player(position: Position, price: number, over: Partial<MarketPlayer> =
     firstName: 'TEST',
     position,
     teamCode: CLUBS[id % CLUBS.length]!,
+    teamTag: CLUBS[id % CLUBS.length]!,
     teamName: 'Club',
     crestUrl: null,
     headshotUrl: null,
@@ -55,7 +57,7 @@ const G = Array.from({ length: 6 }, () => player('G', 8));
 const F = Array.from({ length: 6 }, () => player('F', 8));
 const C = Array.from({ length: 3 }, () => player('C', 8));
 const HC = Array.from({ length: 2 }, () => player('HC', 8));
-const MARKET: Market = { season: 'E2026', round: { number: 5, name: 'Round 5' }, fixtures: { OLY: [{ turn: 1, opponentCode: 'PAN', home: true }], PAN: [{ turn: 1, opponentCode: 'OLY', home: false }] }, players: [...G, ...F, ...C, ...HC] };
+const MARKET: Market = { season: 'E2026', round: { number: 5, name: 'Round 5' }, fixtures: { OLY: [{ turn: 1, opponentTag: 'PAN', home: true }], PAN: [{ turn: 1, opponentTag: 'OLY', home: false }] }, players: [...G, ...F, ...C, ...HC] };
 
 /** A full team in 2-2-1: G[0..3], F[0..3], C[0..1], HC[0]; slot 3 (a guard) is the 6th man. */
 function fullDraft(version: number): Draft {
@@ -160,6 +162,20 @@ function courtToken(id: number): Promise<HTMLElement> {
   });
 }
 
+/** Waits for the page's first game-state read: a status change is only noticed against an earlier one. */
+async function gameStateRead() {
+  const probe = render(
+    defineComponent({
+      setup() {
+        const { loaded } = useGameState();
+        return () => h('i', { 'data-testid': 'game-loaded' }, String(loaded.value));
+      },
+    }),
+  );
+  await waitFor(() => expect(screen.getByTestId('game-loaded').textContent).toBe('true'));
+  probe.unmount();
+}
+
 describe('team builder', () => {
   it('keeps Random team off until the market has loaded (it picks from the market)', async () => {
     show(state(), NO_SCORES, { marketDelayMs: 300 });
@@ -181,6 +197,13 @@ describe('team builder', () => {
     await user.click(await screen.findByRole('button', { name: `Buy Player${G[0]!.id} for 8.0 credits` }));
     const status = screen.getByRole('region', { name: 'Team status' });
     expect(within(status).getByText('92.0')).toBeTruthy();
+    expect(within(status).getByTestId('team-status').textContent).toBe('Trades open');
+    expect(screen.queryByRole('link', { name: '+ Create team' })).toBeNull();
+    // Unsaved changes turn Save on; an unfinished team is not sent, the page says what is missing.
+    expect(save.hasAttribute('disabled')).toBe(false);
+    await user.click(save);
+    expect(screen.getAllByText('Pick 10 players, a head coach and a captain to save.').length).toBeGreaterThan(1);
+    expect(saves).toHaveLength(0);
     expect(screen.getAllByRole('button', { name: `Sell Player${G[0]!.id} for 8.0 credits` }).length).toBeGreaterThan(0);
     await vi.waitFor(() => expect(drafts.at(-1)?.slots.some((s) => s.playerId === G[0]!.id)).toBe(true), { timeout: 3000 });
 
@@ -232,6 +255,73 @@ describe('team builder', () => {
     expect(events.indexOf('market')).toBeLessThan(events.indexOf('team answered'));
   });
 
+  it('shows the 6th man and the coach together, then the four bench players', async () => {
+    show(savedState());
+    const reserves = (await screen.findByRole('heading', { name: /6th man & coach/ })).parentElement!;
+    const bench = screen.getByRole('heading', { name: /^Bench/ }).parentElement!;
+    const slots = (el: HTMLElement) => [...el.querySelectorAll('[data-slot]')].map((x) => Number(x.getAttribute('data-slot')));
+    expect(slots(reserves)).toEqual([3, 11]);
+    expect(slots(bench)).toHaveLength(4);
+    expect(within(reserves).getByText('6th man')).toBeTruthy();
+    expect(within(reserves).getByText('Head coach')).toBeTruthy();
+    expect(within(bench).getAllByRole('button', { name: /^Sell / })).toHaveLength(4);
+  });
+
+  it('changes the formation from the menu, by mouse and by keyboard', async () => {
+    const user = userEvent.setup();
+    show(savedState());
+    const menu = await screen.findByRole('combobox', { name: 'Formation' });
+    expect(menu.textContent?.trim()).toBe('2-2-1');
+
+    await user.click(menu);
+    expect(screen.getByRole('option', { name: '2-2-1' }).getAttribute('aria-selected')).toBe('true');
+    await user.click(screen.getByRole('option', { name: '2-1-2' }));
+    expect(menu.textContent?.trim()).toBe('2-1-2');
+    expect(screen.queryByRole('listbox', { name: 'Formation' })).toBeNull();
+
+    await user.keyboard('{Enter}{ArrowDown}{Enter}');
+    expect(menu.textContent?.trim()).toBe('1-2-2');
+
+    await user.keyboard('{Enter}{End}{Escape}');
+    expect(screen.queryByRole('listbox', { name: 'Formation' })).toBeNull();
+    expect(menu.textContent?.trim()).toBe('1-2-2');
+  });
+
+  it('picks the captain from the CAP menu, which lists the starting five', async () => {
+    const user = userEvent.setup();
+    const { drafts } = show(savedState());
+    const menu = await screen.findByRole('combobox', { name: 'Captain' });
+
+    await user.click(menu);
+    const options = within(screen.getByRole('listbox', { name: 'Captain' })).getAllByRole('option');
+    expect(options).toHaveLength(5);
+    const next = options.find((o) => o.getAttribute('aria-selected') === 'false')!;
+    const id = Number(/(\d+)\s*$/.exec(next.textContent!)![1]);
+    await user.click(next);
+
+    expect(screen.queryByRole('listbox', { name: 'Captain' })).toBeNull();
+    expect(within(await courtToken(id)).getByLabelText('Captain')).toBeTruthy();
+    expect(screen.getAllByLabelText('Captain').filter((el) => el.closest('[data-slot]'))).toHaveLength(1);
+    await vi.waitFor(() => expect(drafts.at(-1)?.captainPlayerId).toBe(id));
+  });
+
+  it('opens the player card from the whole card, but not from ×', async () => {
+    const user = userEvent.setup();
+    show(savedState());
+    const token = await courtToken(G[0]!.id);
+    await user.click(within(token).getByTestId('token-plate'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const row = document.querySelector<HTMLElement>('li[data-slot="11"]')!;
+    await user.click(row);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
+
+    await user.click(within(row).getByRole('button', { name: /^Sell / }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getAllByText(/ sold\./).length).toBeGreaterThan(0);
+  });
+
   it('refuses a buy the credits cannot cover', async () => {
     const user = userEvent.setup();
     const expensive = player('C', 120);
@@ -265,6 +355,7 @@ describe('team builder', () => {
 
     // The card's Move to lists only the allowed places: other guards, the 6th man; never a forward's place.
     await user.click(screen.getAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` })[0]!);
+    await user.click(await screen.findByRole('button', { name: 'Substitute' }));
     expect(await screen.findByRole('heading', { name: 'Move to' })).toBeTruthy();
     const moves = screen.getAllByRole('button', { name: /swap with/ }).map((b) => b.textContent);
     expect(moves).toContain(`Bench G: swap with Player${G[3]!.id}`);
@@ -287,7 +378,10 @@ describe('team builder', () => {
     expect(await screen.findByText(/Game locked\./)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull();
     expect(document.querySelector('.token-grab')).toBeNull();
-    expect(screen.getByRole('button', { name: 'CAP' }).hasAttribute('disabled')).toBe(true);
+    // No × on the court, the bench or the coach.
+    expect(document.querySelectorAll('[data-slot]')).toHaveLength(11);
+    expect(document.querySelector('.sell-x')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Captain' }).hasAttribute('disabled')).toBe(true);
   });
 
   it('asks a team that was never saved to wait for trades to open', async () => {
@@ -416,6 +510,7 @@ describe('team builder, Phase 6', () => {
     show(savedState({ status: 'CHECK_LIVE_SCORES' }), lockedScores());
     expect(await screen.findByText(/Final scores being checked\./)).toBeTruthy();
     expect(document.querySelector('.token-grab')).toBeNull();
+    await gameStateRead();
 
     // Chris completes the Turn; the shared game state is read again (here: the tab comes back into view).
     server.use(
@@ -433,6 +528,7 @@ describe('team builder, Phase 6', () => {
     show(savedState({ status: 'SUBS_OPEN', draftsKept: false }));
     expect(await screen.findByText('Unsaved changes are lost if you leave this page.')).toBeTruthy();
     await user.click((await screen.findAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` }))[0]!);
+    await user.click(await screen.findByRole('button', { name: 'Substitute' }));
     await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
     expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
 
@@ -450,6 +546,7 @@ describe('team builder, Phase 6', () => {
     show(savedState({ status: 'SUBS_OPEN' }));
     await user.click((await screen.findAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` }))[0]!);
     server.use(http.put(url('/api/userteams/7/draft'), () => HttpResponse.json({ error: 'Your team was changed elsewhere. Reload it.' }, { status: 409 })));
+    await user.click(await screen.findByRole('button', { name: 'Substitute' }));
     await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
     expect((await screen.findAllByText('Your team changed on another page or device: your unsaved changes were dropped.', {}, { timeout: 3000 })).length).toBeGreaterThan(0);
   });
@@ -484,5 +581,57 @@ describe('team builder, Phase 6', () => {
     expect(await within(token as HTMLElement).findByText('away at')).toBeTruthy();
     expect(within(token as HTMLElement).getByText('T1')).toBeTruthy();
     expect(within(token as HTMLElement).getByText('OLY')).toBeTruthy();
+  });
+
+  it('makes a starter captain and sells him from his card, and buys from the players list', async () => {
+    const user = userEvent.setup();
+    show(savedState());
+    const open = async (id: number) => {
+      await user.click((await screen.findAllByRole('button', { name: new RegExp(`Test Player${id}[ ,]`) }))[0]!);
+      return screen.findByRole('dialog');
+    };
+    // My captain can be sold, not made captain again; a head coach has no Captain or Substitute.
+    let dialog = await open(G[0]!.id);
+    expect(within(dialog).queryByRole('button', { name: 'Captain' })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+    dialog = await open(HC[0]!.id);
+    expect(within(dialog).queryByRole('button', { name: /^(Captain|Substitute)$/ })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }));
+
+    dialog = await open(G[1]!.id);
+    await user.click(within(dialog).getByRole('button', { name: 'Captain' }));
+    expect(screen.getAllByText(`Player${G[1]!.id} is your captain.`).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    dialog = await open(G[1]!.id);
+    await user.click(within(dialog).getByRole('button', { name: 'Sell' }));
+    expect(screen.getAllByText(new RegExp(`^Player${G[1]!.id} sold\\.`)).length).toBeGreaterThan(0);
+
+    // In the players list: not mine, so the only action is Buy.
+    const row = (await screen.findByRole('button', { name: `Buy Player${G[5]!.id} for 8.0 credits` })).closest('li')!;
+    await user.click(within(row).getAllByRole('button')[0]!);
+    dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByRole('button', { name: /^(Captain|Substitute|Sell)$/ })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Buy for 8.0 credits' }));
+    expect(screen.getAllByText(new RegExp(`^Player${G[5]!.id} bought\\.`)).length).toBeGreaterThan(0);
+  });
+
+  it('offers no sale or purchase from a card while trades are closed', async () => {
+    const user = userEvent.setup();
+    show(savedState({ status: 'SUBS_OPEN' }));
+    const row = (await screen.findByRole('button', { name: `Buy Player${G[5]!.id} for 8.0 credits` })).closest('li')!;
+    await user.click(within(row).getAllByRole('button')[0]!);
+    expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Trades are closed' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('marks a bench player who is not Ready with the injury badge, not only by the colour of the line', async () => {
+    const hurt = { ...G[3]!, availabilityStatus: 'DOUBTFUL' as const, availability: 'Doubtful' };
+    const team = savedState();
+    show({ ...team, players: team.players.map((p) => (p.id === hurt.id ? hurt : p)) });
+
+    const button = await screen.findByRole('button', { name: new RegExp(`Test Player${hurt.id},.*Availability: Doubtful`) });
+    expect(within(button).getByTestId('injury-badge')).toBeTruthy();
+    const ready = screen.getByRole('button', { name: new RegExp(`Test Player${G[2]!.id},.*Availability: Ready`) });
+    expect(within(ready).queryByTestId('injury-badge')).toBeNull();
   });
 });

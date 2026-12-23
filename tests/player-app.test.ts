@@ -69,7 +69,9 @@ const settingsRow = (over: Record<string, unknown> = {}) => ({
   currentTurn: { id: 7, number: 1, lockAt: LOCK_AT, roundId: 3 },
   ...over,
 });
-const team = (code: string) => ({ code, name: `${code} Club`, abbreviatedName: code, crestUrl: `https://media-cdn.cortextech.io/${code}.png` });
+/** Only OLY has a TV code of its own here ("TVO"); the others fall back to the club's code. */
+const tv = (code: string) => (code === 'OLY' ? 'TVO' : null);
+const team = (code: string) => ({ code, tvCode: tv(code), name: `${code} Club`, abbreviatedName: code, crestUrl: `https://media-cdn.cortextech.io/${code}.png` });
 const stat = (over: Record<string, unknown>) => ({
   gameCode: 'E2026_150',
   playerCode: 'P1',
@@ -91,6 +93,7 @@ const stat = (over: Record<string, unknown>) => ({
   freeThrowsMade: 1,
   freeThrowsAttempted: 1,
   player: { name: 'DORSEY, TYLER' },
+  team: { code: 'OLY', tvCode: tv('OLY') },
   game: { homeScore: 80, awayScore: 70 },
   ...over,
 });
@@ -136,8 +139,8 @@ describe('GET /api/public/game-state', () => {
       round: { number: 16, name: 'Round 16', turnCount: 2 },
       turn: { number: 1, lockAt: LOCK_AT.toISOString(), confirmed: true },
       firstGame: {
-        home: { code: 'OLY', name: 'OLY Club', shortName: 'OLY', crestUrl: 'https://media-cdn.cortextech.io/OLY.png' },
-        away: { code: 'PAN', name: 'PAN Club', shortName: 'PAN', crestUrl: 'https://media-cdn.cortextech.io/PAN.png' },
+        home: { code: 'OLY', tag: 'TVO', name: 'OLY Club', shortName: 'OLY', crestUrl: 'https://media-cdn.cortextech.io/OLY.png' },
+        away: { code: 'PAN', tag: 'PAN', name: 'PAN Club', shortName: 'PAN', crestUrl: 'https://media-cdn.cortextech.io/PAN.png' },
         tipOffAt: LOCK_AT.toISOString(),
       },
       liveGames: 0,
@@ -193,7 +196,7 @@ describe('GET /api/public/home', () => {
         // PIR 10+5+3+2 −1 −1 −(2+1) −0 = 15; home won: 16.5
         stat({}),
         // Road side lost: PIR 4, no bonus.
-        stat({ playerCode: 'P2', teamCode: 'PAN', isHome: false, points: 4, totalRebounds: 0, assistances: 0, foulsReceived: 0, turnovers: 0, foulsCommited: 0, fieldGoalsMade2: 2, fieldGoalsAttempted2: 2, fieldGoalsMade3: 0, fieldGoalsAttempted3: 0, freeThrowsMade: 0, freeThrowsAttempted: 0, player: { name: 'SLOUKAS, KOSTAS' } }),
+        stat({ playerCode: 'P2', teamCode: 'PAN', isHome: false, points: 4, totalRebounds: 0, assistances: 0, foulsReceived: 0, turnovers: 0, foulsCommited: 0, fieldGoalsMade2: 2, fieldGoalsAttempted2: 2, fieldGoalsMade3: 0, fieldGoalsAttempted3: 0, freeThrowsMade: 0, freeThrowsAttempted: 0, player: { name: 'SLOUKAS, KOSTAS' }, team: { code: 'PAN', tvCode: null } }),
       ];
       if (where.gameCode.in.includes('E2026_149')) lines.push(stat({ gameCode: 'E2026_149', isHome: false, game: { homeScore: 90, awayScore: 70 } }));
       return lines;
@@ -220,8 +223,8 @@ describe('GET /api/public/home', () => {
     expect(body.leaders.night).toEqual({
       date: '2026-12-05',
       items: [
-        { playerCode: 'P1', surname: 'DORSEY', firstName: 'Tyler', teamCode: 'OLY', score: 16.5 },
-        { playerCode: 'P2', surname: 'SLOUKAS', firstName: 'Kostas', teamCode: 'PAN', score: 4 },
+        { playerCode: 'P1', surname: 'DORSEY', firstName: 'Tyler', teamTag: 'TVO', score: 16.5 },
+        { playerCode: 'P2', surname: 'SLOUKAS', firstName: 'Kostas', teamTag: 'PAN', score: 4 },
       ],
     });
     // Round 15: P1 also lost game 149 on the road (15, no bonus): 16.5 + 15.

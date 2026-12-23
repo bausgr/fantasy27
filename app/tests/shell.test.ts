@@ -73,6 +73,13 @@ describe('StatusStrip', () => {
     expect(screen.queryByRole('timer')).toBeNull();
   });
 
+  it('leaves the status out on the team page, which has its own', () => {
+    render(StatusStrip, { props: { state: state(), hideStatus: true } });
+
+    expect(screen.queryByTestId('status-label')).toBeNull();
+    expect(screen.getByRole('timer')).toBeTruthy();
+  });
+
   it('emits expired once when the countdown reaches zero', async () => {
     const lockAt = new Date(NOW.getTime() + 2000).toISOString();
     const { emitted } = render(StatusStrip, { props: { state: state({ turn: { number: 1, lockAt, confirmed: true } }) } });

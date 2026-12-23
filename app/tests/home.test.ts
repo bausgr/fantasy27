@@ -10,7 +10,7 @@ import { server, url } from './setup';
 
 const NOW = new Date('2026-12-15T15:00:00Z');
 const HOME: HomeData = { round: null, leaders: { night: null, round: null }, news: [] };
-const team = (code: string, name: string) => ({ code, name, shortName: name, crestUrl: null });
+const team = (code: string, name: string) => ({ code, tag: code, name, shortName: name, crestUrl: null });
 
 function gameState(over: Partial<GameState> = {}): GameState {
   return {

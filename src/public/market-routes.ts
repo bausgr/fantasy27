@@ -1,16 +1,17 @@
 // The market and the player card for the team builder (/api/public). Public sports data, no account data.
-// Market: f27:market:E:{season}, 60 s. Player card: f27:market:card:{season}:{code}, 10 min. Both are cleared
+// Market: f27:market:E:{season}, 60 s. Player card: f27:market:card:v2:{season}:{code}, 10 min. Both are cleared
 // (prefix market:) by admin writes to the game settings, game players, Rounds and Turns and by the builds.
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
+import { num } from '../game/fields.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
-import { baseScore, pirFromStats, round1, sideWon } from '../game/scoring.js';
+import { baseScore, coachScore, pirFromStats, round1, sideWon } from '../game/scoring.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { cached } from '../lib/cache.js';
 import { NotFound } from '../lib/errors.js';
 import { isAllowedImageUrl } from '../shared/images.js';
-import type { Market, MarketFixture, MarketPlayer, PlayerCard } from '../shared/userteams.js';
+import { teamTag, type CardGame, type CardTeam, type Market, type MarketFixture, type MarketPlayer, type PlayerCard } from '../shared/userteams.js';
 import { hotPlayerIds, playerSelect, toPlayerView } from '../userteams/state.js';
 
 export const marketRouter = Router();
@@ -19,9 +20,9 @@ const MARKET_TTL = 60;
 const CARD_TTL = 600;
 /** An unknown code is remembered briefly, so repeated misses don't reach the database. */
 const CARD_MISS_TTL = 60;
-const LAST_GAMES = 5;
 const NEXT_GAMES = 5;
 
+const tagSelect = { select: { code: true, tvCode: true } } as const;
 const pirSelect = {
   points: true,
   totalRebounds: true,
@@ -40,10 +41,9 @@ const pirSelect = {
   freeThrowsAttempted: true,
 } as const;
 
-
 /**
  * Average base score and games per player over the season's played games, in one aggregate query (the market
- * stays cheap without a cache). Same formula as src/game/scoring.ts: PIR (pirFromStats), plus 10% of |PIR| when
+ * stays cheap without a cache). Games he didn't play (no minutes) don't count, as on the Stats page. Same formula as src/game/scoring.ts: PIR (pirFromStats), plus 10% of |PIR| when
  * the player's side won (sideWon), rounded half away from zero to one decimal per game, then averaged and rounded
  * the same way. Postgres ROUND on numeric rounds halves away from zero, like round1().
  */
@@ -62,7 +62,7 @@ function seasonAverages(season: string) {
              END AS won
       FROM elg_player_game_stats s
       JOIN elg_games g ON g.game_code = s.game_code
-      WHERE g.season_code = ${season} AND g.played
+      WHERE g.season_code = ${season} AND g.played AND s.time_played > 0
     )
     SELECT player_code, COUNT(*)::int AS games,
            ROUND(AVG(ROUND(pir + CASE WHEN won THEN 0.1 * ABS(pir) ELSE 0 END, 1)), 1)::float8 AS avg_score
@@ -90,7 +90,7 @@ export async function loadMarket(): Promise<Market> {
       roundId
         ? prisma.turnGame.findMany({
             where: { turn: { roundId } },
-            select: { turn: { select: { number: true } }, game: { select: { homeCode: true, awayCode: true } } },
+            select: { turn: { select: { number: true } }, game: { select: { homeCode: true, awayCode: true, home: tagSelect, away: tagSelect } } },
           })
         : Promise.resolve([]),
       hotPlayerIds(season),
@@ -101,8 +101,8 @@ export async function loadMarket(): Promise<Market> {
 
     const fixtures: Record<string, MarketFixture[]> = {};
     for (const g of roundGames) {
-      (fixtures[g.game.homeCode] ??= []).push({ turn: g.turn.number, opponentCode: g.game.awayCode, home: true });
-      (fixtures[g.game.awayCode] ??= []).push({ turn: g.turn.number, opponentCode: g.game.homeCode, home: false });
+      (fixtures[g.game.homeCode] ??= []).push({ turn: g.turn.number, opponentTag: teamTag(g.game.away), home: true });
+      (fixtures[g.game.awayCode] ??= []).push({ turn: g.turn.number, opponentTag: teamTag(g.game.home), home: false });
     }
     for (const list of Object.values(fixtures)) list.sort((a, b) => a.turn - b.turn);
 
@@ -128,83 +128,184 @@ marketRouter.get('/market', async (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /players/:code/card: last 5 games, next 5 games, season averages.
+// GET /players/:code/card: the player pop-up. Every played game of his season (his line, or DNP), prices per
+// Round, averages, the next 5 games.
 // ---------------------------------------------------------------------------
 
 const codeParam = z.string().regex(/^[A-Z0-9]{1,20}$/);
-const teamSelect = { select: { code: true, name: true, abbreviatedName: true, crestUrl: true } } as const;
-const team = (t: { code: string; name: string; abbreviatedName: string | null; crestUrl: string | null }) => ({
+const teamSelect = { select: { code: true, tvCode: true, name: true, abbreviatedName: true, crestUrl: true } } as const;
+const team = (t: { code: string; tvCode: string | null; name: string; abbreviatedName: string | null; crestUrl: string | null }): CardTeam => ({
   code: t.code,
+  tag: teamTag(t),
   shortName: t.abbreviatedName ?? t.name,
   crestUrl: isAllowedImageUrl(t.crestUrl) ? t.crestUrl : null,
 });
 
+const clubGameSelect = {
+  gameCode: true,
+  gameday: true,
+  tipOffAt: true,
+  date: true,
+  confirmedDate: true,
+  confirmedTime: true,
+  played: true,
+  statsSyncedAt: true,
+  homeCode: true,
+  awayCode: true,
+  homeScore: true,
+  awayScore: true,
+  overtimes: true,
+  home: teamSelect,
+  away: teamSelect,
+  turnGame: { select: { outcome: true, turn: { select: { number: true } } } },
+} as const;
+
+/** Average score of the newest `count` games he played (all of them without a count). */
+function averageScore(games: readonly CardGame[], count?: number): number | null {
+  const scores = games.filter((g) => !g.dnp).slice(0, count);
+  return scores.length ? round1(scores.reduce((sum, g) => sum + g.score, 0) / scores.length) : null;
+}
+
+async function buildCard(season: string, code: string): Promise<PlayerCard | null> {
+  const player = await prisma.player.findFirst({
+    where: { competition: DEFAULT_COMPETITION, seasonCode: season, playerCode: code },
+    select: { ...playerSelect(season), initialValue: true },
+  });
+  if (!player) return null;
+  const coach = player.position === 'HC';
+  const [lines, stints, prices, hot] = await Promise.all([
+    coach
+      ? Promise.resolve([])
+      : prisma.elgPlayerGameStat.findMany({
+          where: { playerCode: code, game: { seasonCode: season, played: true } },
+          select: { gameCode: true, teamCode: true, isHome: true, startFive: true, timePlayed: true, ...pirSelect },
+        }),
+    coach
+      ? Promise.resolve([])
+      : prisma.elgSeasonRoster.findMany({
+          where: { seasonCode: season, playerCode: code, type: 'J' },
+          select: { teamCode: true, startDate: true, endDate: true },
+        }),
+    prisma.playerStatistic.findMany({
+      where: { playerId: player.id },
+      select: { priceBefore: true, priceChange: true, round: { select: { number: true } } },
+    }),
+    hotPlayerIds(season),
+  ]);
+  const clubs = [...new Set([player.teamCode, ...lines.map((l) => l.teamCode), ...stints.map((s) => s.teamCode)])];
+  const clubGames = await prisma.elgGame.findMany({
+    where: { seasonCode: season, OR: [{ homeCode: { in: clubs } }, { awayCode: { in: clubs } }] },
+    orderBy: [{ date: 'asc' }, { game: 'asc' }],
+    select: clubGameSelect,
+  });
+
+  const lineOf = new Map(lines.map((l) => [l.gameCode, l]));
+  const priceOf = new Map(prices.map((p) => [p.round.number, p]));
+  /** The club he was on the roster of that day, if it is one of the game's two. */
+  const rosterClub = (g: (typeof clubGames)[number]) =>
+    stints.find(
+      (s) => (s.teamCode === g.homeCode || s.teamCode === g.awayCode) && (!s.startDate || s.startDate <= g.date) && (!s.endDate || g.date < s.endDate),
+    )?.teamCode;
+
+  const games: CardGame[] = [];
+  for (const g of clubGames) {
+    if (!g.played) continue;
+    const line = lineOf.get(g.gameCode);
+    const club = coach ? player.teamCode : (line?.teamCode ?? rosterClub(g));
+    // Not his game, or its box score isn't stored yet (then nobody knows who played).
+    if (!club || (!coach && !line && !g.statsSyncedAt)) continue;
+    const home = line ? line.isHome : g.homeCode === club;
+    const dnp = !coach && (!line || line.timePlayed <= 0);
+    const won = sideWon(home, g.homeScore, g.awayScore);
+    const [teamScore, opponentScore] = home ? [g.homeScore, g.awayScore] : [g.awayScore, g.homeScore];
+    const pir = line && !dnp ? pirFromStats(line) : null;
+    const price = priceOf.get(g.gameday);
+    games.push({
+      gameCode: g.gameCode,
+      round: g.gameday,
+      turn: g.turnGame?.turn.number ?? null,
+      date: (g.tipOffAt ?? g.date).toISOString(),
+      home,
+      team: team(home ? g.home : g.away),
+      opponent: team(home ? g.away : g.home),
+      teamScore,
+      opponentScore,
+      won,
+      dnp,
+      score: coach ? coachScore(teamScore, opponentScore, g.overtimes) : pir === null ? 0 : baseScore(pir, won),
+      pir,
+      seconds: dnp || !line ? 0 : line.timePlayed,
+      starter: !dnp && line?.startFive === true,
+      stats:
+        dnp || !line
+          ? null
+          : {
+              points: line.points,
+              rebounds: line.totalRebounds,
+              assists: line.assistances,
+              steals: line.steals,
+              blocks: line.blocksFavour,
+              foulsDrawn: line.foulsReceived,
+              turnovers: line.turnovers,
+              blocksAgainst: line.blocksAgainst,
+              foulsCommitted: line.foulsCommited,
+              missedShots: line.fieldGoalsAttempted2 - line.fieldGoalsMade2 + (line.fieldGoalsAttempted3 - line.fieldGoalsMade3),
+              missedFreeThrows: line.freeThrowsAttempted - line.freeThrowsMade,
+            },
+      price: num(price?.priceBefore ?? null),
+      priceChange: num(price?.priceChange ?? null),
+    });
+  }
+  games.sort((a, b) => b.date.localeCompare(a.date) || b.round - a.round);
+
+  // A postponed game keeps its old date until the league sets a new one: not a next game before that.
+  const now = new Date();
+  const waitsForDate = (g: (typeof clubGames)[number]) => g.turnGame?.outcome === 'POSTPONED' && (g.tipOffAt ?? g.date) < now;
+  const view = toPlayerView(player);
+  const initialValue = num(player.initialValue);
+  return {
+    player: { ...view, hot: hot.has(player.id) },
+    gain: view.price !== null && initialValue !== null ? round1(view.price - initialValue) : null,
+    pickedPct: null,
+    averages: { games: games.filter((g) => !g.dnp).length, season: averageScore(games), last5: averageScore(games, 5), last10: averageScore(games, 10) },
+    games,
+    next: clubGames
+      .filter((g) => !g.played && g.turnGame?.outcome !== 'CANCELLED' && !waitsForDate(g) && (g.homeCode === player.teamCode || g.awayCode === player.teamCode))
+      .slice(0, NEXT_GAMES)
+      .map((g) => ({
+        gameCode: g.gameCode,
+        round: g.gameday,
+        date: (g.tipOffAt ?? g.date).toISOString(),
+        confirmed: g.confirmedDate && g.confirmedTime,
+        home: g.homeCode === player.teamCode,
+        opponent: team(g.homeCode === player.teamCode ? g.away : g.home),
+      })),
+  };
+}
+
+/** Share of saved teams holding him, as the players list counts it. Cached apart from the card, for 60 s. */
+function pickedPct(season: string, playerId: number): Promise<number> {
+  return cached(`market:picked:${season}:${playerId}`, MARKET_TTL, async () => {
+    const saved = { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null } };
+    const [holding, all] = await Promise.all([
+      prisma.userteamSlot.count({ where: { playerId, userteam: saved } }),
+      prisma.userteam.count({ where: saved }),
+    ]);
+    return all > 0 ? Math.round((holding / all) * 100) : 0;
+  });
+}
+
 marketRouter.get('/players/:code/card', async (req, res) => {
   const code = codeParam.safeParse(req.params.code);
   if (!code.success) throw new NotFound('Player not found.');
-  const settings = await loadGameSettings();
-  const season = settings.seasonCode;
+  const { seasonCode: season } = await loadGameSettings();
+  // v2: the shape changed, so a deploy never serves a copy of the old one.
   const card = await cached<PlayerCard | null>(
-    `market:card:${season}:${code.data}`,
+    `market:card:v2:${season}:${code.data}`,
     CARD_TTL,
-    async () => {
-      const player = await prisma.player.findFirst({
-        where: { competition: DEFAULT_COMPETITION, seasonCode: season, playerCode: code.data },
-        select: playerSelect(season),
-      });
-      if (!player) return null;
-      const [lines, upcoming, hot] = await Promise.all([
-        prisma.elgPlayerGameStat.findMany({
-          where: { playerCode: code.data, game: { seasonCode: season, played: true } },
-          select: {
-            isHome: true,
-            timePlayed: true,
-            ...pirSelect,
-            game: { select: { gameCode: true, tipOffAt: true, date: true, homeScore: true, awayScore: true, home: teamSelect, away: teamSelect } },
-          },
-        }),
-        prisma.elgGame.findMany({
-          where: { seasonCode: season, played: false, OR: [{ homeCode: player.teamCode }, { awayCode: player.teamCode }] },
-          orderBy: [{ date: 'asc' }, { game: 'asc' }],
-          take: NEXT_GAMES,
-          select: { gameCode: true, tipOffAt: true, date: true, gameday: true, homeCode: true, home: teamSelect, away: teamSelect },
-        }),
-        hotPlayerIds(season),
-      ]);
-      const played = lines
-        .map((l) => ({ l, when: (l.game.tipOffAt ?? l.game.date).valueOf() }))
-        .sort((a, b) => b.when - a.when)
-        .map(({ l }) => l);
-      const n = played.length;
-      const avg = (pick: (l: (typeof played)[number]) => number) => (n > 0 ? round1(played.reduce((s, l) => s + pick(l), 0) / n) : null);
-      return {
-        player: { ...toPlayerView(player), hot: hot.has(player.id) },
-        last: played.slice(0, LAST_GAMES).map((l) => ({
-          gameCode: l.game.gameCode,
-          date: (l.game.tipOffAt ?? l.game.date).toISOString(),
-          opponent: team(l.isHome ? l.game.away : l.game.home),
-          home: l.isHome,
-          score: baseScore(pirFromStats(l), sideWon(l.isHome, l.game.homeScore, l.game.awayScore)),
-        })),
-        next: upcoming.map((g) => ({
-          gameCode: g.gameCode,
-          date: (g.tipOffAt ?? g.date).toISOString(),
-          round: g.gameday,
-          opponent: team(g.homeCode === player.teamCode ? g.away : g.home),
-          home: g.homeCode === player.teamCode,
-        })),
-        averages: {
-          games: n,
-          points: avg((l) => l.points),
-          rebounds: avg((l) => l.totalRebounds),
-          assists: avg((l) => l.assistances),
-          minutes: avg((l) => l.timePlayed / 60),
-          score: avg((l) => baseScore(pirFromStats(l), sideWon(l.isHome, l.game.homeScore, l.game.awayScore))),
-        },
-      };
-    },
+    () => buildCard(season, code.data),
     (value) => (value !== null ? true : CARD_MISS_TTL),
   );
   if (!card) throw new NotFound('Player not found.');
-  res.json(card);
+  res.json({ ...card, pickedPct: card.player.position === 'HC' ? null : await pickedPct(season, card.player.id) } satisfies PlayerCard);
 });

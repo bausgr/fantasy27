@@ -116,7 +116,7 @@ defineExpose({ focusSearch });
           <PlayerPhoto :url="p.headshotUrl" :label="p.position" size="md" />
           <span class="min-w-0">
             <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate">{{ fullName(p) }}</span><HotBadge v-if="p.hot" small /></span>
-            <span class="block text-xs text-(--muted)">{{ p.teamCode }} · {{ fixtureLabel(market?.fixtures, p.teamCode) }}<template v-if="p.position !== 'HC'"> · picked by {{ p.pickedPct }}%</template></span>
+            <span class="block text-xs text-(--muted)">{{ p.teamTag }} · {{ fixtureLabel(market?.fixtures, p.teamCode) }}<template v-if="p.position !== 'HC'"> · picked by {{ p.pickedPct }}%</template></span>
             <span v-if="p.position !== 'HC'" class="block"><AvailabilityBar :status="p.availabilityStatus" :label="p.availability" /></span>
           </span>
         </button>

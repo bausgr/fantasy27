@@ -271,7 +271,7 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
             >
               <span v-if="c.key === 'pos'" class="display font-bold text-(--orange)">{{ r.player.position }}</span>
               <span v-else-if="c.key === 'club'" class="flex items-center gap-1.5">
-                <TeamCrest :code="r.player.club" :url="stats.clubs.get(r.player.club)?.crestUrl ?? null" size="w-5 h-5" />{{ clubTag(stats.clubs, r.player.club) }}
+                <TeamCrest :code="clubTag(stats.clubs, r.player.club)" :url="stats.clubs.get(r.player.club)?.crestUrl ?? null" size="w-5 h-5" />{{ clubTag(stats.clubs, r.player.club) }}
               </span>
               <template v-else-if="c.key === 'next'">
                 <template v-if="r.next">

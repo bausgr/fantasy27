@@ -16,12 +16,12 @@ export const STATUS_SHORT: Record<GameStatus, string> = {
   SUBS_OPEN: 'Subs open',
 };
 
-/** The strip colours from the mockup: orange, dark red, amber, yellow. */
+/** The strip colours: green, red, amber, yellow. */
 export const STATUS_TONE: Record<GameStatus, string> = {
-  TRADES_OPEN: 'bg-(--orange) text-(--on-orange)',
-  GAME_LOCKED: 'bg-[#4a1d16] text-[#ffd2c9]',
+  TRADES_OPEN: 'bg-[#7fd88f] text-[#0d2414]',
+  GAME_LOCKED: 'bg-[#c9302c] text-white',
   CHECK_LIVE_SCORES: 'bg-[#5a4011] text-[#ffe3a3]',
-  SUBS_OPEN: 'bg-[#f2d16b] text-(--on-orange)',
+  SUBS_OPEN: 'bg-[#f2d13c] text-[#2a1c00]',
 };
 
 /** Game locked and Check live scores: no team changes of any kind. */

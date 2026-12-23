@@ -8,7 +8,7 @@ import { loadGameSettings } from '../game/settings-routes.js';
 import { splitName } from '../public/game-routes.js';
 import { isAllowedImageUrl } from '../shared/images.js';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
-import type { TeamPlayerView } from '../shared/userteams.js';
+import { teamTag, type TeamPlayerView } from '../shared/userteams.js';
 import { NotFound } from '../lib/errors.js';
 import { cached } from '../lib/cache.js';
 import { effectiveStatus } from '../engine/status.js';
@@ -99,7 +99,7 @@ const playerSelect = (seasonCode: string) =>
     active: true,
     availabilityStatus: true,
     elgPlayer: { select: { name: true, rosters: { where: { seasonCode }, select: { teamCode: true, headshotUrl: true }, orderBy: { externalId: 'desc' } } } },
-    team: { select: { name: true, crestUrl: true } },
+    team: { select: { name: true, tvCode: true, crestUrl: true } },
   }) as const satisfies Prisma.PlayerSelect;
 
 type PlayerRow = Prisma.PlayerGetPayload<{ select: ReturnType<typeof playerSelect> }>;
@@ -112,6 +112,7 @@ export function toPlayerView(row: PlayerRow): TeamPlayerView {
     ...splitName(row.elgPlayer.name),
     position: row.position,
     teamCode: row.teamCode,
+    teamTag: teamTag({ code: row.teamCode, tvCode: row.team.tvCode }),
     teamName: row.team.name,
     crestUrl: isAllowedImageUrl(row.team.crestUrl) ? row.team.crestUrl : null,
     headshotUrl: isAllowedImageUrl(headshot) ? headshot : null,

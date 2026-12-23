@@ -388,7 +388,7 @@ describe('GET /api/public/rankings', () => {
     id,
     name: `Team ${id}`,
     user: { firstName: 'Nikos', lastName: `Galis${id}`, name: 'ng' },
-    favouriteTeam: { code: 'AAA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png' },
+    favouriteTeam: { code: 'AAA', tvCode: 'TVA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png' },
     ...over,
   });
   beforeEach(() => {
@@ -396,7 +396,7 @@ describe('GET /api/public/rankings', () => {
     m('userteam').count.mockResolvedValue(2);
     m('userteam').findMany.mockResolvedValue([
       { ...team(4), globalRank: 1, seasonScore: D(410.5) },
-      { ...team(9, { favouriteTeam: { code: 'BBB', crestUrl: 'https://evil.example.com/x.png' } }), globalRank: 2, seasonScore: D(398) },
+      { ...team(9, { favouriteTeam: { code: 'BBB', tvCode: null, crestUrl: 'https://evil.example.com/x.png' } }), globalRank: 2, seasonScore: D(398) },
     ]);
   });
 
@@ -404,8 +404,8 @@ describe('GET /api/public/rankings', () => {
     const body = await json<Record<string, unknown>>(await call('GET', '/api/public/rankings'));
     expect(body).toMatchObject({ scope: 'season', round: null, total: 2, page: 1, pageSize: 50, rounds: [{ number: 15 }, { number: 16 }] });
     expect(body.items).toEqual([
-      { rank: 1, teamId: 4, name: 'Team 4', ownerName: 'Nikos Galis4', favouriteTeamCode: 'AAA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png', score: 410.5 },
-      { rank: 2, teamId: 9, name: 'Team 9', ownerName: 'Nikos Galis9', favouriteTeamCode: 'BBB', crestUrl: null, score: 398 },
+      { rank: 1, teamId: 4, name: 'Team 4', ownerName: 'Nikos Galis4', favouriteTeamTag: 'TVA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png', score: 410.5 },
+      { rank: 2, teamId: 9, name: 'Team 9', ownerName: 'Nikos Galis9', favouriteTeamTag: 'BBB', crestUrl: null, score: 398 },
     ]);
     const args = m('userteam').findMany.mock.calls[0]![0];
     expect(args).toMatchObject({ where: { seasonCode: 'E2026', globalRank: { not: null } }, orderBy: { globalRank: 'asc' }, take: 50, skip: 0 });
