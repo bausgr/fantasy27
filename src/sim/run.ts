@@ -53,12 +53,16 @@ export interface SimReport {
   users: string[];
   passwordFile: string;
   seed: number;
+  /** Teams left to their owner: emptied by the reset, never played by the simulation. */
+  manual: string[];
 }
 
 export interface SimOptions {
   seed: number;
   /** Sync the season's games, results, rosters and box scores first. */
   sync: boolean;
+  /** Teams (ids) their owner plays: the reset empties them, then the simulation leaves them alone. */
+  manual?: number[];
   report: JobReport;
   /** Aborted (Ctrl+C): the run stops at the next step, puts everything back and fails. */
   signal?: AbortSignal;
@@ -91,6 +95,7 @@ export function simulationJob(
   options: {
     seed: number;
     sync: boolean;
+    manual?: number[];
     signal?: AbortSignal;
     onProgress?: (progress: number, message?: string) => void;
     onReport?: (report: SimReport) => void;
@@ -103,6 +108,7 @@ export function simulationJob(
     const report = await runSimulation(db, api, {
       seed: options.seed,
       sync: options.sync,
+      manual: options.manual,
       signal: options.signal,
       stillOurs: async () => {
         if (jobId === undefined) {
@@ -128,6 +134,15 @@ export async function runSimulation(db: Db, api: EuroleagueApi, options: SimOpti
   const settings = await db.gameSettings.findUnique({ where: { competition: DEFAULT_COMPETITION }, select: { seasonCode: true, maxPerClub: true } });
   if (!settings) throw new Error('There are no game settings yet.');
   const season = settings.seasonCode;
+  // Checked before anything is written.
+  const manualIds = [...new Set(options.manual ?? [])];
+  const manual = await db.userteam.findMany({
+    where: { id: { in: manualIds }, competition: DEFAULT_COMPETITION, seasonCode: season },
+    orderBy: { id: 'asc' },
+    select: { id: true, name: true },
+  });
+  const unknown = manualIds.filter((id) => !manual.some((t) => t.id === id));
+  if (unknown.length > 0) throw new Error(`There is no team ${unknown.join(', ')} in this season.`);
   const rand = createRandom(options.seed);
   const warnings: string[] = [];
   // Every step reports: a heartbeat for liveness.ts, and the place where a stop (Ctrl+C) takes effect.
@@ -210,7 +225,7 @@ export async function runSimulation(db: Db, api: EuroleagueApi, options: SimOpti
       managers ??= await ensureManagers(db, season, rand);
 
       // Open phase: every manager's team decides and saves, as a player would.
-      await openPhase(db, season, status, turn, managers, rand, rr, warn);
+      await openPhase(db, season, status, turn, managers, manualIds, rand, rr, warn);
       if (firstOfRound) rr.overClubLimit = await teamsOverClubLimit(db, season, settings.maxPerClub);
 
       // Where the real game stands: a played game without final stats.
@@ -265,6 +280,7 @@ export async function runSimulation(db: Db, api: EuroleagueApi, options: SimOpti
       users: managers?.emails ?? [],
       passwordFile: managers?.passwordFile ?? passwordFilePath(),
       seed: options.seed,
+      manual: manual.map((t) => t.name),
     };
   } catch (err) {
     if (err instanceof RunTakenOver) throw err;
@@ -285,13 +301,14 @@ export async function runSimulation(db: Db, api: EuroleagueApi, options: SimOpti
 
 const addIssue = (checks: string, issue: string) => (checks === 'OK' ? issue : `${checks}; ${issue}`);
 
-/** Every manager's team: decide with the shared rules, then save through the app's save code. */
+/** Every manager's team, except the ones their owner plays: decide with the shared rules, then save through the app's save code. */
 async function openPhase(
   db: Db,
   season: string,
   status: TeamStatus,
   turn: TurnRow,
   managers: Managers,
+  manualIds: number[],
   rand: Random,
   rr: SimRoundReport,
   warn: (message: string) => void,
@@ -304,7 +321,7 @@ async function openPhase(
   const byId = new Map(market.map((p) => [p.id, p]));
   const form = await loadForm(db, season, market);
   const teams = await db.userteam.findMany({
-    where: { competition: DEFAULT_COMPETITION, seasonCode: season, userId: { in: managers.users } },
+    where: { competition: DEFAULT_COMPETITION, seasonCode: season, userId: { in: managers.users }, id: { notIn: manualIds } },
     orderBy: { id: 'asc' },
     select: { id: true, userId: true, name: true },
   });

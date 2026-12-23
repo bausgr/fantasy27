@@ -30,7 +30,8 @@ Vercel (`src/sim/guard.ts`).
    ```
 
    Options: `-- --seed 31` (another random run; default 27, the same seed repeats the same decisions on the same
-   data), `-- --no-sync` (skip the sync), `-- --restore-times` (only put back the originals of a run that stopped
+   data), `-- --no-sync` (skip the sync), `-- --manual "Bausada1"` (a team Chris plays himself: the reset empties it,
+   then the simulation never touches it; repeat it for a second team), `-- --restore-times` (only put back the originals of a run that stopped
    halfway). A running `npm run dev` may stay up: its ticker waits while the "Season simulation" job runs.
 4. **Browse.** With `npm run dev`, sign in at http://localhost:3000 as any `sim01…sim10@example.com` (password in
    the file the report names, in the OS temp folder; never print it) or as admin.
@@ -63,7 +64,8 @@ is a bug), teams over the club limit (after a mid-season switch; allowed), check
 - A team can hold **more than 4 players of one club** after a switch: the rules let a team keep what it held.
 - A club's **coach row** keeps its id and price when the coach changes; only the name (player code) changes. In
   Rounds before the change the simulation shows the old coach on that row.
-- Users and teams are created once; later runs empty and refill the same 24 teams (inactive admins get none).
+- Users and teams are created once; later runs empty and refill the same teams. Every account that can sign in has two (not
+  inactive or unverified ones); teams given with `--manual` are emptied but not refilled.
 - After a **CLI run without Redis**, the running dev server still has its own copy of the game state and market
   for up to 60 s: reload the pages after a minute (a panel run clears it itself).
 

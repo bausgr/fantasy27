@@ -1,4 +1,4 @@
-// npm run sim [-- --seed 27] [-- --no-sync] [-- --restore-times]: the season simulation from the command line, as a
+// npm run sim [-- --seed 27] [-- --no-sync] [-- --manual "Team name"] [-- --restore-times]: the season simulation from the command line, as a
 // "Season simulation" job (so the ticker of a running dev server waits for it). Local databases only. See
 // src/sim/run.ts and the f27-season-sim skill.
 import { prisma as db } from './db.js';
@@ -8,13 +8,22 @@ import { DEFAULT_COMPETITION } from './game/rules.js';
 import { readJob, startJob } from './jobs/runner.js';
 import { DEFAULT_SEED, simulationAllowedHere, simulationJob, type SimReport } from './sim/run.js';
 import { clearDeadSimulation } from './sim/liveness.js';
+import { findTeamsByName } from './sim/managers.js';
 import { restoreOriginalState } from './sim/world.js';
 
-function parseArgs(argv: string[]): { seed: number; sync: boolean; restoreOnly: boolean } {
+function parseArgs(argv: string[]): { seed: number; sync: boolean; restoreOnly: boolean; manual: string[] } {
   const at = argv.indexOf('--seed');
   const seed = at >= 0 ? Number(argv[at + 1]) : DEFAULT_SEED;
   if (!Number.isInteger(seed) || seed < 0) throw new Error('--seed takes a whole number (0 or more).');
-  return { seed, sync: !argv.includes('--no-sync'), restoreOnly: argv.includes('--restore-times') };
+  // --manual "Name" (repeatable): a team its owner plays.
+  const manual: string[] = [];
+  argv.forEach((arg, i) => {
+    if (arg !== '--manual') return;
+    const name = argv[i + 1]?.trim();
+    if (!name || name.startsWith('--')) throw new Error('--manual takes a team name, for example --manual "Bausada1".');
+    manual.push(name);
+  });
+  return { manual, seed, sync: !argv.includes('--no-sync'), restoreOnly: argv.includes('--restore-times') };
 }
 
 function printReport(report: SimReport): void {
@@ -28,6 +37,7 @@ function printReport(report: SimReport): void {
   console.log(`\nEnded at Round ${report.endedAt.round} Turn ${report.endedAt.turn}, ${report.endedAt.status}. Seed ${report.seed}.`);
   if (report.departedAdded.length > 0) console.log(`Departed players added (inactive): ${report.departedAdded.join(', ')}`);
   if (report.unpriced.length > 0) console.log(`Without a price (enter them on the Missing prices page): ${report.unpriced.join('; ')}`);
+  if (report.manual.length > 0) console.log(`Left to their owner: ${report.manual.join(', ')}`);
   console.log(`Managers: ${report.users.join(', ')}`);
   console.log(`Sim users' password: in ${report.passwordFile}`);
   if (report.warnings.length > 0) {
@@ -54,6 +64,8 @@ async function main(): Promise<void> {
       return;
     }
 
+    const manual = await findTeamsByName(db, args.manual);
+
     // Ctrl+C: the run stops at its next step and puts everything back; a second Ctrl+C quits at once.
     const stop = new AbortController();
     process.on('SIGINT', () => {
@@ -70,6 +82,7 @@ async function main(): Promise<void> {
       simulationJob(db, engineApi(), {
         seed: args.seed,
         sync: args.sync,
+        manual,
         signal: stop.signal,
         onProgress: (progress, message) => {
           if (message) console.log(`[${String(progress).padStart(3)}%] ${message}`);
