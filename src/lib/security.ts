@@ -127,15 +127,19 @@ export function createLimiter(options: {
   key?: (req: Request) => string;
   /** Count only the requests that end with this status (e.g. 401 for a wrong password). */
   countStatus?: number;
+  /** Count only the requests whose finished response passes this test, where the status alone doesn't tell. */
+  countIf?: (res: Response) => boolean;
 }): RequestHandler {
+  const { countStatus } = options;
+  const counts = options.countIf ?? (countStatus === undefined ? undefined : (res: Response) => res.statusCode === countStatus);
   return rateLimit({
     windowMs: options.windowMs,
     limit: options.limit,
     ...(options.skip && { skip: options.skip }),
     ...(options.key && { keyGenerator: options.key }),
-    ...(options.countStatus !== undefined && {
+    ...(counts && {
       skipSuccessfulRequests: true,
-      requestWasSuccessful: (_req: Request, res: Response) => res.statusCode !== options.countStatus,
+      requestWasSuccessful: (_req: Request, res: Response) => !counts(res),
     }),
     store: limiterStore(options.name),
     standardHeaders: 'draft-7',

@@ -103,7 +103,7 @@ Pages at http://localhost:3000: `/signup` (four steps: account, about you, favou
 - Signing up with an email that already has an account sends that address an "already registered" email (with a reset link) instead, so the form never reveals which emails exist.
 - Changing or resetting the password signs out the other devices and sends a "password changed" email. Deleting the account needs the password (or typing `DELETE` for a Google-only account); admin accounts are deleted in the admin panel instead.
 - **Email**: with `BREVO_API_KEY` and `MAIL_FROM` set, emails go through Brevo. Without them, development prints each email (with its link) in the `[api ]` log; production refuses to start.
-- **Google**: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (redirect URI `<BASE_URL>/api/auth/google/callback`); the Google button stays hidden until both are set.
+- **Google**: set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (redirect URI `<BASE_URL>/api/auth/google/callback`); the Google button stays hidden until both are set. An existing account is linked on its first Google sign-in only for `@gmail.com` and Google Workspace addresses; any other player signs in with the password and uses **Link Google** on `/account` (same email only). The owner gets an email either way.
 - `BASE_URL` is the public address used in email links (default `http://localhost:3000` locally; `https://`, no trailing slash, in production).
 
 ## Admin panel

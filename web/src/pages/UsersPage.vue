@@ -137,7 +137,15 @@ async function confirmDelete() {
   <ModalDialog v-model:open="formOpen" :title="editing ? `Edit ${editing.name}` : 'Add user'" @submit="submit">
     <FormMessage :message="save.message.value" />
     <FormField v-model="form.name" label="Name" autocomplete="off" :error="save.errors.value['name']" required />
-    <FormField v-model="form.email" label="Email" type="email" autocomplete="off" :error="save.errors.value['email']" required />
+    <FormField
+      v-model="form.email"
+      label="Email"
+      type="email"
+      autocomplete="off"
+      :hint="editing ? 'A new email also unlinks Google sign-in.' : undefined"
+      :error="save.errors.value['email']"
+      required
+    />
     <div class="grid gap-4 sm:grid-cols-2">
       <FormField label="Role" :error="save.errors.value['role']">
         <template #default="{ id }">
@@ -161,7 +169,7 @@ async function confirmDelete() {
       label="Password"
       type="password"
       autocomplete="new-password"
-      :hint="editing ? 'Leave blank to keep the current password. A new password signs the user out everywhere.' : 'At least 10 characters, with a number, a capital and a lowercase letter, and a special character.'"
+      :hint="editing ? 'Leave blank to keep the current password. A new password, email, role or status signs the user out everywhere.' : 'At least 10 characters, with a number, a capital and a lowercase letter, and a special character.'"
       :error="save.errors.value['password']"
     />
     <template #actions>

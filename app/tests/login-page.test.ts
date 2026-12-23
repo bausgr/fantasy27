@@ -13,17 +13,19 @@ import { CSRF, server, url } from './setup';
 
 const USER = { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' };
 const navigateTo = vi.fn(async () => {});
+let query: Record<string, string> = {};
 
 // Nuxt helpers the page uses; the Nuxt runtime isn't loaded in these tests.
 beforeAll(() => {
   vi.stubGlobal('definePageMeta', () => {});
   vi.stubGlobal('useHead', () => {});
-  vi.stubGlobal('useRoute', () => ({ query: {} }));
+  vi.stubGlobal('useRoute', () => ({ query }));
   vi.stubGlobal('navigateTo', navigateTo);
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   navigateTo.mockClear();
+  query = {};
   document.cookie = `csrf_token=${CSRF}; path=/`;
   server.use(http.get(url('/api/public/config'), () => HttpResponse.json({ googleSignIn: false })));
 });
@@ -65,6 +67,12 @@ describe('sign-in page', () => {
     // Says nothing about whether this address has an account.
     expect(await screen.findByText('If that address still needs verifying, a new link is on its way.')).toBeTruthy();
     expect(resent).toEqual({ email: 'nikos@example.com' });
+  });
+
+  it('explains how to link Google when the email already has an account', async () => {
+    query = { error: 'google-link' };
+    await signIn(() => HttpResponse.json({ user: USER }));
+    expect(screen.getByText(/already has an account.*then link Google on My account/)).toBeTruthy();
   });
 
   it('shows only the error when sign-in fails for another reason', async () => {

@@ -13,6 +13,7 @@ definePageMeta({ middleware: 'signed-in' });
 useHead({ title: 'My account' });
 
 const api = useApi();
+const route = useRoute();
 const session = useSessionStore();
 const googleEnabled = useGoogleSignIn();
 const { teams } = useSeasonTeams();
@@ -21,10 +22,21 @@ const loadError = ref('');
 const optInStatus = ref('');
 const optInSaving = ref(false);
 const googleStatus = ref('');
+const linking = ref(false);
+/** Answers of the server after "Link Google" (`/account?google=…`). */
+const LINK_RESULTS: Record<string, string> = {
+  linked: 'Google linked.',
+  email: 'Not linked: that Google account has a different email.',
+  taken: 'Not linked: that Google account is already linked to an account.',
+  failed: 'Not linked. Try again.',
+};
 
 onMounted(async () => {
   try {
     account.value = await api<AccountView>('/api/account');
+    const result = String(route.query.google ?? '');
+    // After a later unlink and a reload the address still says "linked".
+    if (result !== 'linked' || account.value.google) googleStatus.value = LINK_RESULTS[result] ?? '';
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : 'Your account could not be loaded.';
   }
@@ -52,6 +64,18 @@ async function toggle(field: keyof typeof SWITCH_NAME, event: Event) {
     optInStatus.value = err instanceof Error ? err.message : 'Not saved. Try again.';
   } finally {
     optInSaving.value = false;
+  }
+}
+
+async function linkGoogle() {
+  googleStatus.value = '';
+  linking.value = true;
+  try {
+    const { url } = await api<{ url: string }>('/api/auth/google/link', { method: 'POST' });
+    await navigateTo(url, { external: true });
+  } catch (err) {
+    googleStatus.value = err instanceof Error ? err.message : 'Not linked. Try again.';
+    linking.value = false;
   }
 }
 
@@ -133,9 +157,11 @@ async function onDeleted() {
           </div>
           <p v-if="!account.hasPassword" id="unlink-why" class="text-sm text-(--muted) mt-3">Set a password first, so you can still sign in.</p>
         </template>
-        <p v-else class="text-(--muted)">
-          Not linked. To link it, sign out and choose “Continue with Google” with <strong class="text-(--text)">{{ account.email }}</strong>.
-        </p>
+        <p v-else-if="account.role === 'ADMIN'" class="text-(--muted)">Admin accounts sign in with their password, not Google.</p>
+        <div v-else class="flex flex-wrap items-center justify-between gap-4">
+          <p class="text-(--muted)">Not linked. Use the Google account for <strong class="text-(--text) break-words">{{ account.email }}</strong>.</p>
+          <button type="button" class="btn btn-ghost" :disabled="linking" @click="linkGoogle">{{ linking ? 'Opening Google…' : 'Link Google' }}</button>
+        </div>
         <p role="status" class="text-sm font-semibold mt-3 empty:hidden">{{ googleStatus }}</p>
       </section>
 

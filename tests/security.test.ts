@@ -323,6 +323,26 @@ describe('per-account sign-in limit', () => {
     }
   });
 
+  it('counts only the responses that pass countIf', async () => {
+    const express = (await import('express')).default;
+    const { createLimiter } = await import('../src/lib/security.js');
+    const app = express();
+    app.post('/check', createLimiter({ name: 'count-if-test', windowMs: 60_000, limit: 2, countIf: (res) => res.locals.wrong === true }), (req, res) => {
+      res.locals.wrong = req.query['wrong'] === '1';
+      res.status(400).json({});
+    });
+    const s = app.listen(0);
+    await new Promise((resolve) => s.once('listening', resolve));
+    const check = async (query: string) => (await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}/check${query}`, { method: 'POST' })).status;
+    try {
+      for (let i = 0; i < 4; i++) expect(await check('')).toBe(400);
+      for (let i = 0; i < 2; i++) expect(await check('?wrong=1')).toBe(400);
+      expect(await check('')).toBe(429);
+    } finally {
+      await stop(s);
+    }
+  });
+
   it('keys by a SHA-256 hash, never the email itself', async () => {
     const { accountLimitKey } = await import('../src/lib/security.js');
     const key = accountLimitKey({ body: { email: ' A@X.gr' } } as never);

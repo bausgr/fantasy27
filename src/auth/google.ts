@@ -2,14 +2,18 @@
 // Off (404) until GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set.
 import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
+import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { baseUrl } from '../lib/app-url.js';
-import { AppError, Conflict, NotFound, Validation, parseOrThrow } from '../lib/errors.js';
+import { runInBackground } from '../lib/background.js';
+import { sendEmail } from '../lib/email/index.js';
+import { AppError, Conflict, Forbidden, NotFound, Validation, parseOrThrow } from '../lib/errors.js';
 import { isUniqueError } from '../lib/http.js';
 import { googleCompleteSchema } from '../shared/accounts.js';
+import { requireAuth } from './middleware.js';
 import { isSeasonTeam } from './season.js';
-import { revokeAllSessions, startSession } from './session.js';
+import { canSignIn, revokeAllSessions, startSession } from './session.js';
 import { signCookieValue, verifyCookieValue } from './tokens.js';
 
 export const googleRouter = Router();
@@ -43,19 +47,21 @@ const clearCookie = (res: Response, name: string) => res.clearCookie(name, { ...
 
 /** Where the browser goes when Google sign-in can't finish. */
 const failed = (res: Response, reason = 'google') => res.redirect(303, `/login?error=${reason}`);
+/** Back to My account after "Link Google" there. */
+const linkResult = (res: Response, result: 'linked' | 'email' | 'taken' | 'failed') => res.redirect(303, `/account?google=${result}`);
 
 function sameString(a: unknown, b: unknown): boolean {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length || !a) return false;
   return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 
-googleRouter.get('/google', (_req, res) => {
-  const config = googleConfig();
-  if (!config) throw new NotFound();
+/** Starts the flow: sets the signed state cookie and returns Google's address. `linkUserId`: link that signed-in
+ * user's account instead of signing in. */
+function startGoogle(res: Response, config: { clientId: string }, linkUserId?: number): string {
   const state = crypto.randomBytes(32).toString('base64url');
   const verifier = crypto.randomBytes(32).toString('base64url');
   const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
-  res.cookie(STATE_COOKIE, signCookieValue({ state, verifier }, 'google-state', STATE_TTL), cookieOptions(STATE_TTL));
+  res.cookie(STATE_COOKIE, signCookieValue({ state, verifier, ...(linkUserId !== undefined && { linkUserId }) }, 'google-state', STATE_TTL), cookieOptions(STATE_TTL));
   const url = new URL(AUTH_URL);
   url.search = new URLSearchParams({
     client_id: config.clientId,
@@ -67,7 +73,21 @@ googleRouter.get('/google', (_req, res) => {
     code_challenge_method: 'S256',
     prompt: 'select_account',
   }).toString();
-  res.redirect(303, url.toString());
+  return url.toString();
+}
+
+googleRouter.get('/google', (_req, res) => {
+  const config = googleConfig();
+  if (!config) throw new NotFound();
+  res.redirect(303, startGoogle(res, config));
+});
+
+/** "Link Google" on My account. A POST (CSRF-checked) that answers with the address to open, so another site can't start it. */
+googleRouter.post('/google/link', requireAuth, (req, res) => {
+  const config = googleConfig();
+  if (!config) throw new NotFound();
+  if (req.user!.role === 'ADMIN') throw new Forbidden('Admin accounts sign in with their password, not Google.');
+  res.json({ url: startGoogle(res, config, req.user!.id) });
 });
 
 const googleUserSchema = z.object({
@@ -77,7 +97,20 @@ const googleUserSchema = z.object({
   given_name: z.string().max(200).optional(),
   family_name: z.string().max(200).optional(),
 });
-type GoogleUser = z.infer<typeof googleUserSchema>;
+type GoogleUser = z.infer<typeof googleUserSchema> & {
+  /** Google vouches that this person holds the address today: Gmail, or a Google Workspace account. For any other
+   * address `email_verified` only says it was checked once, maybe before the mailbox changed hands. */
+  ownsEmail: boolean;
+};
+
+/** Does the ID token carry a Workspace domain (`hd`)? It comes straight from Google over TLS, in exchange for our client
+ * secret, so its signature needs no check (OpenID Connect Core 3.1.3.7); who it is for and about does. */
+function isWorkspaceAccount(idToken: unknown, clientId: string, sub: string): boolean {
+  const claims = typeof idToken === 'string' ? jwt.decode(idToken) : null;
+  if (!claims || typeof claims === 'string') return false;
+  const fromGoogle = claims.iss === 'https://accounts.google.com' || claims.iss === 'accounts.google.com';
+  return fromGoogle && claims.aud === clientId && claims.sub === sub && typeof claims.hd === 'string' && claims.hd !== '';
+}
 
 /** Code → tokens → userinfo, both over TLS straight from Google. Null on any failure. */
 async function fetchGoogleUser(code: string, verifier: string, config: { clientId: string; clientSecret: string }): Promise<GoogleUser | null> {
@@ -95,7 +128,7 @@ async function fetchGoogleUser(code: string, verifier: string, config: { clientI
     signal: AbortSignal.timeout(10_000),
   });
   if (!tokenRes.ok) return null;
-  const { access_token: accessToken } = (await tokenRes.json()) as { access_token?: unknown };
+  const { access_token: accessToken, id_token: idToken } = (await tokenRes.json()) as { access_token?: unknown; id_token?: unknown };
   if (typeof accessToken !== 'string') return null;
   const infoRes = await fetch(USERINFO_URL, {
     headers: { authorization: `Bearer ${accessToken}`, accept: 'application/json' },
@@ -103,7 +136,33 @@ async function fetchGoogleUser(code: string, verifier: string, config: { clientI
   });
   if (!infoRes.ok) return null;
   const parsed = googleUserSchema.safeParse(await infoRes.json());
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) return null;
+  const { email, sub } = parsed.data;
+  return { ...parsed.data, ownsEmail: email.endsWith('@gmail.com') || isWorkspaceAccount(idToken, config.clientId, sub) };
+}
+
+/** Tells the owner that Google now opens their account. */
+function sendLinkedNotice(user: { email: string; firstName: string | null }) {
+  void runInBackground('Google linked notice', () =>
+    sendEmail({ to: user.email, template: 'google-linked', data: { firstName: user.firstName ?? '', link: `${baseUrl()}/account` } }),
+  );
+}
+
+/** Second half of "Link Google" on My account. The state cookie names the user who started it while signed in, so it
+ * opens no new session, and only the Google account with the same email is accepted. */
+async function finishLink(res: Response, userId: number, google: GoogleUser) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !canSignIn(user) || user.role === 'ADMIN') { linkResult(res, 'failed'); return; }
+  if (user.email.toLowerCase() !== google.email) { linkResult(res, 'email'); return; }
+  try {
+    await prisma.oAuthAccount.create({ data: { userId, provider: PROVIDER, providerUserId: google.sub, email: google.email } });
+  } catch (err) {
+    // This Google account, or this user, is already linked.
+    if (isUniqueError(err)) { linkResult(res, 'taken'); return; }
+    throw err;
+  }
+  sendLinkedNotice(user);
+  linkResult(res, 'linked');
 }
 
 googleRouter.get('/google/callback', async (req: Request, res: Response) => {
@@ -112,8 +171,10 @@ googleRouter.get('/google/callback', async (req: Request, res: Response) => {
   const saved = verifyCookieValue(req.cookies?.[STATE_COOKIE], 'google-state');
   clearCookie(res, STATE_COOKIE);
   const code = typeof req.query.code === 'string' ? req.query.code : '';
+  const linkUserId = typeof saved?.linkUserId === 'number' ? saved.linkUserId : null;
+  const stop = () => (linkUserId === null ? failed(res) : linkResult(res, 'failed'));
   if (!saved || !code || code.length > 2048 || !sameString(req.query.state, saved.state) || typeof saved.verifier !== 'string') {
-    failed(res);
+    stop();
     return;
   }
 
@@ -125,7 +186,11 @@ googleRouter.get('/google/callback', async (req: Request, res: Response) => {
     google = null;
   }
   if (!google) {
-    failed(res);
+    stop();
+    return;
+  }
+  if (linkUserId !== null) {
+    await finishLink(res, linkUserId, google);
     return;
   }
 
@@ -146,13 +211,15 @@ googleRouter.get('/google/callback', async (req: Request, res: Response) => {
     return;
   }
 
-  // 2. An account with this email: link it. If it was never verified, whoever registered it may not own
-  //    the address, so their password and sessions go before Google takes over.
+  // 2. An account with this email: link it, if Google vouches for who holds the address today. If the account was
+  //    never verified, whoever registered it may not own the address, so their password and sessions go before Google
+  //    takes over. For any other address the player signs in with the password first (or resets it) and links on My account.
   const existing = await prisma.user.findUnique({ where: { email: google.email } });
   if (existing) {
     if (existing.status !== 'ACTIVE') { failed(res); return; }
     // Admin accounts sign in with their password only: a Google session would also open the admin API.
     if (existing.role === 'ADMIN') { failed(res, 'google-admin'); return; }
+    if (!google.ownsEmail) { failed(res, 'google-link'); return; }
     const unverified = !existing.emailVerifiedAt;
     try {
       const [user] = await prisma.$transaction([
@@ -164,6 +231,7 @@ googleRouter.get('/google/callback', async (req: Request, res: Response) => {
         ...(unverified ? [prisma.emailToken.deleteMany({ where: { userId: existing.id } })] : []),
       ]);
       if (unverified) await revokeAllSessions(existing.id);
+      sendLinkedNotice(existing);
       await startSession(res, user);
       res.redirect(303, '/welcome');
     } catch (err) {
