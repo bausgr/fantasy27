@@ -4,7 +4,8 @@
 // later tick runs while this one is still sending. The tick only claims a batch (inside its advisory lock); the
 // emails go out after the tick's transaction, within a time budget, so a slow or failing Brevo never holds up the
 // lock, the live polls or Check live scores. An email that couldn't be sent gives its row back (with the rest of the
-// batch), and reminders pause for a few minutes before a later tick tries those users again (until the lock).
+// batch), and reminders pause for a few minutes before a later tick tries those users again (until the lock). An
+// address Brevo refuses keeps its row and is skipped, so it can't hold up the users after it.
 import type { Db, DbClient } from '../db.js';
 import { DEFAULT_COMPETITION, TURN_TIME_ZONE } from '../game/rules.js';
 import { baseUrl } from '../lib/app-url.js';
@@ -85,7 +86,9 @@ export async function claimRoundReminders(db: DbClient, now: Date = new Date(), 
 
 /**
  * Sends a claimed batch, one email at a time, for at most `budgetMs`. On the first failed send it stops: that user
- * and the ones not reached get their log rows back, and reminders pause for REMINDER_PAUSE_MS. Returns emails sent.
+ * and the ones not reached get their log rows back, and reminders pause for REMINDER_PAUSE_MS. A refused address is
+ * skipped for this Round, but only if another email in the batch went out: when none did, the sender may be what
+ * Brevo refuses, so those users go back too and reminders pause. Returns emails sent.
  */
 export async function deliverRoundReminders(
   db: Db,
@@ -96,22 +99,30 @@ export async function deliverRoundReminders(
   const origin = baseUrl();
   const startedAt = clock();
   let sent = 0;
+  const refused: number[] = [];
+  // Users whose log rows go back, so a later tick tries them again.
+  const unsent = new Set(batch.users.map((u) => u.id));
   for (const user of batch.users) {
     if (clock() - startedAt >= budgetMs) break;
-    const ok = await sendEmail({
+    const result = await sendEmail({
       to: user.email,
       template: 'round-reminder',
       data: { firstName: user.firstName ?? '', roundName: batch.roundName, deadline: batch.deadline, link: `${origin}/team`, settingsLink: `${origin}/account` },
     });
-    if (ok === false) {
+    if (result === 'failed') {
       pausedUntil = Date.now() + REMINDER_PAUSE_MS;
       break;
     }
+    if (result === 'refused') {
+      refused.push(user.id);
+      continue;
+    }
+    unsent.delete(user.id);
     sent += 1;
   }
-  // Not sent (Brevo down, or out of time): their rows go back, so a later tick tries them again.
-  const unsent = batch.users.slice(sent).map((u) => u.id);
-  if (unsent.length > 0) await db.roundReminderLog.deleteMany({ where: { roundId: batch.roundId, userId: { in: unsent } } });
+  if (sent > 0) for (const id of refused) unsent.delete(id);
+  else if (refused.length > 0) pausedUntil = Date.now() + REMINDER_PAUSE_MS;
+  if (unsent.size > 0) await db.roundReminderLog.deleteMany({ where: { roundId: batch.roundId, userId: { in: [...unsent] } } });
   return sent;
 }
 
