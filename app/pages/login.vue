@@ -23,8 +23,9 @@ const remember = ref(false);
 const errors = ref<FieldErrors>({});
 const formError = ref('');
 const busy = ref(false);
-/** Set after a correct password on an account whose email isn't verified yet. */
-const unverified = ref('');
+/** The email of a refused sign-in. The API doesn't say why (that would tell which emails have an account), so the
+ * note about verifying shows after every refusal. */
+const refusedEmail = ref('');
 const resent = ref('');
 
 const NOTICES: Record<string, string> = {
@@ -45,7 +46,7 @@ async function fail(found: FieldErrors) {
 async function onSubmit() {
   errors.value = {};
   formError.value = '';
-  unverified.value = '';
+  refusedEmail.value = '';
   resent.value = '';
   const found: FieldErrors = {};
   const parsedEmail = emailOnlySchema.safeParse({ email: email.value });
@@ -63,8 +64,8 @@ async function onSubmit() {
     session.signedIn(res.user);
     await navigateTo(safeNext(route.query.next));
   } catch (err) {
-    if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') unverified.value = parsedEmail.data!.email;
-    else formError.value = err instanceof Error ? err.message : 'Something went wrong. Try again.';
+    formError.value = err instanceof Error ? err.message : 'Something went wrong. Try again.';
+    if (err instanceof ApiError && err.status === 401) refusedEmail.value = parsedEmail.data!.email;
   } finally {
     busy.value = false;
   }
@@ -73,8 +74,8 @@ async function onSubmit() {
 async function resend() {
   resent.value = '';
   try {
-    await api('/api/auth/resend-verification', { method: 'POST', body: { email: unverified.value } });
-    resent.value = 'A new verification link is on its way.';
+    await api('/api/auth/resend-verification', { method: 'POST', body: { email: refusedEmail.value } });
+    resent.value = 'If that address still needs verifying, a new link is on its way.';
   } catch (err) {
     resent.value = err instanceof Error ? err.message : 'Something went wrong. Try again.';
   }
@@ -92,12 +93,9 @@ async function resend() {
     </nav>
     <form ref="form" class="grid gap-4" novalidate aria-labelledby="login-title" @submit.prevent="onSubmit">
       <FormAlert :message="formError" />
-      <StatusNote v-if="unverified">
-        <p class="font-semibold">Verify your email first.</p>
-        <p class="text-(--muted)">
-          Open the link we sent to {{ unverified }}.
-          <button type="button" class="underline underline-offset-4 text-(--text) cursor-pointer min-h-8" @click="resend">Send it again</button>
-        </p>
+      <StatusNote v-if="refusedEmail">
+        <p>Just signed up? Verify your email first, with the link we sent you.</p>
+        <button type="button" class="underline underline-offset-4 cursor-pointer min-h-8" @click="resend">Send the link again</button>
         <p v-if="resent" class="mt-1">{{ resent }}</p>
       </StatusNote>
       <FormField id="email" v-slot="{ describedBy, invalid }" label="Email" :error="errors.email">

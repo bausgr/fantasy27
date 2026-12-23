@@ -63,14 +63,11 @@ authRouter.post('/login', async (req, res) => {
   // Always run argon2 (against a dummy hash if needed) so response time doesn't reveal which emails exist.
   // Google-only accounts have no password hash, so they get the same generic error.
   const passwordOk = await verify(user?.passwordHash ?? (await dummyHash()), password);
-  // Same message for unknown email, wrong password, or a user who may not sign in (here).
-  if (!user || !passwordOk || user.status !== 'ACTIVE' || (area === 'admin' && user.role !== 'ADMIN')) {
+  // Same answer for unknown email, wrong password, or a user who may not sign in (here). Also for an unverified
+  // account with the right password: anyone can sign up with someone's email and then sign in, so an answer of its
+  // own would tell whether that email already had an account. The sign-in page explains verifying after any 401.
+  if (!user || !passwordOk || !canSignIn(user) || (area === 'admin' && user.role !== 'ADMIN')) {
     res.status(401).json({ error: INVALID_LOGIN });
-    return;
-  }
-  // Only after the right password: an unverified account learns it must verify first.
-  if (!user.emailVerifiedAt) {
-    res.status(403).json({ error: 'Verify your email first. Open the link we sent you.', code: 'EMAIL_NOT_VERIFIED' });
     return;
   }
 

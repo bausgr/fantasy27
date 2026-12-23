@@ -6,8 +6,8 @@ import { newVerifyToken } from './db.js';
 import { checkA11y, signInPlayer, watchErrors } from './helpers.js';
 
 test('sign up, verify, sign out and sign in again @desktop-only', async ({ page }, testInfo) => {
-  // 403: signing in before verifying, on purpose.
-  const noErrors = watchErrors(page, ['403 POST /api/auth/login']);
+  // 401: signing in before verifying, on purpose.
+  const noErrors = watchErrors(page, ['401 POST /api/auth/login']);
   const email = `${SIGNUP_EMAIL_PREFIX}${Date.now()}@example.com`;
 
   await page.goto('/signup');
@@ -33,9 +33,11 @@ test('sign up, verify, sign out and sign in again @desktop-only', async ({ page 
   await page.getByRole('button', { name: 'Finish' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Check your email' })).toBeVisible();
 
-  // Not verified yet: the right password gets the "verify first" answer.
+  // Not verified yet: the right password gets the same answer as a wrong one, with the note about verifying.
   await signInPlayer(page, email);
+  await expect(page.getByText('Incorrect email or password.')).toBeVisible();
   await expect(page.getByText(/Verify your email first/)).toBeVisible();
+  await checkA11y(page, testInfo, 'login-failed');
 
   await page.goto(`/verify?token=${await newVerifyToken(email)}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Email verified' })).toBeVisible();

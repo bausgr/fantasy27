@@ -65,7 +65,7 @@ describe('verify page', () => {
   });
 
   it('in another browser, asks for a password with the one-time token and signs in once it is saved', async () => {
-    answerVerify(() => HttpResponse.json({ verified: true, resetToken: RESET }));
+    answerVerify(() => HttpResponse.json({ verified: true, resetToken: RESET, email: 'nikos@example.com' }));
     let reset: unknown;
     server.use(
       http.post(url('/api/auth/reset'), async ({ request }) => {
@@ -77,6 +77,8 @@ describe('verify page', () => {
     const session = show();
 
     expect(await screen.findByText(/choose your password now/)).toBeTruthy();
+    // Whose account it is: the link may be somebody else's, passed on to take the account back later.
+    expect(screen.getByText(/This account belongs to/).textContent).toMatch(/nikos@example\.com.*Not your address\? Close this page/s);
     expect(session.user).toBeNull();
     expect(screen.getByRole('form', { name: 'Email verified' })).toBeTruthy();
 
@@ -95,7 +97,7 @@ describe('verify page', () => {
   });
 
   it('offers sign-in when the set-password token has run out, or none was given', async () => {
-    answerVerify(() => HttpResponse.json({ verified: true, resetToken: RESET }));
+    answerVerify(() => HttpResponse.json({ verified: true, resetToken: RESET, email: 'nikos@example.com' }));
     server.use(http.post(url('/api/auth/reset'), () => HttpResponse.json({ error: 'This link no longer works.' }, { status: 400 })));
     const user = userEvent.setup();
     show();
