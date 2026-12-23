@@ -45,11 +45,8 @@ const turnText = computed(() =>
       </h2>
       <p v-if="total !== null" class="num text-4xl text-(--orange)" data-testid="turn-total">{{ formatScore(total) }}</p>
     </div>
-    <p v-if="!current" class="text-(--muted)">
-      Points show here once {{ scores.round ? `Turn 1 of Round ${scores.round.number}` : 'the next Turn' }} locks.
-    </p>
     <!-- Scrolls sideways on phones: focusable and named, so keyboard users can scroll it too (WCAG 2.1.1). -->
-    <div v-else class="slab relative overflow-x-auto" tabindex="0" role="region" :aria-label="`${heading}, points per player`" data-testid="score-scroll">
+    <div v-if="current" class="slab relative overflow-x-auto" tabindex="0" role="region" :aria-label="`${heading}, points per player`" data-testid="score-scroll">
       <table class="w-full text-sm">
         <caption class="sr-only">{{ heading }}: points per player</caption>
         <thead>
@@ -87,10 +84,9 @@ const turnText = computed(() =>
       <span v-if="turnText" class="text-(--muted)"> ({{ turnText }})</span>
     </p>
     <p v-if="anyEarlier" class="text-xs text-(--muted) mt-2">T1: points from an earlier Turn of this Round. They count in the Round, not in this Turn's total.</p>
-    <p class="text-xs text-(--muted) mt-2">
+    <p v-if="live || checking" class="text-xs text-(--muted) mt-2">
       <template v-if="live">The +10% win bonus goes to the team leading now and can still change. Points update by themselves.</template>
-      <template v-else-if="checking">All games are over. These points are confirmed when the Turn is completed.</template>
-      <template v-else>Base = PIR, +10% of |score| when the team wins, then captain ×2 or bench ×0.5, rounded to 1 decimal.</template>
+      <template v-else>All games are over. These points are confirmed when the Turn is completed.</template>
     </p>
   </section>
 </template>

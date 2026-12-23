@@ -1,11 +1,11 @@
-<!-- The player market: search, position chips, club, sort and max price, then Buy (price) or Sell per row. -->
+<!-- The player market, most expensive first: search, position chips, club and max price, then Buy (price) or Sell per row. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Market, MarketPlayer, TeamPlayerView } from '@shared/userteams';
 import AvailabilityBar from '~/components/AvailabilityBar.vue';
 import HotBadge from '~/components/team/HotBadge.vue';
 import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
-import { fixtureLabel, fullName, shortName } from '~/utils/team';
+import { fullName, matchupLabel, shortName } from '~/utils/team';
 
 const props = defineProps<{ market: Market | null; error: string; inTeam: ReadonlySet<number>; canTrade: boolean; closedText: string }>();
 const emit = defineEmits<{ buy: [player: MarketPlayer]; sell: [player: TeamPlayerView]; open: [player: TeamPlayerView] }>();
@@ -16,7 +16,6 @@ const SHOWN = 60;
 const POSITIONS = ['ALL', 'G', 'F', 'C', 'HC'] as const;
 const search = ref('');
 const club = ref('');
-const sort = ref<'score' | 'price' | 'cheap' | 'picked'>('score');
 const maxPrice = ref<number | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
 
@@ -37,13 +36,7 @@ const filtered = computed(() => {
       (p.price ?? 0) <= maxShown.value &&
       (!q || `${p.firstName} ${p.surname}`.toLowerCase().includes(q)),
   );
-  const by: Record<typeof sort.value, (a: MarketPlayer, b: MarketPlayer) => number> = {
-    score: (a, b) => (b.avgScore ?? -1e9) - (a.avgScore ?? -1e9),
-    price: (a, b) => (b.price ?? 0) - (a.price ?? 0),
-    cheap: (a, b) => (a.price ?? 0) - (b.price ?? 0),
-    picked: (a, b) => b.pickedPct - a.pickedPct,
-  };
-  return list.sort(by[sort.value]);
+  return list.sort((a, b) => (b.price ?? 0) - (a.price ?? 0) || a.surname.localeCompare(b.surname));
 });
 const shown = computed(() => filtered.value.slice(0, SHOWN));
 const countText = computed(() => {
@@ -69,7 +62,8 @@ defineExpose({ focusSearch });
 </script>
 
 <template>
-  <section aria-labelledby="market-h" class="min-w-0 slab">
+  <!-- From xl up: it stays under the header (4rem) and ends at the bottom of the window; only the list scrolls. -->
+  <section aria-labelledby="market-h" class="min-w-0 slab xl:sticky xl:top-[5.5rem] xl:self-start xl:flex xl:flex-col xl:max-h-[max(30rem,calc(100dvh-7rem))]">
     <div class="p-4 border-b border-(--line) grid gap-3">
       <div class="flex items-baseline justify-between gap-3">
         <h2 id="market-h" class="display font-bold text-3xl">Players</h2>
@@ -82,23 +76,12 @@ defineExpose({ focusSearch });
           {{ p === 'ALL' ? 'All' : p }}
         </button>
       </div>
-      <div class="grid grid-cols-2 gap-2">
-        <div>
-          <label class="text-xs text-(--muted)" for="market-club">Team</label>
-          <select id="market-club" v-model="club" class="field">
-            <option value="">All teams</option>
-            <option v-for="[code, name] in clubs" :key="code" :value="code">{{ name }}</option>
-          </select>
-        </div>
-        <div>
-          <label class="text-xs text-(--muted)" for="market-sort">Sort by</label>
-          <select id="market-sort" v-model="sort" class="field">
-            <option value="score">Best average score</option>
-            <option value="price">Highest price</option>
-            <option value="cheap">Lowest price</option>
-            <option value="picked">Most picked</option>
-          </select>
-        </div>
+      <div>
+        <label class="text-xs text-(--muted)" for="market-club">Team</label>
+        <select id="market-club" v-model="club" class="field">
+          <option value="">All teams</option>
+          <option v-for="[code, name] in clubs" :key="code" :value="code">{{ name }}</option>
+        </select>
       </div>
       <label class="flex items-center gap-3 text-sm text-(--muted)">
         Max price
@@ -108,21 +91,18 @@ defineExpose({ focusSearch });
     </div>
     <p class="px-4 py-2 text-sm text-(--muted) border-b border-(--line)">{{ market ? countText : error || 'Loading players…' }}</p>
     <p class="sr-only" aria-live="polite">{{ announced }}</p>
-    <ul class="max-h-[820px] overflow-y-auto divide-y divide-(--line)" aria-label="Player list">
+    <ul class="max-h-[70dvh] xl:max-h-none xl:min-h-0 xl:flex-1 relative overflow-y-auto divide-y divide-(--line)" aria-label="Player list">
       <li v-if="market && !shown.length" class="p-6 text-(--muted)">No players match these filters. Clear the search or change a filter.</li>
       <li v-for="p in shown" :key="p.id" class="flex items-center gap-3 px-4 py-2.5" :class="{ 'bg-(--panel-2)': inTeam.has(p.id) }">
         <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer" @click="emit('open', p)">
           <span class="sr-only">{{ 'Open player card: ' }}</span>
-          <PlayerPhoto :url="p.headshotUrl" :label="p.position" size="md" />
+          <PlayerPhoto :url="p.headshotUrl" :crest="p.position === 'HC' ? p.crestUrl : null" :label="p.position" size="md" />
           <span class="min-w-0">
             <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate">{{ fullName(p) }}</span><HotBadge v-if="p.hot" small /></span>
-            <span class="block text-xs text-(--muted)">{{ p.teamTag }} · {{ fixtureLabel(market?.fixtures, p.teamCode) }}<template v-if="p.position !== 'HC'"> · picked by {{ p.pickedPct }}%</template></span>
-            <span v-if="p.position !== 'HC'" class="block"><AvailabilityBar :status="p.availabilityStatus" :label="p.availability" /></span>
+            <AvailabilityBar v-if="p.position !== 'HC'" line :status="p.availabilityStatus" :label="p.availability" />
+            <span class="block text-xs text-(--muted)">{{ matchupLabel(p.teamTag, market?.fixtures[p.teamCode]) }}</span>
           </span>
         </button>
-        <span v-if="p.position !== 'HC'" class="text-right w-12 hidden sm:block">
-          <span class="block num text-2xl leading-none">{{ p.avgScore === null ? '–' : p.avgScore.toFixed(1) }}</span><span class="text-[11px] text-(--muted)">avg score</span>
-        </span>
         <button v-if="inTeam.has(p.id)" type="button" :disabled="!canTrade" class="btn btn-ghost !min-h-11 w-20" :aria-label="`Sell ${shortName(p)}`" @click="emit('sell', p)">Sell</button>
         <button v-else type="button" :disabled="!canTrade" class="btn btn-orange !min-h-11 w-20 tag" :aria-label="`Buy ${shortName(p)} for ${p.price?.toFixed(1) ?? '–'} credits`" @click="emit('buy', p)">
           {{ p.price?.toFixed(1) ?? '–' }}

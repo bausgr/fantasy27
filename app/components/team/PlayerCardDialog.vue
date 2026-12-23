@@ -102,7 +102,7 @@ function openGame(code: string) {
     <div v-if="player" ref="body" class="pc-body slab">
       <header ref="head" class="pc-head p-4 sm:p-5 grid gap-3">
         <div class="flex items-start gap-4">
-          <PlayerPhoto :url="player.headshotUrl" :label="player.position" size="lg" />
+          <PlayerPhoto :url="player.headshotUrl" :crest="player.position === 'HC' ? player.crestUrl : null" :label="player.position" size="lg" />
           <div class="min-w-0 flex-1">
             <h2 :id="`${uid}-title`" class="display font-bold text-3xl leading-none"><span class="block font-[Barlow] text-sm font-normal text-(--muted) leading-tight">{{ displayName(player.firstName) }}</span>{{ ' ' }}{{ shortName(player) }}</h2>
             <p class="text-sm mt-1"><strong class="text-(--orange)">{{ player.position }}</strong> · {{ player.teamName }}</p>

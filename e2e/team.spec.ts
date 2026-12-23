@@ -27,6 +27,8 @@ test('create, fill and save a team; it survives a reload @desktop-only', async (
   await expect(page.getByRole('button', { name: /^Buy .+ for \d+\.\d credits$/ }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Random team' }).click();
   await expect(save).toBeEnabled();
+  // "Unsaved changes" fades in and out: check its contrast with the fade off.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await checkA11y(page, testInfo, 'team-builder');
   await save.click();
   // Shown once on screen and once in a live region for screen readers.
@@ -43,7 +45,8 @@ test('create, fill and save a team; it survives a reload @desktop-only', async (
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'E2E Fast Break' })).toBeVisible();
   await expect(sellButtons).toHaveCount(before);
-  await expect(page.getByRole('button', { name: 'Random team' })).toHaveCount(0);
+  // Still the team's first Round: Random team stays.
+  await expect(page.getByRole('button', { name: 'Random team' })).toBeVisible();
 
   await page.goto('/team');
   await expect(page.getByRole('link', { name: /E2E Fast Break/ }).first()).toBeVisible();

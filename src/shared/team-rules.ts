@@ -460,11 +460,11 @@ export function applyCaptain(draft: Draft, playerId: number, ctx: TeamContext): 
 }
 
 /**
- * Random team: fills the empty slots of a team that has never been saved, within the bank and the club limit.
+ * Random team: fills the empty slots of a team in its first Round (unlimited trades), within the bank and the club limit.
  * Each pick leaves enough credits to fill the rest with the cheapest players. `random` returns [0, 1).
  */
 export function randomFill(draft: Draft, ctx: TeamContext, random: () => number = Math.random): MoveResult {
-  if (ctx.saved) return fail(err('NOT_NEW', 'Random team is only for a team that has never been saved.'));
+  if (ctx.saved && ctx.tradesLimit !== null) return fail(err('NOT_NEW', 'Random team is only for a team in its first Round.'));
   const closed = tradeClosed(ctx);
   if (closed) return fail(closed);
 

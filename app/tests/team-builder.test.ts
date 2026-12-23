@@ -199,11 +199,8 @@ describe('team builder', () => {
     expect(within(status).getByText('92.0')).toBeTruthy();
     expect(within(status).getByTestId('team-status').textContent).toBe('Trades open');
     expect(screen.queryByRole('link', { name: '+ Create team' })).toBeNull();
-    // Unsaved changes turn Save on; an unfinished team is not sent, the page says what is missing.
-    expect(save.hasAttribute('disabled')).toBe(false);
-    await user.click(save);
-    expect(screen.getAllByText('Pick 10 players, a head coach and a captain to save.').length).toBeGreaterThan(1);
-    expect(saves).toHaveLength(0);
+    // Save stays off until the team is complete.
+    expect(save.hasAttribute('disabled')).toBe(true);
     expect(screen.getAllByRole('button', { name: `Sell Player${G[0]!.id} for 8.0 credits` }).length).toBeGreaterThan(0);
     await vi.waitFor(() => expect(drafts.at(-1)?.slots.some((s) => s.playerId === G[0]!.id)).toBe(true), { timeout: 3000 });
 
@@ -234,6 +231,36 @@ describe('team builder', () => {
     await user.click(screen.getByRole('button', { name: `Buy Player${bought.id} for 8.0 credits` }));
     expect(screen.queryByText('This player is not in the game.')).toBeNull();
     expect(screen.getAllByRole('button', { name: `Sell Player${bought.id} for 8.0 credits` }).length).toBeGreaterThan(0);
+  });
+
+  it('empties all slots with Reset in the first Round', async () => {
+    const user = userEvent.setup();
+    const { drafts } = show(state());
+
+    await user.click(await screen.findByRole('button', { name: 'Random team' }));
+    const reset = screen.getByRole('button', { name: 'Reset: empty all slots' });
+    await user.click(reset);
+    await user.click(await screen.findByRole('button', { name: 'Empty team' }));
+    expect(screen.queryAllByRole('button', { name: /^Sell / })).toHaveLength(0);
+    expect(within(screen.getByRole('region', { name: 'Team status' })).getByText('100.0')).toBeTruthy();
+    expect(reset.hasAttribute('disabled')).toBe(true);
+    expect(drafts.every((d) => d.slots.length === 11)).toBe(true);
+  });
+
+  it('offers Random team to a saved team in its first Round only', async () => {
+    const user = userEvent.setup();
+    const saved = savedState();
+    const { drafts } = show({ ...saved, team: { ...saved.team, joinedRoundNumber: 5 }, tradesLimit: null });
+    const random = await screen.findByRole('button', { name: 'Random team' });
+    await waitFor(() => expect(random.hasAttribute('disabled')).toBe(false));
+    await user.click(random);
+    expect(screen.getAllByText('Random team picked. Save it to keep it.').length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(drafts.at(-1)?.slots.every((s) => s.playerId !== null)).toBe(true), { timeout: 3000 });
+
+    cleanup();
+    show(savedState());
+    await screen.findByRole('button', { name: 'Save team' });
+    expect(screen.queryByRole('button', { name: 'Random team' })).toBeNull();
   });
 
   it('loads the team itself when the Save answer carries no state', async () => {
@@ -313,13 +340,28 @@ describe('team builder', () => {
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
 
-    const row = document.querySelector<HTMLElement>('li[data-slot="11"]')!;
-    await user.click(row);
+    const row = document.querySelector<HTMLElement>('[data-slot="11"]')!;
+    await user.click(within(row).getByTestId('token-plate'));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Close' }));
 
     await user.click(within(row).getByRole('button', { name: /^Sell / }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getAllByText(/ sold\./).length).toBeGreaterThan(0);
+  });
+
+  it('lists the players by credits, highest first, with only their club and opponent', async () => {
+    const top = player('C', 15);
+    MARKET.players.push(top);
+    try {
+      show(state());
+      await screen.findByRole('button', { name: `Buy Player${top.id} for 15.0 credits` });
+      const rows = within(screen.getByRole('list', { name: 'Player list' })).getAllByRole('listitem');
+      expect(within(rows[0]!).getByRole('button', { name: `Buy Player${top.id} for 15.0 credits` })).toBeTruthy();
+      expect(rows[0]!.textContent).not.toMatch(/avg score|picked by/);
+      expect(screen.queryByLabelText('Sort by')).toBeNull();
+    } finally {
+      MARKET.players.pop();
+    }
   });
 
   it('refuses a buy the credits cannot cover', async () => {
@@ -330,8 +372,8 @@ describe('team builder', () => {
       show(state());
       await user.click(await screen.findByRole('button', { name: `Buy Player${expensive.id} for 120.0 credits` }));
       expect(screen.getAllByText('Not enough credits: this player costs 120.0, you have 100.0 left.').length).toBeGreaterThan(0);
-      // Credits left and team value both stay at 100.0: nothing was bought.
-      expect(within(screen.getByRole('region', { name: 'Team status' })).getAllByText('100.0')).toHaveLength(2);
+      // Credits left stay at 100.0: nothing was bought.
+      expect(within(screen.getByRole('region', { name: 'Team status' })).getByText('100.0')).toBeTruthy();
     } finally {
       MARKET.players.pop();
     }
@@ -437,10 +479,8 @@ describe('team builder, Phase 6', () => {
     expect(within(dnpRow).getAllByText('DNP').length).toBe(2);
     expect(screen.getAllByTestId('token-points').some((t) => t.textContent?.includes('30.0'))).toBe(true);
     expect(screen.getAllByText('(not played yet)', { exact: false }).length).toBeGreaterThan(0);
-    // The status cards: the global rank links to the rankings, with the season total.
     const status = screen.getByRole('region', { name: 'Team status' });
-    expect(within(status).getByRole('link', { name: '61,594' }).getAttribute('href')).toBe('/rankings');
-    expect(within(status).getByText('Season total 312.4')).toBeTruthy();
+    expect(within(status).getByTestId('team-status').textContent).toBe('Game locked');
   });
 
   it('keeps asking for the points after the lock until the server has locked the Turn', async () => {
@@ -624,14 +664,12 @@ describe('team builder, Phase 6', () => {
     expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Trades are closed' }).hasAttribute('disabled')).toBe(true);
   });
 
-  it('marks a bench player who is not Ready with the injury badge, not only by the colour of the line', async () => {
+  it('marks a bench player who is not Ready with the injury badge, as on the court', async () => {
     const hurt = { ...G[3]!, availabilityStatus: 'DOUBTFUL' as const, availability: 'Doubtful' };
     const team = savedState();
     show({ ...team, players: team.players.map((p) => (p.id === hurt.id ? hurt : p)) });
 
-    const button = await screen.findByRole('button', { name: new RegExp(`Test Player${hurt.id},.*Availability: Doubtful`) });
-    expect(within(button).getByTestId('injury-badge')).toBeTruthy();
-    const ready = screen.getByRole('button', { name: new RegExp(`Test Player${G[2]!.id},.*Availability: Ready`) });
-    expect(within(ready).queryByTestId('injury-badge')).toBeNull();
+    expect(within(await courtToken(hurt.id)).getByTestId('injury-badge')).toBeTruthy();
+    expect(within(await courtToken(G[2]!.id)).queryByTestId('injury-badge')).toBeNull();
   });
 });

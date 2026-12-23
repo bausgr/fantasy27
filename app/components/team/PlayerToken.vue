@@ -1,11 +1,12 @@
 <!--
-  A starter on the court: photo with the injury and hot badges (top left, only when they apply), the captain mark
+  A player's slot, on the court and (builder) in the 6th man, coach and bench area: photo (a coach: the club's crest) with the injury and hot badges (top left, only when they apply), the captain mark
   (beside it, right) and × sell (top right). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once he
   has some, otherwise the price and the Turn with home/away and opponent. Empty: a slot to fill.
 -->
 <script setup lang="ts">
 import type { Position, Slot } from '@shared/team-rules';
 import type { MarketFixture, TeamPlayerView } from '@shared/userteams';
+import AvailabilityLine from '~/components/team/AvailabilityLine.vue';
 import FixtureTag from '~/components/team/FixtureTag.vue';
 import HotBadge from '~/components/team/HotBadge.vue';
 import InjuryBadge from '~/components/team/InjuryBadge.vue';
@@ -43,7 +44,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       type="button"
       :disabled="!canTrade"
       class="rounded-full border-2 border-dashed border-(--muted)/60 grid place-items-center display font-bold text-(--muted) hover:border-(--orange) hover:text-(--text) cursor-pointer disabled:cursor-not-allowed"
-      :class="compact ? 'w-14 h-14 text-xl' : 'w-16 h-16 sm:w-20 sm:h-20 text-2xl'"
+      :class="compact ? 'w-14 h-14 sm:w-16 sm:h-16 text-xl' : 'w-16 h-16 sm:w-20 sm:h-20 text-2xl'"
       :aria-label="`Empty ${POSITION_NAME[place.position]} slot: find a ${POSITION_NAME[place.position]}`"
       @click="emit('find', place.position)"
     >
@@ -51,7 +52,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
     </button>
     <span class="text-xs text-(--muted) bg-(--ink)/80 px-2">Empty</span>
   </div>
-  <div v-else class="flex flex-col items-center" :class="[compact ? 'w-[104px] sm:w-[124px]' : 'w-[112px] sm:w-[150px]', { 'token-picked': picked, 'token-target': target, 'token-over': over, 'token-grab': canEdit && !played }]" :data-slot="place.slot">
+  <div v-else class="flex flex-col items-center" :class="[compact ? 'w-[112px] sm:w-[142px]' : 'w-[112px] sm:w-[150px]', { 'token-picked': picked, 'token-target': target, 'token-over': over, 'token-grab': canEdit && !played && place.role !== 'COACH' }]" :data-slot="place.slot">
     <div class="relative">
       <button
         type="button"
@@ -60,27 +61,29 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
         :aria-label="`Open ${fullName(player)} player card`"
         @click="emit('open', player)"
       >
-        <PlayerPhoto :url="player.headshotUrl" :label="place.position" :size="compact ? 'court' : 'lg'" />
+        <PlayerPhoto :url="player.headshotUrl" :crest="place.position === 'HC' ? player.crestUrl : null" :label="place.position" :size="compact ? 'court' : 'lg'" />
       </button>
-      <span v-if="captain" class="absolute left-full ml-1 bg-(--orange) text-(--on-orange) text-xs font-extrabold grid place-items-center rounded-full ring-2 ring-(--ink)" :class="compact ? 'bottom-0.5 w-5 h-5' : 'bottom-1 w-6 h-6'" aria-label="Captain">C</span>
-      <span v-if="(player.availabilityStatus !== 'READY' && place.position !== 'HC') || player.hot" class="absolute -top-1.5 -left-2.5 flex flex-col gap-0.5">
+      <span v-if="captain" class="absolute left-full ml-1 bg-(--orange) text-(--on-orange) font-extrabold grid place-items-center rounded-full ring-2 ring-(--ink)" :class="compact ? 'bottom-0.5 w-4 h-4 text-[10px]' : 'bottom-1 w-5 h-5 text-xs'" aria-label="Captain">C</span>
+      <span v-if="(player.availabilityStatus !== 'READY' && place.position !== 'HC') || player.hot" class="absolute -top-1 -left-2 flex flex-col gap-0.5">
         <InjuryBadge v-if="player.availabilityStatus !== 'READY' && place.position !== 'HC'" :status="player.availabilityStatus" :label="player.availability" />
         <HotBadge v-if="player.hot" />
       </span>
       <button
         v-if="canTrade"
         type="button"
-        class="sell-x absolute -top-1.5 -right-2.5 rounded-full grid place-items-center cursor-pointer"
-        :class="compact ? 'w-6 h-6' : 'w-7 h-7'"
+        class="sell-x absolute -top-2 -right-3 w-6 h-6 grid place-items-center cursor-pointer"
         :aria-label="`Sell ${shortName(player)} for ${player.price?.toFixed(1) ?? '–'} credits`"
         @click="emit('sell', player)"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        <span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></span>
       </button>
     </div>
     <!-- The plate opens the card too, for the pointer only: the photo is the button for the keyboard and screen readers. -->
-    <div class="mt-1 w-full bg-(--ink) tag cursor-pointer" data-testid="token-plate" @click="emit('open', player)">
-      <p class="display font-bold text-sm leading-tight px-2 py-0.5 truncate border-b-2 border-(--orange)/70" :class="{ 'sm:text-base': !compact }"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
+    <div class="token-plate mt-1 w-full bg-(--ink) tag cursor-pointer" data-testid="token-plate" @click="emit('open', player)">
+      <p class="display font-bold text-sm leading-tight px-2 py-0.5 sm:text-base truncate"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
+      <!-- The player's status as a colour (green: Ready); a coach has none, so his line stays orange. Not Ready: the injury badge already says it. -->
+      <span v-if="place.position === 'HC'" class="block h-0.5 bg-(--orange)/70"></span>
+      <AvailabilityLine v-else class="!h-0.5" :aria-hidden="player.availabilityStatus !== 'READY' || undefined" :status="player.availabilityStatus" :label="player.availability" />
       <p v-if="hasPoints(score)" class="flex items-baseline justify-center gap-1 px-2 py-0.5" data-testid="token-points">
         <span class="sr-only">Round points: </span>
         <span class="num text-xl leading-none" :class="{ 'sm:text-2xl': !compact }">{{ score!.dnp ? 'DNP' : formatScore(score!.points!) }}</span>

@@ -240,7 +240,7 @@ googleRouter.get('/google/callback', async (req: Request, res: Response) => {
       ? link.user
       : await prisma.user.update({ where: { id: link.user.id }, data: { emailVerifiedAt: new Date() } });
     await startSession(res, user);
-    res.redirect(303, '/welcome');
+    res.redirect(303, '/');
     return;
   }
 
@@ -269,7 +269,7 @@ googleRouter.get('/google/callback', async (req: Request, res: Response) => {
       if (unverified) await revokeAllSessions(existing.id);
       sendLinkedNotice(existing);
       await startSession(res, user);
-      res.redirect(303, '/welcome');
+      res.redirect(303, '/');
     } catch (err) {
       // That account is already linked to another Google account.
       if (isUniqueError(err)) { failed(res); return; }
