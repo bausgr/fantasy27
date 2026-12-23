@@ -3,7 +3,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../src/db.js';
 import { clearDeadSimulation, heartbeat, markRunStarted, scratchExists, startHeartbeat } from '../src/sim/liveness.js';
-import { addDepartedPlayers, applyRoundSquads, openTurn, restoreOriginalState, saveOriginalState } from '../src/sim/world.js';
+import { addDepartedPlayers, applyRoundSquads, openTurn, PAUSED_OPEN_HOURS, restoreOriginalState, saveOriginalState } from '../src/sim/world.js';
 import { connect, one, reset, rows, World, type Client } from './helpers.js';
 import { testPrisma } from './prisma.js';
 
@@ -150,6 +150,23 @@ describe('the simulation world', () => {
     expect(at(t.r3t1).lock_at.getTime()).toBeGreaterThan(at(t.r2t2).lock_at.getTime());
     const bad = await rows(c, `SELECT g.game_code FROM elg_games g JOIN turn_games tg USING (game_code) JOIN turns t ON t.id = tg.turn_id WHERE g.tip_off_at < t.lock_at`);
     expect(bad).toEqual([]);
+  });
+
+  it('shows the real times of the Turns before it, and can keep a Turn open for a month (a run with pauses)', async () => {
+    const { t } = await season();
+    const before = await snapshot();
+    await saveOriginalState(db, 'E2026');
+    await openTurn(db, t.r1t2, PAUSED_OPEN_HOURS);
+    await openTurn(db, t.r2t1, PAUSED_OPEN_HOURS);
+    const after = await snapshot();
+    expect(after.turns.slice(0, 2)).toEqual(before.turns.slice(0, 2));
+    expect(after.games.slice(0, 2)).toEqual(before.games.slice(0, 2));
+    const open = await rows<{ days: number }>(c, `SELECT extract(epoch FROM lock_at - now())::float8 / 86400 AS days FROM turns WHERE id = ANY($1) ORDER BY id`, [[t.r2t1, t.r2t2, t.r3t1]]);
+    expect(open[0]!.days).toBeGreaterThan(29);
+    expect(open[1]!.days).toBeGreaterThan(open[0]!.days);
+    expect(open[2]!.days).toBeGreaterThan(open[1]!.days);
+    expect(await restoreOriginalState(db, 'E2026')).toBe(true);
+    expect(await snapshot()).toEqual(before);
   });
 
   it('keeps the originals in a schema of its own, never in public (Prisma migrations never see it)', async () => {

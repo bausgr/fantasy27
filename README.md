@@ -176,7 +176,7 @@ Column names mirror the API in snake_case, except: `group` → `group_name` (SQL
 | Script | What it does |
 |---|---|
 | `npm run sync` | Run the sync |
-| `npm run sim` | Season simulation (local database only): resets the game to Round 1 with every team emptied, then plays every Turn up to where the real game stands with 10 simulated users and every account that can sign in, 2 teams each, and checks scores and prices (`-- --seed N`, `-- --no-sync`, `-- --manual "Team name"` for a team you play yourself, `-- --restore-times`). See `.claude/skills/f27-season-sim/` |
+| `npm run sim` | Season simulation (local database only): resets the game to Round 1 with every team emptied, then plays every Turn up to where the real game stands with 10 simulated users and every account that can sign in, 2 teams each, and checks scores and prices (`-- --seed N`, `-- --no-sync`, `-- --manual "Team name"` for a team you play yourself, `-- --pauses` to stop at every open phase and `-- --continue` for the next step, `-- --restart` to start over a paused run, `-- --restore-times` to end one). See `.claude/skills/f27-season-sim/` |
 | `npm run dev` | Player app (Nuxt, :3000) and Express API + admin panel (:3001) with auto-reload |
 | `npm run dev:api` / `npm run dev:app` | Only Express / only Nuxt |
 | `npm run build` / `npm start` | Build the admin SPA (`dist/web`), server (`dist`) and player app (`.output`), then run both servers |

@@ -6,7 +6,11 @@
 //   server restarted under a panel run): clearDeadSimulation marks it failed, so a new run, which restores the originals first, can start at once instead of after the 60-minute
 //   stale window. With no schema at all (a run just starting or just finishing) nothing is decided here: the
 //   60-minute stale window (jobs/runner.ts) covers a run that died then.
+// A run with pauses (Chris, 2026-12-23) also keeps its progress there: between two steps no job is RUNNING and nothing
+// has to stay alive, so it waits as long as its owner likes, over restarts and sessions, until it is continued or ended.
 import type { Db, DbClient } from '../db.js';
+import type { Managers } from './managers.js';
+import type { SimRoundReport } from './run.js';
 
 export const DEAD_AFTER_MS = 5 * 60_000;
 export const HEARTBEAT_MS = 30_000;
@@ -60,4 +64,36 @@ export async function clearDeadSimulation(db: Db, now = new Date()): Promise<num
     data: { status: 'FAILED', error: DEAD_MESSAGE, finishedAt: now },
   });
   return count;
+}
+
+/** Where a run with pauses stands: all a later step needs. */
+export interface SimProgress {
+  /** MOVES: this Turn still has to be opened (or its teams' moves were cut short). OPEN: it waits for its owner's go. */
+  phase: 'MOVES' | 'OPEN';
+  turnId: number;
+  round: number;
+  turn: number;
+  seed: number;
+  manual: { id: number; name: string }[];
+  managers: Pick<Managers, 'users' | 'emails' | 'passwordFile'>;
+  departed: string[];
+  rounds: SimRoundReport[];
+  warnings: string[];
+  /** Every price just before the Round's last Turn is completed (for the price check), by game player id. */
+  pricesBefore: [number, number | null][] | null;
+}
+
+/** Keeps the progress in the scratch schema (an error when the schema is gone: the run was ended). */
+export async function saveProgress(db: DbClient, progress: SimProgress): Promise<void> {
+  await db.$executeRaw`CREATE TABLE IF NOT EXISTS f27_sim.progress (id int PRIMARY KEY DEFAULT 1 CHECK (id = 1), state jsonb NOT NULL)`;
+  await db.$executeRaw`
+    INSERT INTO f27_sim.progress (id, state) VALUES (1, ${JSON.stringify(progress)}::jsonb) ON CONFLICT (id) DO UPDATE SET state = excluded.state`;
+}
+
+/** The progress of a run with pauses that has not ended; null when there is none. */
+export async function readProgress(db: DbClient): Promise<SimProgress | null> {
+  const [row] = await db.$queryRaw<{ exists: boolean }[]>`SELECT to_regclass('f27_sim.progress') IS NOT NULL AS exists`;
+  if (!row?.exists) return null;
+  const [saved] = await db.$queryRaw<{ state: SimProgress }[]>`SELECT state FROM f27_sim.progress WHERE id = 1`;
+  return saved?.state ?? null;
 }

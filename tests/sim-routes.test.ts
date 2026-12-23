@@ -11,10 +11,12 @@ type Fn = ReturnType<typeof vi.fn>;
 const model = () => ({ findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() });
 const db = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof model>> & { $transaction?: Fn; $queryRaw?: Fn; $executeRaw?: Fn });
 vi.mock('../src/db.js', () => ({ prisma: db }));
-const sim = vi.hoisted(() => ({ job: vi.fn() }));
+const sim = vi.hoisted(() => ({ job: vi.fn(), continue: vi.fn(), end: vi.fn() }));
 vi.mock('../src/sim/run.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/sim/run.js')>()),
   simulationJob: sim.job,
+  continueJob: sim.continue,
+  endJob: sim.end,
 }));
 
 const ADMIN = { id: 1, role: 'ADMIN', status: 'ACTIVE', emailVerifiedAt: new Date('2026-01-01') };
@@ -61,8 +63,10 @@ beforeEach(() => {
   for (const name of ['user', 'gameSettings', 'job', 'userteam']) db[name] = model();
   clearMemoryCache();
   allow(true);
-  sim.job.mockReset();
-  sim.job.mockImplementation(() => async () => ({ rounds: [] }));
+  for (const fn of Object.values(sim)) {
+    fn.mockReset();
+    fn.mockImplementation(() => async () => ({ rounds: [] }));
+  }
   m('user').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => {
     const u = [ADMIN, ME].find((x) => x.id === where.id);
     return u ? { ...u, email: 'me@example.com', name: 'Me', passwordHash: 'x', oauthAccounts: [] } : null;
@@ -89,7 +93,7 @@ afterEach(() => {
 
 describe('/api/simulation', () => {
   it('is for admins only', async () => {
-    for (const [method, path] of [['GET', '/api/simulation/allowed'], ['GET', '/api/simulation'], ['POST', '/api/simulation/run']]) {
+    for (const [method, path] of [['GET', '/api/simulation/allowed'], ['GET', '/api/simulation'], ['POST', '/api/simulation/run'], ['POST', '/api/simulation/continue'], ['POST', '/api/simulation/end']]) {
       expect((await call(method!, path!, 'me')).status, path).toBe(403);
       expect((await call(method!, path!)).status, path).toBe(401);
     }
@@ -166,5 +170,54 @@ describe('/api/simulation', () => {
     const res = await call('POST', '/api/simulation/run', 'admin');
     expect(res.status).toBe(409);
     expect(await res.json()).toMatchObject({ error: expect.stringContaining('already running') });
+  });
+
+  describe('a run with pauses', () => {
+    const progress = { phase: 'OPEN', turnId: 7, round: 3, turn: 1, seed: 27, manual: [{ id: 3, name: 'Bausada1' }], managers: { users: [1], emails: [], passwordFile: null }, departed: [], rounds: [], warnings: [], pricesBefore: null };
+    /** The scratch schema holds a paused run. */
+    const pause = () => {
+      db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => (sql.join('').includes('SELECT state') ? [{ state: progress }] : [{ exists: true, fresh: true }]));
+    };
+
+    it('GET: where the run waits, null without one', async () => {
+      expect(await (await call('GET', '/api/simulation', 'admin')).json()).toMatchObject({ paused: null });
+      pause();
+      expect(await (await call('GET', '/api/simulation', 'admin')).json()).toMatchObject({ paused: { round: 3, turn: 1, manual: ['Bausada1'] } });
+    });
+
+    it('POST /run: straight through by default, with stops when asked', async () => {
+      await call('POST', '/api/simulation/run', 'admin');
+      expect(sim.job.mock.calls[0]![2]).toMatchObject({ pauses: false, restart: false });
+      await call('POST', '/api/simulation/run', 'admin', { pauses: true });
+      expect(sim.job.mock.calls[1]![2]).toMatchObject({ pauses: true });
+      expect((await call('POST', '/api/simulation/run', 'admin', { pauses: 'yes' })).status).toBe(400);
+    });
+
+    it('POST /run: refuses to throw a paused run away, unless asked to start again', async () => {
+      pause();
+      const res = await call('POST', '/api/simulation/run', 'admin');
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ error: expect.stringContaining('paused at Round 3 Turn 1') });
+      expect(m('job').create).not.toHaveBeenCalled();
+      expect((await call('POST', '/api/simulation/run', 'admin', { restart: true })).status).toBe(202);
+      expect(sim.job.mock.calls[0]![2]).toMatchObject({ restart: true });
+    });
+
+    it.each(['continue', 'end'] as const)('POST /%s: a season-sim job of its own, 409 when nothing is paused', async (path) => {
+      expect((await call('POST', `/api/simulation/${path}`, 'admin')).status).toBe(409);
+      expect(m('job').create).not.toHaveBeenCalled();
+      pause();
+      const res = await call('POST', `/api/simulation/${path}`, 'admin');
+      expect(res.status).toBe(202);
+      expect(await res.json()).toMatchObject({ id: 42, type: 'season-sim' });
+      expect(sim[path]).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['continue', 'end'])('POST /%s: hidden where the simulation is not allowed', async (path) => {
+      pause();
+      allow(false);
+      expect((await call('POST', `/api/simulation/${path}`, 'admin')).status).toBe(404);
+      expect(m('job').create).not.toHaveBeenCalled();
+    });
   });
 });

@@ -10,7 +10,8 @@
 // - Coaches: a club's head coach row is the club's for the whole season; only the person (player_code) changes,
 //   never its club or `active`. Codes are unique per season, so every code change goes through a temporary code
 //   first (two passes in one transaction): codes can move between rows without tripping the unique index.
-// - Times: the Turn being played locks an hour from now, later Turns after it, earlier Turns in the past.
+// - Times: the Turn being played locks an hour from now (30 days in a run with pauses), later Turns after it; earlier
+//   Turns show their real times.
 import type { Db, DbClient } from '../db.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 
@@ -232,31 +233,41 @@ export async function applyRoundSquads(db: Db, season: string, roundNumber: numb
   );
 }
 
+/** How long the Turn being played stays open by itself: an hour while the run goes straight through. */
+export const OPEN_HOURS = 1;
+/** In a run with pauses the open phase waits for its owner, so the lock is far off (30 days). */
+export const PAUSED_OPEN_HOURS = 30 * 24;
+
 /**
- * The Turn about to be played opens: its lock an hour from now; every later Turn of the season from a day ahead,
- * an hour apart, so nothing locks by itself; every earlier Turn in the past. Each game tips off at its Turn's lock
- * plus a minute per game, in the original order.
+ * The Turn about to be played opens: its lock `openHours` from now; every later Turn of the season from a day after
+ * that, an hour apart, so nothing locks by itself. Its games and the later ones tip off at their Turn's lock plus a
+ * minute per game, in the original order. Earlier Turns and games show their real times again (a time that is missing
+ * or not in the past yet becomes a week ago).
  */
-export async function openTurn(db: Db, turnId: number): Promise<void> {
+export async function openTurn(db: Db, turnId: number, openHours = OPEN_HOURS): Promise<void> {
   await db.$executeRaw`
     WITH season AS (SELECT r.competition, r.season_code FROM turns t JOIN rounds r ON r.id = t.round_id WHERE t.id = ${turnId}),
     ord AS (
       SELECT t.id, row_number() OVER (ORDER BY r.number, t.number) AS i
         FROM turns t JOIN rounds r ON r.id = t.round_id JOIN season s ON s.competition = r.competition AND s.season_code = r.season_code
     ),
-    me AS (SELECT i FROM ord WHERE id = ${turnId})
+    me AS (SELECT i FROM ord WHERE id = ${turnId}),
+    orig AS (SELECT key::int AS id, value::timestamptz AS at FROM f27_sim.saved_state WHERE kind = 'lock')
     UPDATE turns t
-       SET lock_at = CASE WHEN o.i < me.i THEN now() - interval '7 days' + make_interval(mins => o.i::int)
-                          WHEN o.i = me.i THEN now() + interval '1 hour'
-                          ELSE now() + interval '1 day' + make_interval(hours => (o.i - me.i)::int) END
-      FROM ord o CROSS JOIN me
+       SET lock_at = CASE WHEN o.i < me.i AND orig.at < now() THEN orig.at
+                          WHEN o.i < me.i THEN now() - interval '7 days' + make_interval(mins => o.i::int)
+                          WHEN o.i = me.i THEN now() + make_interval(hours => ${openHours}::int)
+                          ELSE now() + interval '1 day' + make_interval(hours => ${openHours}::int + (o.i - me.i)::int) END
+      FROM ord o CROSS JOIN me LEFT JOIN orig ON orig.id = o.id
      WHERE t.id = o.id`;
   await db.$executeRaw`
     WITH season AS (SELECT r.competition, r.season_code FROM turns t JOIN rounds r ON r.id = t.round_id WHERE t.id = ${turnId})
-    UPDATE elg_games g SET tip_off_at = x.lock_at + make_interval(mins => x.k::int - 1)
+    UPDATE elg_games g
+       SET tip_off_at = CASE WHEN x.lock_at < now() AND x.original < now() THEN x.original
+                             ELSE x.lock_at + make_interval(mins => x.k::int - 1) END
       FROM (
-        SELECT tg.game_code, t.lock_at,
-               row_number() OVER (PARTITION BY t.id ORDER BY (s.value)::timestamptz NULLS LAST, tg.game_code) AS k
+        SELECT tg.game_code, t.lock_at, s.value::timestamptz AS original,
+               row_number() OVER (PARTITION BY t.id ORDER BY s.value::timestamptz NULLS LAST, tg.game_code) AS k
           FROM turn_games tg
           JOIN turns t ON t.id = tg.turn_id
           JOIN rounds r ON r.id = t.round_id
@@ -264,4 +275,39 @@ export async function openTurn(db: Db, turnId: number): Promise<void> {
           LEFT JOIN f27_sim.saved_state s ON s.kind = 'tip' AND s.key = tg.game_code
       ) x
      WHERE g.game_code = x.game_code`;
+}
+
+/**
+ * In a run with pauses, the locked Turn's games are on: its lock and tip-offs are now, and each played game gets one
+ * live snapshot with its real box score, so the app shows the points as it does on a game night. Safe to repeat (the
+ * latest snapshot counts); the next reset deletes the snapshots.
+ */
+export async function showLiveGames(db: Db, turnId: number): Promise<void> {
+  await db.$transaction([
+    db.$executeRaw`UPDATE turns SET lock_at = now() WHERE id = ${turnId}`,
+    db.$executeRaw`
+      UPDATE elg_games g SET tip_off_at = now() FROM turn_games tg
+       WHERE tg.turn_id = ${turnId} AND tg.game_code = g.game_code AND tg.outcome = 'PLAYED'`,
+    db.$executeRaw`
+      INSERT INTO elg_live_games (game_code, fetched_at, home_score, away_score, game_status, overtimes)
+      SELECT g.game_code, now(), g.home_score, g.away_score, g.game_status, g.overtimes
+        FROM elg_games g JOIN turn_games tg ON tg.game_code = g.game_code
+       WHERE tg.turn_id = ${turnId} AND tg.outcome = 'PLAYED'`,
+    db.$executeRaw`
+      INSERT INTO elg_live_stats (game_code, player_code, team_code, is_home, fetched_at, time_played, valuation, points,
+             total_rebounds, assistances, steals, blocks_favour, fouls_received, turnovers, blocks_against, fouls_commited,
+             field_goals_made_2, field_goals_attempted_2, field_goals_made_3, field_goals_attempted_3, free_throws_made, free_throws_attempted)
+      SELECT s.game_code, s.player_code, s.team_code, s.is_home, now(), s.time_played, s.valuation, s.points,
+             s.total_rebounds, s.assistances, s.steals, s.blocks_favour, s.fouls_received, s.turnovers, s.blocks_against, s.fouls_commited,
+             s.field_goals_made_2, s.field_goals_attempted_2, s.field_goals_made_3, s.field_goals_attempted_3, s.free_throws_made, s.free_throws_attempted
+        FROM elg_player_game_stats s JOIN turn_games tg ON tg.game_code = s.game_code
+       WHERE tg.turn_id = ${turnId} AND tg.outcome = 'PLAYED'`,
+  ]);
+}
+
+/** The Turn's played games are over, with their final stats (as the ticker marks them). */
+export async function endLiveGames(db: Db, turnId: number): Promise<void> {
+  await db.$executeRaw`
+    UPDATE turn_games SET final_at = coalesce(final_at, now()), stats_final_at = coalesce(stats_final_at, now())
+     WHERE turn_id = ${turnId} AND outcome = 'PLAYED'`;
 }

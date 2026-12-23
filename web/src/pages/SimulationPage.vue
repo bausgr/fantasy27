@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Testing › Season simulation: runs `npm run sim` as a job from the panel (only where the API allows it).
+// Testing › Season simulation: runs `npm run sim` as a job from the panel (only where the API allows it). With pauses,
+// the run waits at every open phase until it is continued or ended here.
 import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
 import type { Job, SimReport, SimulationState } from '@/api/types';
@@ -15,7 +16,12 @@ const runningJobId = ref<number | null>(null);
 const confirmOpen = ref(false);
 /** Own teams the simulation leaves alone: all of them until the admin unticks one. */
 const manualIds = ref<number[]>([]);
+/** Stop at every open phase: off unless the admin wants to play along. */
+const pauses = ref(false);
+const endOpen = ref(false);
 const start = useSubmit();
+const proceed = useSubmit();
+const end = useSubmit();
 
 async function load() {
   try {
@@ -27,6 +33,7 @@ async function load() {
     runningJobId.value = last?.status === 'RUNNING' ? last.id : null;
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : 'Could not load the season simulation.';
+    runningJobId.value = null;
   }
 }
 onMounted(load);
@@ -50,14 +57,26 @@ const lastRunLine = computed(() => {
 const report = computed<SimReport | null>(() => (lastJob.value?.status === 'SUCCEEDED' && lastJob.value.result ? (lastJob.value.result as unknown as SimReport) : null));
 const simUsers = computed(() => report.value?.users.filter((email) => email.startsWith('sim')) ?? []);
 const running = computed(() => runningJobId.value !== null);
+/** The run waiting for the admin (never while a step is running). */
+const paused = computed(() => (running.value ? null : (data.value?.paused ?? null)));
+const pausedAt = computed(() => (paused.value ? `Round ${paused.value.round} Turn ${paused.value.turn}` : ''));
+const busy = computed(() => running.value || start.saving.value || proceed.saving.value || end.saving.value);
+const runLabel = computed(() => (paused.value ? 'Start again from Round 1' : 'Run simulation'));
 
 const manualNames = computed(() => (data.value?.myTeams ?? []).filter((t) => manualIds.value.includes(t.id)).map((t) => t.name));
 
 const confirmText = computed(
   () =>
-    `This resets the season to Round 1, empties every team (${data.value?.state.teams ?? 0} now), and plays every Turn up to where the real game stands. ` +
+    (paused.value ? `This throws away the simulation paused at ${pausedAt.value}. ` : '') +
+    `This resets the season to Round 1, empties every team (${data.value?.state.teams ?? 0} now), and ` +
+    (pauses.value ? 'stops at every open phase until you continue. ' : 'plays every Turn up to where the real game stands. ') +
     (manualNames.value.length ? `You play ${manualNames.value.join(' and ')} yourself: emptied too, then left alone. ` : '') +
     "It takes a few minutes and takes no backup: to keep today's data, back it up first.",
+);
+const endText = computed(
+  () =>
+    `This ends the simulation at ${pausedAt.value} and puts the real lock times, clubs and coaches back. Teams, scores and prices stay as they are. ` +
+    "If this Turn's real lock time has passed, the game locks right away. You can't continue this run afterwards.",
 );
 
 function askRun() {
@@ -65,14 +84,27 @@ function askRun() {
   confirmOpen.value = true;
 }
 async function confirmRun() {
-  const result = await start.run(() => api<Job>('/api/simulation/run', { method: 'POST', body: { manualTeamIds: manualIds.value } }));
+  const result = await start.run(() => api<Job>('/api/simulation/run', { method: 'POST', body: { manualTeamIds: manualIds.value, pauses: pauses.value, restart: paused.value !== null } }));
   if (!result.ok) return;
   confirmOpen.value = false;
   runningJobId.value = result.value.id;
 }
+async function continueRun() {
+  const result = await proceed.run(() => api<Job>('/api/simulation/continue', { method: 'POST' }));
+  if (result.ok) runningJobId.value = result.value.id;
+}
+function askEnd() {
+  end.reset();
+  endOpen.value = true;
+}
+async function confirmEnd() {
+  const result = await end.run(() => api<Job>('/api/simulation/end', { method: 'POST' }));
+  if (!result.ok) return;
+  endOpen.value = false;
+  runningJobId.value = result.value.id;
+}
 async function finished() {
-  runningJobId.value = null;
-  await load();
+  await load(); // reads the new place first, so an old pause never flashes by
 }
 </script>
 
@@ -86,9 +118,22 @@ async function finished() {
         Plays the season from Round 1 to where the real game stands, with 10 simulated users and every account that can sign in, 2 teams each. Every run starts again from Round 1: all
         teams are emptied.
       </p>
-      <p class="mt-3 text-sm font-medium text-slate-900">Now: {{ stateLine }}</p>
+      <p v-if="!running" class="mt-3 text-sm font-medium text-slate-900">Now: {{ stateLine }}</p>
       <p class="mt-1 text-sm text-slate-600">{{ lastRunLine }}</p>
       <p v-if="lastJob?.status === 'FAILED' && lastJob.error" class="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ lastJob.error }}</p>
+      <div v-if="paused" class="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4">
+        <h3 class="text-sm font-semibold text-slate-900">Paused at {{ pausedAt }}</h3>
+        <p class="mt-1 max-w-prose text-sm text-slate-700">
+          The simulated teams have made their moves.
+          <template v-if="paused.manual.length">Save {{ paused.manual.join(' and ') }} in the app, then continue.</template>
+          Continue locks the Turn for 20 seconds, shows Check live scores for 20 seconds, completes the Turn and stops at the next open phase. The run waits here as long as you like.
+        </p>
+        <p v-if="proceed.message.value" class="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ proceed.message.value }}</p>
+        <div class="mt-3 flex flex-wrap justify-end gap-2">
+          <button type="button" class="btn-secondary" :disabled="busy" @click="askEnd"><i class="fa-solid fa-stop" aria-hidden="true"></i>End simulation</button>
+          <button type="button" class="btn-primary" :disabled="busy" @click="continueRun"><i class="fa-solid fa-forward-step" aria-hidden="true"></i>Continue</button>
+        </div>
+      </div>
       <fieldset v-if="data.myTeams.length" class="mt-4" :disabled="running" aria-describedby="sim-mine-hint">
         <legend class="text-sm font-medium text-slate-900">Teams I play myself</legend>
         <p id="sim-mine-hint" class="mt-1 text-sm text-slate-600">The reset empties them too; after that the simulation never touches them.</p>
@@ -96,9 +141,13 @@ async function finished() {
           <input v-model="manualIds" type="checkbox" :value="t.id" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> {{ t.name }}
         </label>
       </fieldset>
+      <label class="mt-4 flex items-start gap-2 text-sm text-slate-900">
+        <input v-model="pauses" type="checkbox" :disabled="running" class="mt-0.5 h-4 w-4 rounded border-slate-400 accent-brand-700" />
+        Stop at every open phase, so I can play along
+      </label>
       <div class="mt-4 flex justify-end">
-        <button type="button" class="btn-danger" :disabled="running || start.saving.value" @click="askRun">
-          <i class="fa-solid fa-play" aria-hidden="true"></i>Run simulation
+        <button type="button" class="btn-danger" :disabled="busy" @click="askRun">
+          <i class="fa-solid fa-play" aria-hidden="true"></i>{{ runLabel }}
         </button>
       </div>
       <div class="mt-4">
@@ -108,15 +157,15 @@ async function finished() {
 
     <section v-if="report" class="card min-w-0" aria-labelledby="sim-last">
       <div class="border-b border-slate-200 px-4 py-4">
-        <h2 id="sim-last" class="font-semibold text-slate-900">Last run</h2>
+        <h2 id="sim-last" class="font-semibold text-slate-900">{{ report.paused ? 'The run so far' : 'Last run' }}</h2>
         <p class="mt-1 text-sm text-slate-600">
-          Ended at Round {{ report.endedAt.round }} Turn {{ report.endedAt.turn }}, {{ GAME_STATUS_LABEL[report.endedAt.status as keyof typeof GAME_STATUS_LABEL] ?? report.endedAt.status }}. Seed
+          {{ report.paused ? 'Paused' : 'Ended' }} at Round {{ report.endedAt.round }} Turn {{ report.endedAt.turn }}, {{ GAME_STATUS_LABEL[report.endedAt.status as keyof typeof GAME_STATUS_LABEL] ?? report.endedAt.status }}. Seed
           {{ report.seed }}.
         </p>
       </div>
       <div class="overflow-x-auto">
         <table class="w-full text-sm">
-          <caption class="sr-only">Last run, per Round. Refused: moves the rules refused / saves the server refused (should be 0).</caption>
+          <caption class="sr-only">{{ report.paused ? 'The run so far' : 'Last run' }}, per Round. Refused: moves the rules refused / saves the server refused (should be 0).</caption>
           <thead class="bg-slate-50">
             <tr>
               <th scope="col" class="th">Round</th>
@@ -155,12 +204,21 @@ async function finished() {
 
     <ConfirmDialog
       v-model:open="confirmOpen"
-      title="Run the season simulation?"
+      :title="paused ? 'Start again from Round 1?' : 'Run the season simulation?'"
       :message="confirmText"
-      confirm-label="Run simulation"
+      :confirm-label="runLabel"
       :busy="start.saving.value"
       :error="start.message.value"
       @confirm="confirmRun"
+    />
+    <ConfirmDialog
+      v-model:open="endOpen"
+      title="End the simulation here?"
+      :message="endText"
+      confirm-label="End simulation"
+      :busy="end.saving.value"
+      :error="end.message.value"
+      @confirm="confirmEnd"
     />
   </template>
   <p v-else class="text-sm text-slate-600">Loading…</p>

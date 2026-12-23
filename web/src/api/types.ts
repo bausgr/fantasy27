@@ -586,6 +586,8 @@ export interface SimRoundReport {
 export interface SimReport {
   rounds: SimRoundReport[];
   endedAt: { round: number; turn: number; status: string };
+  /** It waits at an open phase (missing in reports from before 2026-12-23). */
+  paused?: boolean;
   unpriced: string[];
   departedAdded: string[];
   warnings: string[];
@@ -601,5 +603,7 @@ export interface SimulationState {
   state: { round: number | null; turn: number | null; status: GameStatus | null; teams: number };
   /** The signed-in admin's own teams. */
   myTeams: { id: number; name: string }[];
+  /** The run waiting at an open phase, with the teams left to their owner. */
+  paused: { round: number; turn: number; manual: string[] } | null;
   lastJob: Job | null;
 }
