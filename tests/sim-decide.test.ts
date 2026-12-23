@@ -175,7 +175,7 @@ describe('swapTeam', () => {
   const saved = savedTeam(players, 4);
   const role = (d: Draft, id: number) => d.slots.find((s) => s.playerId === id)!.role;
 
-  it('never moves a player in ctx.played and stays valid', () => {
+  it('never moves a player in ctx.played up and stays valid', () => {
     const played = new Set(ids(saved).filter((_, i) => i % 2 === 0));
     for (let seed = 1; seed <= 30; seed++) {
       const ctx = ctxFor('SUBS_OPEN', players, saved, { played });
@@ -183,9 +183,17 @@ describe('swapTeam', () => {
       const result = swapTeam(saved, ctx, form, createRandom(seed));
       expect(evaluate(result.draft, ctx).errors).toEqual([]);
       expect(evaluate(result.draft, ctx).complete).toBe(true);
-      for (const id of played) expect(role(result.draft, id)).toBe(role(saved, id));
+      for (const id of played) if (role(result.draft, id) !== role(saved, id)) expect(role(result.draft, id)).not.toBe('STARTER');
       expect(new Set(ids(result.draft))).toEqual(new Set(ids(saved)));
     }
+  });
+
+  it('benches a starter who played badly, and keeps one who played well', () => {
+    const starter = saved.slots.find((s) => s.role === 'STARTER' && s.playerId !== saved.captainPlayerId && saved.slots.some((b) => b.role === 'BENCH' && b.position === s.position))!;
+    const ctx = ctxFor('SUBS_OPEN', players, saved, { played: new Set([starter.playerId!]) });
+    const form = formOf(players, () => 10);
+    expect(role(swapTeam(saved, ctx, form, createRandom(1), new Map([[starter.playerId!, 0]])).draft, starter.playerId!)).not.toBe('STARTER');
+    expect(role(swapTeam(saved, ctx, form, createRandom(1), new Map([[starter.playerId!, 30]])).draft, starter.playerId!)).toBe('STARTER');
   });
 
   it('brings a better unplayed bench player in for a poor unplayed starter, within the rules', () => {

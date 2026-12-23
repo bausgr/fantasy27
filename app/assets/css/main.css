@@ -53,8 +53,7 @@ body {
 }
 .court svg.lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
-/* Team pages: a brighter brown court (use with .court) and matching 6th man, coach and bench rows. The rows carry muted
-   and orange text, so they stay at #4a2f1b or darker (4.5:1). */
+/* Team pages: a brighter brown court (use with .court). */
 .court-warm {
   background:
     radial-gradient(ellipse at 50% 45%, rgba(255, 178, 102, 0.16), transparent 65%),
@@ -62,7 +61,7 @@ body {
     linear-gradient(180deg, #6b4526, #4a2f1b);
 }
 /* The builder's 6th man, coach and bench slots: rows as high as a full token, so an empty slot moves nothing. */
-.reserve-grid { display: grid; grid-auto-rows: minmax(8.5rem, auto); gap: 2.25rem 1.5rem; }
+.reserve-grid { display: grid; grid-auto-rows: minmax(9rem, auto); gap: 2.25rem 1.5rem; }
 @media (min-width: 1536px) { .reserve-grid { column-gap: 2.5rem; } }
 /* 6th man and coach: room between their two panels (side by side on a phone). */
 .reserve-grid:not(.pale-slot) { column-gap: 2.25rem; }
@@ -74,9 +73,9 @@ body {
 .pale-slot::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 10px; background: rgba(255, 236, 217, 0.12); }
 /* The coach: a little darker. */
 .pale-slot-dim::before { background: rgba(255, 236, 217, 0.07); }
-.reserve-warm { background: linear-gradient(135deg, #4a2f1b, #332318); }
-/* The gradient would hide .token-over's tint (a background colour). */
-.reserve-warm.token-over { background: linear-gradient(rgba(255, 122, 26, 0.16), rgba(255, 122, 26, 0.16)), linear-gradient(135deg, #4a2f1b, #332318); }
+/* The lower part of a name plate (price and next game, or points): the colours reversed, dark on light; the same height on every plate. */
+.token-details { --text: #1c120b; --muted: #5f4a3b; --line: #cdbbab; background: #f4ebe2; color: var(--text); height: 2.75rem; }
+.token-score { font-weight: 400; font-style: normal; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
@@ -150,6 +149,12 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 @media (prefers-reduced-motion: no-preference) {
   .tick { animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both; }
   @keyframes tick-in { from { transform: translateY(40%); opacity: 0; } }
+  /* "Substitutions open" on the team pages: a slow, small rise and fall without end (Chris, 2026-12-24; WCAG 2.2.2 asks for a way to pause motion over 5 s: only the reduced-motion setting stops it). */
+  .status-hop { animation: status-hop 4.8s ease-in-out infinite; }
+  @keyframes status-hop {
+    0%, 100% { transform: none; }
+    50% { transform: translateY(-6px); }
+  }
   /* Phase 6: only the status-strip dot pulses (one animated element per view): it grows and brightens, then shrinks and fades. */
   .live-dot.pulse { animation: live-pulse 1.8s cubic-bezier(.45,0,.55,1) infinite; }
   @keyframes live-pulse {
@@ -187,6 +192,10 @@ dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: m
 .drag-zone.dragging [data-slot]:not(.token-target):not(.token-picked) { opacity: 0.4; transition: opacity 120ms; }
 .drag-ghost { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -70%); }
 @media (prefers-reduced-motion: reduce) { .drag-zone.dragging [data-slot] { transition: none; } }
+/* The team page's pop-up message: fades, and slides in unless motion is reduced. */
+.toast-enter-active, .toast-leave-active { transition: opacity 250ms ease, transform 250ms ease; }
+.toast-enter-from, .toast-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { .toast-enter-from, .toast-leave-to { transform: translateY(-12px); } }
 /* "Unsaved changes": red, slowly fading out and in until the team is saved (still with reduced motion). */
 .unsaved { color: #ff5c5c; }
 @media (prefers-reduced-motion: no-preference) {
@@ -242,10 +251,10 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 }
 @keyframes pc-fade-r { 0%, 90% { --pc-fade-r: 36px; } 100% { --pc-fade-r: 0px; } }
 @keyframes pc-fade-l { 0% { --pc-fade-l: 0px; } 10%, 100% { --pc-fade-l: 36px; } }
-.pc-table th, .pc-table td { padding: 0.5rem 0.55rem; text-align: right; white-space: nowrap; }
+.pc-table th, .pc-table td { padding: 0.5rem 0.55rem; text-align: center; white-space: nowrap; }
 .pc-table thead th { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
 .pc-table abbr { text-decoration: none; }
-.pc-table .pc-col-round, .pc-table .pc-col-vs { position: sticky; background: var(--panel); text-align: left; }
+.pc-table .pc-col-round, .pc-table .pc-col-vs { position: sticky; background: var(--panel); }
 .pc-table .pc-col-round { left: 0; width: 46px; min-width: 46px; }
 .pc-table .pc-col-vs { left: 46px; box-shadow: 1px 0 0 var(--line); }
 .pc-table tbody tr:hover > * { background: var(--panel-2); }

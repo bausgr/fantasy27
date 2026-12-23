@@ -595,7 +595,7 @@ describe('POST /api/userteams/:id/save', () => {
     expect((await call('POST', `/api/userteams/${t.id}/save`, swapped, 'me')).status).toBe(200);
   });
 
-  it('keeps players whose club has played this Round (Turn locked, or tipped off; moved games included)', async () => {
+  it('never brings in a player whose club has played this Round, but lets him make room (Turn locked, or tipped off; moved games included)', async () => {
     settings = settingsRow({ status: 'SUBS_OPEN' });
     m('turnGame').findMany.mockResolvedValue([
       { turn: { status: 'LOCKED', lockAt: new Date('2026-12-10T18:00:00Z') }, game: { homeCode: 'BBB', awayCode: 'XXX', tipOffAt: new Date('2026-12-10T18:00:00Z') } },
@@ -604,14 +604,14 @@ describe('POST /api/userteams/:id/save', () => {
     const t = savedTeam();
     const d = fullDraft(1);
     const move = (a: number, b: number) => ({ ...d, slots: d.slots.map((s) => (s.slot === a ? { ...s, role: 'BENCH' as const } : s.slot === b ? { ...s, role: 'STARTER' as const } : s)) });
-    // Player 2 (BBB, played) to the bench.
-    const res = await call('POST', `/api/userteams/${t.id}/save`, move(2, 3), 'me');
-    expect((await json<{ rules: { code: string }[] }>(res)).rules.map((r) => r.code)).toContain('PLAYED_MOVED');
-    // Player 4 (DDD) tipped off: can't come in either.
+    // Player 4 (DDD) tipped off: can't come in.
     const res2 = await call('POST', `/api/userteams/${t.id}/save`, { ...move(1, 4), captainPlayerId: 4 }, 'me');
     expect((await json<{ rules: { code: string }[] }>(res2)).rules.map((r) => r.code)).toContain('PLAYED_MOVED');
     const state = await json<{ playedPlayerIds: number[] }>(await call('GET', `/api/userteams/${t.id}`, undefined, 'me'));
     expect(state.playedPlayerIds.sort()).toEqual([12, 14, 2, 22, 4].sort());
+    // Player 2 (BBB, played) makes room for player 3 (CCC): the 6th man starts, he becomes 6th man.
+    const d3 = { ...d, slots: d.slots.map((s) => (s.slot === 2 ? { ...s, role: 'SIXTH' as const } : s.slot === 3 ? { ...s, role: 'STARTER' as const } : s)) };
+    expect((await call('POST', `/api/userteams/${t.id}/save`, d3, 'me')).status).toBe(200);
   });
 
   it('refuses a save when a raised price would take the bank below 0', async () => {
@@ -976,6 +976,20 @@ describe('Phase 6: scores and ranks', () => {
     expect(body.roundScore).toBe(71.6);
   });
 
+  it('GET /:id/scores: a player benched after Turn 1 counts half of his Turn 1 points', async () => {
+    const t = savedTeam();
+    liveTurnTwo();
+    const benched = lineup();
+    benched.captainPlayerId = 2;
+    benched.slots = benched.slots.map((s) => (s.playerId === 1 ? { ...s, role: 'BENCH' as const } : s.playerId === 4 ? { ...s, role: 'STARTER' as const } : s));
+    m('turn').findMany.mockResolvedValue([
+      { id: 7, number: 1, status: 'COMPLETED', userteamTurns: [{ lineup: lineup(), score: D(9.9) }] },
+      { id: 8, number: 2, status: 'LOCKED', userteamTurns: [{ lineup: benched, score: null }] },
+    ]);
+    const body = await json<{ current: { slots: Record<string, unknown>[] } }>(await call('GET', `/api/userteams/${t.id}/scores`, undefined, 'me'));
+    expect(body.current.slots.find((x) => x.slot === 1)).toMatchObject({ earlier: { turns: [1], base: 19.8, points: 9.9 } });
+  });
+
   it('GET /:id/scores live: a club with two games in the Turn scores both', async () => {
     const t = savedTeam();
     liveTurnTwo();
@@ -1062,7 +1076,8 @@ describe('Phase 6: viewing another team', () => {
     m('userteamTurn').findFirst.mockResolvedValue(null);
     expect(await json(await call('GET', '/api/userteam-views/9', undefined, 'me'))).toMatchObject({ turn: null, slots: [] });
     expect((await call('GET', '/api/userteam-views/10', undefined, 'me')).status).toBe(404);
-    expect(m('userteam').findFirst.mock.calls.at(-1)![0].where).toMatchObject({ firstSavedAt: { not: null } });
+    // A team that was never saved opens too: it has no locked lineup to show.
+    expect(m('userteam').findFirst.mock.calls.at(-1)![0].where).toEqual({ id: 10 });
   });
 });
 

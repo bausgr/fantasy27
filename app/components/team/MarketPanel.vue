@@ -1,4 +1,4 @@
-<!-- The player market, most expensive first: search, position chips, club and max price, then Buy (price) or Sell per row. -->
+<!-- The player market, most expensive first: search, position chips, club and max price, then Buy (price; dimmed when he costs too much, and it opens his card) or Sell per row. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Market, MarketPlayer, TeamPlayerView } from '@shared/userteams';
@@ -7,12 +7,11 @@ import HotBadge from '~/components/team/HotBadge.vue';
 import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import { fullName, matchupLabel, shortName } from '~/utils/team';
 
-const props = defineProps<{ market: Market | null; error: string; inTeam: ReadonlySet<number>; canTrade: boolean; closedText: string }>();
+const props = defineProps<{ market: Market | null; error: string; inTeam: ReadonlySet<number>; canTrade: boolean; closedText: string; /** Credits left. */ bank: number }>();
 const emit = defineEmits<{ buy: [player: MarketPlayer]; sell: [player: TeamPlayerView]; open: [player: TeamPlayerView] }>();
 /** The position chip: the page sets it when an empty slot is clicked. */
 const position = defineModel<'ALL' | 'G' | 'F' | 'C' | 'HC'>('position', { required: true });
 
-const SHOWN = 60;
 const POSITIONS = ['ALL', 'G', 'F', 'C', 'HC'] as const;
 const search = ref('');
 const club = ref('');
@@ -38,12 +37,14 @@ const filtered = computed(() => {
   );
   return list.sort((a, b) => (b.price ?? 0) - (a.price ?? 0) || a.surname.localeCompare(b.surname));
 });
-const shown = computed(() => filtered.value.slice(0, SHOWN));
 const countText = computed(() => {
   const n = filtered.value.length;
   const noun = position.value === 'HC' ? (n === 1 ? 'coach' : 'coaches') : n === 1 ? 'player' : 'players';
-  return `${n} ${noun}${n > SHOWN ? `, showing ${SHOWN}` : ''}`;
+  return `${n} ${noun}`;
 });
+
+/** While trades are open: he costs more than the credits left (compared in tenths). His price is dimmed and opens his card. */
+const tooExpensive = (p: MarketPlayer) => props.canTrade && p.price !== null && Math.round(p.price * 10) > Math.round(props.bank * 10);
 
 // Screen readers hear the count once typing pauses, not after every keystroke.
 const ANNOUNCE_DELAY_MS = 800;
@@ -92,18 +93,30 @@ defineExpose({ focusSearch });
     <p class="px-4 py-2 text-sm text-(--muted) border-b border-(--line)">{{ market ? countText : error || 'Loading players…' }}</p>
     <p class="sr-only" aria-live="polite">{{ announced }}</p>
     <ul class="max-h-[70dvh] xl:max-h-none xl:min-h-0 xl:flex-1 relative overflow-y-auto divide-y divide-(--line)" aria-label="Player list">
-      <li v-if="market && !shown.length" class="p-6 text-(--muted)">No players match these filters. Clear the search or change a filter.</li>
-      <li v-for="p in shown" :key="p.id" class="flex items-center gap-3 px-4 py-2.5" :class="{ 'bg-(--panel-2)': inTeam.has(p.id) }">
+      <li v-if="market && !filtered.length" class="p-6 text-(--muted)">No players match these filters. Clear the search or change a filter.</li>
+      <!-- Every match is listed; the browser skips drawing the rows out of view. -->
+      <li v-for="p in filtered" :key="p.id" class="[content-visibility:auto] [contain-intrinsic-size:auto_66px] flex items-center gap-3 px-4 py-2.5" :class="{ 'bg-(--panel-2)': inTeam.has(p.id) }">
         <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer" @click="emit('open', p)">
           <span class="sr-only">{{ 'Open player card: ' }}</span>
           <PlayerPhoto :url="p.headshotUrl" :crest="p.position === 'HC' ? p.crestUrl : null" :label="p.position" size="md" />
           <span class="min-w-0">
             <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate">{{ fullName(p) }}</span><HotBadge v-if="p.hot" small /></span>
-            <AvailabilityBar v-if="p.position !== 'HC'" line :status="p.availabilityStatus" :label="p.availability" />
+            <!-- A head coach is always available. -->
+            <AvailabilityBar line :status="p.position === 'HC' ? 'READY' : p.availabilityStatus" :label="p.position === 'HC' ? 'Ready' : p.availability" />
             <span class="block text-xs text-(--muted)">{{ matchupLabel(p.teamTag, market?.fixtures[p.teamCode]) }}</span>
           </span>
         </button>
         <button v-if="inTeam.has(p.id)" type="button" :disabled="!canTrade" class="btn btn-ghost !min-h-11 w-20" :aria-label="`Sell ${shortName(p)}`" @click="emit('sell', p)">Sell</button>
+        <button
+          v-else-if="tooExpensive(p)"
+          type="button"
+          class="btn !min-h-11 w-20 tag bg-[#4a2f1b] text-(--muted) hover:text-(--text)"
+          title="Not enough credits: see his stats"
+          :aria-label="`${shortName(p)} costs ${p.price?.toFixed(1)} credits, more than you have left: open player card`"
+          @click="emit('open', p)"
+        >
+          {{ p.price?.toFixed(1) }}
+        </button>
         <button v-else type="button" :disabled="!canTrade" class="btn btn-orange !min-h-11 w-20 tag" :aria-label="`Buy ${shortName(p)} for ${p.price?.toFixed(1) ?? '–'} credits`" @click="emit('buy', p)">
           {{ p.price?.toFixed(1) ?? '–' }}
         </button>

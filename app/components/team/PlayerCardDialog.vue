@@ -1,7 +1,8 @@
 <!--
   The player pop-up (mockup: design/mockups/player-popup): his numbers and what I can do with him on top, then two
   tabs. Info: next games, trend, Round by Round. Game: one game and how the points add up. Opened from the court, the
-  bench, the players list, Stats, Lineups and other teams; only the team builder passes `moves` and `actions`.
+  bench, the players list, Stats, Lineups and other teams; only the team builder passes `moves` and `actions`. It
+  shows only once its numbers and pictures are there, so nothing moves or fills in afterwards.
 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
@@ -22,8 +23,8 @@ const props = defineProps<{
   player: TeamPlayerView | null;
   /** Where this player of my team can go: the non-drag way to swap (WCAG 2.5.7). Empty: no Substitute. */
   moves?: { slot: number; label: string }[];
-  /** What the team builder allows now. `buy`: he isn't in my team; "closed" shows the button disabled. */
-  actions?: { captain?: boolean; sell?: boolean; buy?: 'open' | 'closed' };
+  /** What the team builder allows now. `buy`: he isn't in my team and trades are open. */
+  actions?: { captain?: boolean; sell?: boolean; buy?: boolean };
 }>();
 const emit = defineEmits<{ close: []; move: [slot: number]; captain: [player: TeamPlayerView]; sell: [player: TeamPlayerView]; buy: [player: TeamPlayerView] }>();
 
@@ -53,6 +54,23 @@ const headStats = computed(() => [
   { label: 'Picked', value: card.value && card.value.pickedPct !== null ? `${card.value.pickedPct}%` : '–' },
 ]);
 
+/** The longest wait for pictures: a slow or dead image host never keeps the pop-up closed. */
+const IMAGES_MS = 1500;
+/** Loads the pictures the pop-up opens with (and the Game tab's) into the browser's cache. */
+async function loadImages(player: TeamPlayerView, next: PlayerCard) {
+  const game = next.games.find((g) => g.gameCode === gameCode.value);
+  const urls = [player.position === 'HC' ? player.crestUrl : null, player.headshotUrl, ...next.next.map((g) => g.opponent.crestUrl), game?.team.crestUrl, game?.opponent.crestUrl];
+  const loads = [...new Set(urls.filter((u): u is string => !!u))].map((url) => {
+    const img = new Image();
+    img.src = url;
+    // A picture that fails has its own fallback in the pop-up.
+    return typeof img.decode === 'function' ? img.decode().catch(() => undefined) : undefined;
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([Promise.all(loads), new Promise((resolve) => (timer = setTimeout(resolve, IMAGES_MS)))]);
+  clearTimeout(timer);
+}
+
 watch(
   () => props.player,
   async (player) => {
@@ -64,17 +82,20 @@ watch(
     error.value = '';
     tab.value = 'info';
     moving.value = false;
-    await nextTick();
-    if (!dialog.value?.open) dialog.value?.showModal();
     try {
       const next = await apiRequest<PlayerCard>(`/api/public/players/${encodeURIComponent(player.code)}/card`);
-      if (props.player?.code !== player.code) return;
-      card.value = next;
+      if (props.player !== player) return;
       // Open on the last game he played (the newest one when he hasn't played at all).
       gameCode.value = (next.games.find((g) => !g.dnp) ?? next.games[0])?.gameCode ?? '';
+      await loadImages(player, next);
+      if (props.player !== player) return;
+      card.value = next;
     } catch (err) {
-      if (props.player?.code === player.code) error.value = err instanceof Error ? err.message : 'The player card could not be loaded.';
+      if (props.player !== player) return;
+      error.value = err instanceof Error ? err.message : 'The player card could not be loaded.';
     }
+    await nextTick();
+    if (props.player === player && !dialog.value?.open) dialog.value?.showModal();
   },
 );
 
@@ -98,8 +119,9 @@ function openGame(code: string) {
 </script>
 
 <template>
+  <p class="sr-only" role="status">{{ player && !card && !error ? 'Loading the player card…' : '' }}</p>
   <dialog ref="dialog" class="player-card" :aria-labelledby="`${uid}-title`" @close="emit('close')" @click.self="dialog?.close()">
-    <div v-if="player" ref="body" class="pc-body slab">
+    <div v-if="player && (card || error)" ref="body" class="pc-body slab">
       <header ref="head" class="pc-head p-4 sm:p-5 grid gap-3">
         <div class="flex items-start gap-4">
           <PlayerPhoto :url="player.headshotUrl" :crest="player.position === 'HC' ? player.crestUrl : null" :label="player.position" size="lg" />
@@ -119,8 +141,8 @@ function openGame(code: string) {
             <dd class="num text-2xl leading-none">{{ s.value }}</dd>
           </div>
         </dl>
-        <button v-if="actions?.buy" type="button" class="btn btn-orange w-full max-w-xs mx-auto" :disabled="actions.buy === 'closed'" @click="emit('buy', player)">
-          {{ actions.buy === 'closed' ? 'Trades are closed' : `Buy for ${fixed(player.price)} credits` }}
+        <button v-if="actions?.buy" type="button" class="btn btn-orange w-full max-w-xs mx-auto" @click="emit('buy', player)">
+          Buy for {{ fixed(player.price) }} credits
         </button>
         <div v-else-if="actions?.captain || moves?.length || actions?.sell" class="flex justify-center gap-6">
           <button v-if="actions?.captain" type="button" class="pc-act" @click="emit('captain', player)">
@@ -162,8 +184,7 @@ function openGame(code: string) {
 
       <div :id="`${uid}-panel`" ref="panel" role="tabpanel" :aria-labelledby="`${uid}-tab-${tab}`" class="pc-panel p-4 sm:p-5">
         <p v-if="error" role="alert" class="text-sm text-(--bad) font-semibold">{{ error }}</p>
-        <p v-else-if="!card" class="text-sm text-(--muted)" role="status">Loading the player card…</p>
-        <div v-else-if="tab === 'info'" class="grid gap-5 [&>*]:min-w-0">
+        <div v-else-if="card && tab === 'info'" class="grid gap-5 [&>*]:min-w-0">
           <section :aria-labelledby="`${uid}-next`">
             <div class="flex items-baseline justify-between mb-2">
               <h3 :id="`${uid}-next`" class="display font-bold text-2xl">Next {{ card.next.length > 1 ? card.next.length : 'game' }}</h3>
@@ -195,7 +216,7 @@ function openGame(code: string) {
             </section>
           </template>
         </div>
-        <PlayerGameTab v-else-if="card.games.length" v-model="gameCode" :games="card.games" :coach="coach" />
+        <PlayerGameTab v-else-if="card?.games.length" v-model="gameCode" :games="card.games" :coach="coach" />
         <p v-else class="text-sm text-(--muted)">No games played yet.</p>
       </div>
     </div>

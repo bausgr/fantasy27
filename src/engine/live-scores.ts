@@ -202,7 +202,7 @@ export function lineupScores(lineup: Lineup, scores: TurnScores): { slots: (Line
   return { slots, total };
 }
 
-/** A player's points in the Round's earlier Turns, as each Turn's lineup had him (role, captaincy). */
+/** A player's points in the Round's earlier Turns, counted from his place in the latest lineup. */
 export interface EarlierPoints {
   turns: number[];
   base: number;
@@ -213,18 +213,19 @@ export interface EarlierPoints {
 
 /**
  * Each player's points in the Turns of a Round before `turnNumber` (locked or completed only), for one team:
- * the Turn 1 players of a Round shown during Turn 2, say. Keyed by game player id.
+ * the Turn 1 players of a Round shown during Turn 2, say. Keyed by game player id. The roles and the captain are
+ * those of `lineup`, the team's latest snapshot: a player benched after he played counts half (f27_rescore_round).
  */
-export async function earlierTurnPoints(userteamId: number, roundId: number, turnNumber: number): Promise<Map<number, EarlierPoints>> {
+export async function earlierTurnPoints(userteamId: number, roundId: number, turnNumber: number, lineup: Lineup): Promise<Map<number, EarlierPoints>> {
   const rows =
     (await prisma.userteamTurn.findMany({
       where: { userteamId, turn: { roundId, number: { lt: turnNumber }, status: { in: ['LOCKED', 'COMPLETED'] } } },
-      select: { lineup: true, turn: { select: { id: true, number: true } } },
+      select: { turn: { select: { id: true, number: true } } },
       orderBy: { turn: { number: 'asc' } },
     })) ?? [];
   const out = new Map<number, EarlierPoints>();
   for (const row of rows) {
-    const scored = lineupScores(row.lineup as unknown as Lineup, await turnScores(row.turn.id));
+    const scored = lineupScores(lineup, await turnScores(row.turn.id));
     for (const s of scored.slots) {
       if (s.points === null || s.base === null) continue;
       const prev = out.get(s.playerId);

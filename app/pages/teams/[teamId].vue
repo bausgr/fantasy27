@@ -9,10 +9,10 @@ import FormAlert from '~/components/FormAlert.vue';
 import TeamCrest from '~/components/home/TeamCrest.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
 import PlayerToken from '~/components/team/PlayerToken.vue';
-import ReserveRow from '~/components/team/ReserveRow.vue';
 import { apiRequest } from '~/composables/useApi';
 import { useGameState } from '~/composables/useGameState';
-import { formatRank, formatScore } from '~/utils/game';
+import { formatRank, formatScore, STATUS_LABEL, STATUS_TONE } from '~/utils/game';
+import { courtSpotsOf } from '~/utils/team';
 
 definePageMeta({ layout: 'app', middleware: 'signed-in', key: (route) => route.fullPath });
 
@@ -49,23 +49,8 @@ const ofRole = (role: Role) => view.value?.slots.filter((s) => s.role === role) 
 const scoreOf = (s: ScoredSlot) => ({ points: s.roundPoints, dnp: s.roundDnp });
 const fixturesOf = (s: ScoredSlot) => (s.player ? fixtures.value[s.player.teamCode] : undefined);
 
-const SPOT_X: Record<number, string[]> = { 1: ['left-[50%]'], 2: ['left-[28%]', 'left-[72%]'], 3: ['left-[16%]', 'left-[50%]', 'left-[84%]'] };
-const SPOT_Y: Record<'G' | 'F' | 'C', string> = { G: 'top-[83%]', F: 'top-[53%]', C: 'top-[22%]' };
-const courtSpots = computed(() =>
-  (['G', 'F', 'C'] as const).flatMap((pos) => {
-    const list = ofRole('STARTER').filter((s) => s.position === pos);
-    return list.map((s, i) => ({ slot: s, spot: `${SPOT_X[list.length]?.[i] ?? 'left-[50%]'} ${SPOT_Y[pos]}` }));
-  }),
-);
+const courtSpots = computed(() => courtSpotsOf(ofRole('STARTER')));
 
-const when = computed(() => {
-  const t = view.value?.turn;
-  if (!t) return 'This team has no locked lineup yet. It shows here once the next Turn locks.';
-  const base = `Lineup at the Turn ${t.number} lock of ${t.roundName}.`;
-  if (t.live && game.value?.status === 'CHECK_LIVE_SCORES') return `${base} Final scores are being checked.`;
-  if (t.live) return `${base} Points are live.`;
-  return `${base} Changes made since then stay hidden until the next Turn locks.`;
-});
 const cards = computed(() => {
   const v = view.value;
   if (!v) return [];
@@ -83,7 +68,7 @@ const cards = computed(() => {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-6">
+  <div class="mx-auto max-w-[872px] px-4 md:px-6 py-6">
     <NuxtLink to="/rankings" class="inline-flex items-center gap-1 text-sm text-(--muted) hover:text-(--text) min-h-11">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Global League
     </NuxtLink>
@@ -96,64 +81,98 @@ const cards = computed(() => {
           <h1 class="display font-bold text-4xl leading-none truncate">{{ view.team.name }}</h1>
           <p class="text-(--muted) mt-1">{{ view.team.ownerName }}</p>
         </div>
-        <span class="text-sm text-(--muted) bg-(--panel-2) px-3 py-1.5">Read-only</span>
+        <span v-if="game?.status" class="inline-block rounded-lg px-2.5 py-1 text-sm leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[game.status], { 'status-hop': game.status === 'SUBS_OPEN' }]">{{ STATUS_LABEL[game.status] }}</span>
       </div>
-      <dl class="grid grid-cols-2 md:grid-cols-4 gap-px bg-(--line) border border-(--line) mb-4">
-        <div v-for="c in cards" :key="c.label" class="bg-(--panel) px-4 py-3 min-w-0">
-          <dt class="text-xs text-(--muted) truncate">{{ c.label }}</dt>
+      <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+        <div v-for="c in cards" :key="c.label" class="slab px-3 py-2 min-w-0 flex flex-col items-center justify-center text-center">
+          <dt class="text-[11px] font-bold uppercase tracking-wide text-(--muted)">{{ c.label }}</dt>
           <dd class="num text-3xl leading-tight">{{ c.value }}</dd>
         </div>
       </dl>
-      <p class="mb-4 text-sm bg-(--panel-2) border-l-4 border-(--line) px-4 py-2" data-testid="view-when">{{ when }}</p>
+      <p v-if="!view.turn" class="text-(--muted)">This team has no locked lineup yet. It shows here once the next Turn locks.</p>
 
-      <div v-if="view.slots.length" class="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <section aria-labelledby="tv-court" class="min-w-0">
-          <h2 id="tv-court" class="display font-bold text-2xl mb-2">Starting five</h2>
-          <div class="court court-warm border border-(--line) aspect-[4/5] sm:aspect-square relative">
-            <CourtLines />
-            <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" class="absolute -translate-x-1/2 -translate-y-1/2" :class="spot">
-              <PlayerToken
-                :place="asSlot(slot)"
-                :player="slot.player ?? undefined"
-                :captain="slot.player !== null && slot.player.id === view.captainPlayerId"
-                :played="false"
-                :picked="false"
-                :target="false"
-                :can-trade="false"
-                :can-edit="false"
-                :fixtures="fixturesOf(slot)"
-                :score="scoreOf(slot)"
-                @open="cardPlayer = $event"
-              />
-            </div>
+      <!-- The own team page's court and reserves (pages/team/[teamId].vue): keep the two alike. -->
+      <section v-if="view.slots.length" aria-labelledby="tv-court" class="min-w-0">
+        <h2 id="tv-court" class="sr-only">Starting five</h2>
+        <div class="court court-warm border border-(--line) h-[440px] sm:h-[520px]">
+          <CourtLines />
+          <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" class="absolute -translate-x-1/2 -translate-y-1/2" :class="spot">
+            <PlayerToken
+              :place="asSlot(slot)"
+              :player="slot.player ?? undefined"
+              :captain="slot.player !== null && slot.player.id === view.captainPlayerId"
+              :played="false"
+              :picked="false"
+              :target="false"
+              :can-trade="false"
+              :fixtures="fixturesOf(slot)"
+              :score="scoreOf(slot)"
+              compact
+              @open="cardPlayer = $event"
+            />
           </div>
-        </section>
-        <section aria-labelledby="tv-res" class="min-w-0 grid content-start gap-4">
-          <h2 id="tv-res" class="sr-only">6th man, bench and head coach</h2>
-          <div v-for="group in ([['SIXTH', '6th man', 'full points'], ['BENCH', 'Bench', 'half points'], ['COACH', 'Head coach', '']] as const)" :key="group[0]">
-            <h3 class="display font-bold text-xl mb-2">
-              {{ group[1] }} <span v-if="group[2]" class="text-sm font-normal text-(--muted) font-[Barlow]">{{ group[2] }}</span>
-            </h3>
-            <ul class="grid gap-2">
-              <ReserveRow
-                v-for="s in ofRole(group[0])"
-                :key="s.slot"
-                :place="asSlot(s)"
-                :label="group[1]"
-                :player="s.player ?? undefined"
-                :played="false"
-                :picked="false"
-                :target="false"
-                :can-trade="false"
-                :can-edit="false"
-                :fixtures="fixturesOf(s)"
-                :score="scoreOf(s)"
-                @open="cardPlayer = $event"
-              />
+        </div>
+        <div class="mt-4 grid justify-center gap-x-10 lg:gap-x-16 xl:gap-x-9 2xl:gap-x-20 gap-y-8 sm:grid-cols-[auto_auto]">
+          <div>
+            <h3 class="display font-bold text-lg leading-tight mb-5 uppercase text-center">6th <span class="sr-only">man &amp; coach</span> <span class="text-sm font-semibold text-(--muted)">(100% FPT)</span></h3>
+            <ul class="reserve-grid grid-cols-2 sm:grid-cols-1">
+              <li v-for="s in ofRole('SIXTH')" :key="s.slot" class="pale-slot">
+                <span class="sr-only">6th man</span>
+                <PlayerToken
+                  :place="asSlot(s)"
+                  :player="s.player ?? undefined"
+                  :captain="false"
+                  :played="false"
+                  :picked="false"
+                  :target="false"
+                  :can-trade="false"
+                  :fixtures="fixturesOf(s)"
+                  :score="scoreOf(s)"
+                  compact
+                  @open="cardPlayer = $event"
+                />
+              </li>
+              <li v-for="s in ofRole('COACH')" :key="s.slot" class="pale-slot pale-slot-dim">
+                <span class="sr-only">Head coach</span>
+                <PlayerToken
+                  :place="asSlot(s)"
+                  :player="s.player ?? undefined"
+                  :captain="false"
+                  :played="false"
+                  :picked="false"
+                  :target="false"
+                  :can-trade="false"
+                  :fixtures="fixturesOf(s)"
+                  :score="scoreOf(s)"
+                  compact
+                  @open="cardPlayer = $event"
+                />
+              </li>
             </ul>
           </div>
-        </section>
-      </div>
+          <div>
+            <h3 class="display font-bold text-lg leading-tight mb-5 uppercase text-center">Bench <span class="text-sm font-semibold text-(--muted)">(50% FPT)</span></h3>
+            <ul class="reserve-grid grid-cols-2 pale-slot">
+              <li v-for="s in ofRole('BENCH')" :key="s.slot">
+                <span class="sr-only">Bench</span>
+                <PlayerToken
+                  :place="asSlot(s)"
+                  :player="s.player ?? undefined"
+                  :captain="false"
+                  :played="false"
+                  :picked="false"
+                  :target="false"
+                  :can-trade="false"
+                  :fixtures="fixturesOf(s)"
+                  :score="scoreOf(s)"
+                  compact
+                  @open="cardPlayer = $event"
+                />
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
       <PlayerCardDialog :player="cardPlayer" @close="cardPlayer = null" />
     </template>
   </div>

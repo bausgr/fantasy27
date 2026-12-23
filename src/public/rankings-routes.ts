@@ -1,5 +1,6 @@
 // GET /api/public/rankings: the Global League (season) and the Round rankings. Public, rate-limited, cached 60 s
-// (searches aren't cached). Ranks change only at Turn and Round completion (the SQL engine), never live. Rows carry
+// (searches aren't cached). The season lists every team, the ones without a rank yet last (Chris, 2026-12-23); so does the
+// Round view until a first Round has ranks. Ranks change only at Turn and Round completion (the SQL engine), never live. Rows carry
 // the team name, the owner's full name (Chris, 2026-12-12), the favourite club's crest and the score; no account
 // data beyond that. Own teams are pinned by the player app from GET /api/userteams (score and rank fields).
 import { Router } from 'express';
@@ -41,7 +42,7 @@ const teamSelect = {
 
 type TeamRow = Prisma.UserteamGetPayload<{ select: typeof teamSelect }>;
 
-const row = (t: TeamRow, rank: number, score: number): RankingRow => ({
+const row = (t: TeamRow, rank: number | null, score: number | null): RankingRow => ({
   rank,
   teamId: t.id,
   name: t.name,
@@ -74,17 +75,18 @@ async function load(scope: 'season' | 'round', roundNumber: number | undefined, 
   const ranked = rounds.map((r) => ({ number: r.number, name: r.name }));
   const skip = (page - 1) * RANKINGS_PAGE_SIZE;
 
-  if (scope === 'season') {
-    const where: Prisma.UserteamWhereInput = { competition: DEFAULT_COMPETITION, seasonCode: season, globalRank: { not: null }, ...search(q) };
-    const [total, teams] = await prisma.$transaction([
-      prisma.userteam.count({ where }),
-      prisma.userteam.findMany({ where, orderBy: { globalRank: 'asc' }, skip, take: RANKINGS_PAGE_SIZE, select: { ...teamSelect, globalRank: true, seasonScore: true } }),
-    ]);
-    return { scope, round: null, rounds: ranked, items: teams.map((t) => row(t, t.globalRank!, Number(t.seasonScore))), ...pageInfo(total, page, RANKINGS_PAGE_SIZE) };
-  }
-
   // Round: the one asked for, else the latest with ranks (the current Round's provisional ranks once a Turn is done).
   const round = roundNumber !== undefined ? rounds.find((r) => r.number === roundNumber) : rounds.at(-1);
+
+  if (scope === 'season' || (!round && roundNumber === undefined)) {
+    const where: Prisma.UserteamWhereInput = { competition: DEFAULT_COMPETITION, seasonCode: season, ...search(q) };
+    const [total, teams] = await prisma.$transaction([
+      prisma.userteam.count({ where }),
+      prisma.userteam.findMany({ where, orderBy: [{ globalRank: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }], skip, take: RANKINGS_PAGE_SIZE, select: { ...teamSelect, globalRank: true, seasonScore: true } }),
+    ]);
+    return { scope, round: null, rounds: ranked, items: teams.map((t) => (scope === 'season' && t.globalRank !== null ? row(t, t.globalRank, Number(t.seasonScore)) : row(t, null, null))), ...pageInfo(total, page, RANKINGS_PAGE_SIZE) };
+  }
+
   if (!round) return { scope, round: null, rounds: ranked, items: [], ...pageInfo(0, page, RANKINGS_PAGE_SIZE) };
   const where: Prisma.UserteamRoundWhereInput = { roundId: round.id, rank: { not: null }, userteam: search(q) };
   const [total, rows] = await prisma.$transaction([

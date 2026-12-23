@@ -1,15 +1,13 @@
 <!-- Stats › Players: the official stats columns (FPT, CR, Plus, per-category stats, coach result bands) plus ours
-     (next opponent, availability, FPT per credit, last 5, FPT in wins and losses), with filters. 50 rows at a time;
+     (FPT per credit, last 5), with filters. Minutes as mm:ss, the box score in whole numbers. 50 rows at a time;
      on phones the name column stays put while the table scrolls sideways. -->
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref } from 'vue';
 import type { StatsPlayer } from '@shared/stats';
-import AvailabilityBar from '~/components/AvailabilityBar.vue';
-import TeamCrest from '~/components/home/TeamCrest.vue';
 import FormSparkline from '~/components/stats/FormSparkline.vue';
 import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import { useMediaQuery } from '~/composables/useMediaQuery';
-import { displayName } from '~/utils/team';
+import { displayName, minutesText } from '~/utils/team';
 import {
   clubTag,
   COACH_BANDS,
@@ -18,6 +16,7 @@ import {
   fixed,
   playerRows,
   sortRows,
+  STAT_KEYS,
   type CoachBand,
   type PlayerRow,
   type SortKey,
@@ -41,7 +40,7 @@ const AVAILABILITY = [
 ] as const;
 const ROLES = ['ALL', 'G', 'F', 'C', 'HC'] as const;
 
-type ColKey = Exclude<SortKey, 'name'> | 'next' | 'trend';
+type ColKey = Exclude<SortKey, 'name'> | 'trend';
 interface Col {
   key: ColKey;
   label: string;
@@ -51,8 +50,6 @@ const PLAYER_COLS: Col[] = [
   { key: 'fpt', label: 'FPT', title: 'Fantasy points: PIR plus 10% on a win' },
   { key: 'pos', label: 'Pos', title: 'Position' },
   { key: 'club', label: 'Team', title: 'Club' },
-  { key: 'next', label: 'Next', title: 'Next opponent' },
-  { key: 'availability', label: 'Availability', title: 'Latest injury report' },
   { key: 'price', label: 'CR', title: 'Current price in credits' },
   { key: 'plus', label: 'Plus', title: 'Price change since the start of the season' },
   { key: 'vpc', label: 'FPT/CR', title: 'Average FPT per credit' },
@@ -70,16 +67,14 @@ const PLAYER_COLS: Col[] = [
   { key: 'fc', label: 'FC', title: 'Fouls committed' },
   { key: 'fgx', label: 'FG miss', title: 'Missed field goals' },
   { key: 'ftx', label: 'FT miss', title: 'Missed free throws' },
-  { key: 'wfpt', label: 'W FPT', title: 'Average FPT in wins' },
-  { key: 'lfpt', label: 'L FPT', title: 'Average FPT in losses' },
 ];
 const bandTitle = (b: CoachBand) => `${b.startsWith('W') ? 'Wins' : 'Losses'} ${b.endsWith('OT') ? 'in overtime' : `by ${b.slice(2)} points`}`;
 const COACH_COLS: Col[] = [
-  ...PLAYER_COLS.filter((c) => ['fpt', 'pos', 'club', 'next', 'price', 'plus', 'vpc', 'trend', 'gp'].includes(c.key)),
+  ...PLAYER_COLS.filter((c) => ['fpt', 'pos', 'club', 'price', 'plus', 'vpc', 'trend', 'gp'].includes(c.key)),
   ...COACH_BANDS.map((b) => ({ key: `band:${b}` as const, label: b, title: bandTitle(b) })),
 ];
-const TEXT_COLS = new Set<string>(['pos', 'club', 'next', 'availability', 'trend']);
-const UNSORTABLE = new Set<string>(['next', 'trend']);
+const WHOLE = new Set<string>(STAT_KEYS);
+const UNSORTABLE = new Set<string>(['trend']);
 
 const rounds = computed(() => props.stats.playedRounds);
 const firstRound = () => rounds.value[0] ?? 1;
@@ -135,8 +130,9 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
   if (key.startsWith('band:')) return String(r.bands[key.slice(5) as CoachBand] ?? '–');
   if (key === 'vpc') return fixed(r.vpc, 2);
   if (key === 'gp') return String(r.gp);
+  if (key === 'min') return r.min === null ? '–' : minutesText(Math.round(r.min * 60));
   const v = r[key as keyof PlayerRow];
-  return typeof v === 'number' ? fixed(v) : '–';
+  return typeof v === 'number' ? fixed(v, WHOLE.has(key) ? 0 : 1) : '–';
 };
 </script>
 
@@ -225,8 +221,8 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
               v-for="c in cols"
               :key="c.key"
               scope="col"
-              class="px-2 py-2 font-semibold whitespace-nowrap"
-              :class="{ 'text-right': !TEXT_COLS.has(c.key), 'bg-(--panel-2)': c.key === 'fpt' }"
+              class="px-3 py-2 font-semibold whitespace-nowrap text-center"
+              :class="{ 'bg-(--panel-2)': c.key === 'fpt' }"
               :aria-sort="UNSORTABLE.has(c.key) ? undefined : ariaSort(c.key as SortKey)"
             >
               <abbr v-if="UNSORTABLE.has(c.key)" :title="c.title" class="no-underline">{{ c.label }}</abbr>
@@ -235,11 +231,11 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
                 :id="`sort-${c.key}`"
                 type="button"
                 :title="c.title"
-                class="inline-flex items-center gap-1 min-h-9 cursor-pointer hover:text-(--text)"
+                class="relative inline-flex items-center min-h-9 cursor-pointer hover:text-(--text)"
                 :class="{ 'text-(--orange)': sort.key === c.key }"
                 @click="sortBy(c.key as SortKey)"
               >
-                {{ c.label }}<span aria-hidden="true" class="w-2">{{ sort.key === c.key ? (sort.dir === -1 ? '↓' : '↑') : '' }}</span>
+                {{ c.label }}<span aria-hidden="true" class="absolute left-full">{{ sort.key === c.key ? (sort.dir === -1 ? '↓' : '↑') : '' }}</span>
               </button>
             </th>
           </tr>
@@ -259,10 +255,10 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
             <td
               v-for="c in cols"
               :key="c.key"
-              class="px-2 py-1.5 whitespace-nowrap"
+              class="px-3 py-1.5 whitespace-nowrap text-center"
               :class="{
-                'text-right tabular-nums': !TEXT_COLS.has(c.key) && c.key !== 'fpt',
-                'text-right num text-lg bg-(--panel-2)/60': c.key === 'fpt',
+                'tabular-nums': c.key !== 'fpt',
+                'num text-lg bg-(--panel-2)/60': c.key === 'fpt',
                 'text-(--orange)': c.key === 'fpt' && mode === 'AVG' && (r.fpt ?? 0) >= 15,
                 'text-(--good)': c.key === 'plus' && (r.plus ?? 0) > 0,
                 'text-(--bad)': c.key === 'plus' && (r.plus ?? 0) < 0,
@@ -270,18 +266,8 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
               }"
             >
               <span v-if="c.key === 'pos'" class="display font-bold text-(--orange)">{{ r.player.position }}</span>
-              <span v-else-if="c.key === 'club'" class="flex items-center gap-1.5">
-                <TeamCrest :code="clubTag(stats.clubs, r.player.club)" :url="stats.clubs.get(r.player.club)?.crestUrl ?? null" size="w-5 h-5" />{{ clubTag(stats.clubs, r.player.club) }}
-              </span>
-              <template v-else-if="c.key === 'next'">
-                <template v-if="r.next">
-                  <span class="display font-bold">{{ r.next.home ? 'v' : '@' }} {{ clubTag(stats.clubs, r.next.opponent) }}</span>
-                  <span v-if="r.next.turn" class="text-xs text-(--muted)"> T{{ r.next.turn }}</span>
-                </template>
-                <template v-else>–</template>
-              </template>
-              <AvailabilityBar v-else-if="c.key === 'availability'" :status="r.player.availabilityStatus" :label="r.player.availability" compact />
-              <FormSparkline v-else-if="c.key === 'trend'" :values="r.trend" />
+              <template v-else-if="c.key === 'club'">{{ clubTag(stats.clubs, r.player.club) }}</template>
+              <FormSparkline v-else-if="c.key === 'trend'" class="inline-block" :values="r.trend" />
               <template v-else-if="c.key === 'plus'">{{ (r.plus ?? 0) > 0 ? '+' : '' }}{{ fixed(r.plus) }}</template>
               <template v-else>{{ numeric(r, c.key) }}</template>
             </td>

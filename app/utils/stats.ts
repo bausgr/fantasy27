@@ -1,16 +1,14 @@
 // Pure helpers over the season stats payload (src/shared/stats.ts): everything the Stats, Schedule and Lineups pages
 // show is aggregated here in the browser. Unit-tested in app/tests/phase7.test.ts.
-import { L, lineFpt, lineWon, linePir, type SeasonStats, type StatsClub, type StatsGame, type StatsPlayer } from '@shared/stats';
+import { L, lineFpt, linePir, type SeasonStats, type StatsClub, type StatsGame, type StatsPlayer } from '@shared/stats';
 import type { TeamPlayerView } from '@shared/userteams';
 
-/** The payload with what every view needs computed once: FPT and result per line, lines in game order, Rounds. */
+/** The payload with what every view needs computed once: FPT and PIR per line, lines in game order, Rounds. */
 export interface StatsIndex {
   data: SeasonStats;
   /** FPT and PIR of each line (same order as `data.lines`). */
   fpt: number[];
   pir: number[];
-  /** 1 won, 0 lost, -1 no result. */
-  won: number[];
   /** Line indexes sorted by game (games are in date order), so "last 5" is the last 5 played. */
   order: number[];
   clubs: Map<string, StatsClub>;
@@ -25,13 +23,10 @@ export interface StatsIndex {
 export function indexStats(data: SeasonStats): StatsIndex {
   const fpt: number[] = [];
   const pir: number[] = [];
-  const won: number[] = [];
   data.lines.forEach((l) => {
     const g = data.games[l[L.game]!]!;
     fpt.push(lineFpt(l, g));
     pir.push(linePir(l));
-    const w = lineWon(l, g);
-    won.push(w === null ? -1 : w ? 1 : 0);
   });
   const order = data.lines.map((_, i) => i).sort((a, b) => data.lines[a]![L.game]! - data.lines[b]![L.game]! || a - b);
   const playedRounds = [...new Set(data.games.filter((g) => g.played).map((g) => g.round))].sort((a, b) => a - b);
@@ -42,7 +37,6 @@ export function indexStats(data: SeasonStats): StatsIndex {
     data,
     fpt,
     pir,
-    won,
     order,
     clubs: new Map(data.clubs.map((c) => [c.code, c])),
     playedRounds,
@@ -84,14 +78,12 @@ export interface PlayerTotals {
   fpt: number;
   /** FPT of each game, oldest first. */
   log: number[];
-  wins: number[];
-  losses: number[];
   bands: Partial<Record<CoachBand, number>>;
 }
 
 const emptyTotals = (): PlayerTotals => ({
   gp: 0, seconds: 0, pts: 0, reb: 0, ast: 0, stl: 0, to: 0, blk: 0, blka: 0, fd: 0, fc: 0, fgx: 0, ftx: 0, pir: 0, fpt: 0,
-  log: [], wins: [], losses: [], bands: {},
+  log: [], bands: {},
 });
 
 /** Totals per player index for Rounds `from`–`to`. A line without minutes is a game he didn't play (not counted). */
@@ -125,8 +117,6 @@ export function playerTotals(ix: StatsIndex, from: number, to: number): Map<numb
     a.pir += ix.pir[i]!;
     a.fpt += ix.fpt[i]!;
     a.log.push(ix.fpt[i]!);
-    if (ix.won[i] === 1) a.wins.push(ix.fpt[i]!);
-    else if (ix.won[i] === 0) a.losses.push(ix.fpt[i]!);
   }
   const coachLines = [...data.coachLines].sort((a, b) => a[0] - b[0]);
   for (const [gi, p, points] of coachLines) {
@@ -136,7 +126,6 @@ export function playerTotals(ix: StatsIndex, from: number, to: number): Map<numb
     a.gp++;
     a.fpt += points;
     a.log.push(points);
-    (points > 0 ? a.wins : a.losses).push(points);
     const band = coachBand(points, g.overtimes);
     if (band) a.bands[band] = (a.bands[band] ?? 0) + 1;
   }
@@ -147,24 +136,6 @@ export function playerTotals(ix: StatsIndex, from: number, to: number): Map<numb
 export function seasonAverages(ix: StatsIndex): Map<number, number> {
   const out = new Map<number, number>();
   for (const [p, a] of playerTotals(ix, 0, Number.MAX_SAFE_INTEGER)) if (a.gp) out.set(p, a.fpt / a.gp);
-  return out;
-}
-
-export interface NextGame {
-  opponent: string;
-  home: boolean;
-  round: number;
-  turn: number | null;
-}
-
-/** Each club's first game still to play (games are in date order). */
-export function nextGames(ix: StatsIndex): Map<string, NextGame> {
-  const out = new Map<string, NextGame>();
-  for (const g of ix.data.games) {
-    if (g.played || (ix.nextRound !== null && g.round < ix.nextRound)) continue;
-    if (!out.has(g.home)) out.set(g.home, { opponent: g.away, home: true, round: g.round, turn: g.turn });
-    if (!out.has(g.away)) out.set(g.away, { opponent: g.home, home: false, round: g.round, turn: g.turn });
-  }
   return out;
 }
 
@@ -186,19 +157,12 @@ export interface PlayerRow extends Record<StatKey, number | null> {
   min: number | null;
   /** FPT of the last 5 games in the range. */
   trend: number[];
-  /** Average FPT in wins and in losses. */
-  wfpt: number | null;
-  lfpt: number | null;
   bands: Partial<Record<CoachBand, number>>;
-  next: NextGame | null;
 }
-
-const mean = (list: number[]) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : null);
 
 /** One row per priced game player (coaches too), stats for Rounds `from`–`to` as averages or totals. */
 export function playerRows(ix: StatsIndex, from: number, to: number, mode: StatsMode): PlayerRow[] {
   const totals = playerTotals(ix, from, to);
-  const next = nextGames(ix);
   const rows: PlayerRow[] = [];
   ix.data.players.forEach((p, index) => {
     if (p.price === null) return;
@@ -218,10 +182,7 @@ export function playerRows(ix: StatsIndex, from: number, to: number, mode: Stats
       vpc: avgFpt === null || !p.price ? null : avgFpt / p.price,
       min: coach ? null : per(a.seconds / 60),
       trend: a.log.slice(-5),
-      wfpt: mean(a.wins),
-      lfpt: mean(a.losses),
       bands: a.bands,
-      next: next.get(p.club) ?? null,
     });
   });
   return rows;
@@ -256,17 +217,14 @@ export function filterRows(rows: readonly PlayerRow[], f: StatsFilters): PlayerR
   );
 }
 
-export type SortKey = 'name' | 'pos' | 'club' | 'availability' | 'fpt' | 'price' | 'plus' | 'vpc' | 'gp' | 'min' | 'wfpt' | 'lfpt' | StatKey | `band:${CoachBand}`;
-
-const AVAILABILITY_ORDER = ['READY', 'EXPECTED', 'GAME_TIME', 'QUESTIONABLE', 'UNCERTAIN', 'DOUBTFUL', 'OUT'];
+export type SortKey = 'name' | 'pos' | 'club' | 'fpt' | 'price' | 'plus' | 'vpc' | 'gp' | 'min' | StatKey | `band:${CoachBand}`;
 
 function sortValue(r: PlayerRow, key: SortKey): number | string | null {
   if (key === 'name') return searchKey(`${r.player.surname} ${r.player.firstName}`);
   if (key === 'pos') return r.player.position;
   if (key === 'club') return r.player.club;
-  if (key === 'availability') return AVAILABILITY_ORDER.indexOf(r.player.availabilityStatus);
   if (key.startsWith('band:')) return r.bands[key.slice(5) as CoachBand] ?? 0;
-  return r[key as Exclude<SortKey, 'name' | 'pos' | 'club' | 'availability' | `band:${CoachBand}`>];
+  return r[key as Exclude<SortKey, 'name' | 'pos' | 'club' | `band:${CoachBand}`>];
 }
 
 /** Sorted copy; empty values last in either direction, ties by FPT. */

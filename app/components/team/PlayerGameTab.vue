@@ -65,14 +65,14 @@ const coachText = computed(() => {
     <div class="slab p-4">
       <div class="flex items-center justify-between gap-3 mb-2">
         <h4 class="display font-bold text-2xl">Fantasy points</h4>
-        <span class="num text-4xl text-(--orange)" data-testid="game-score">{{ game.dnp ? 'DNP' : pointsText(game.score) }}</span>
+        <span class="num text-4xl text-(--orange)" data-testid="game-score">{{ game.dnp ? '0' : pointsText(game.score) }}</span>
       </div>
       <p v-if="game.dnp" class="text-(--muted)">Did not play in this game.</p>
       <p v-else-if="coach" class="text-(--muted)">{{ coachText }}</p>
       <table v-else-if="game.stats" class="w-full text-[15px]">
         <caption class="sr-only">How his fantasy points add up</caption>
         <thead>
-          <tr class="text-xs text-(--muted)">
+          <tr class="text-xs uppercase text-(--muted)">
             <th scope="col" class="text-left font-semibold pb-1">Action</th>
             <th scope="col" class="text-right font-semibold pb-1 w-20">Number</th>
             <th scope="col" class="text-right font-semibold pb-1 w-20">FPT</th>
@@ -80,17 +80,17 @@ const coachText = computed(() => {
         </thead>
         <tbody>
           <tr v-for="a in ACTIONS" :key="a.key" class="border-t border-(--line)">
-            <th scope="row" class="py-2 text-left font-medium">{{ a.label }}</th>
+            <th scope="row" class="py-2 text-left text-[13px] uppercase font-medium">{{ a.label }}</th>
             <td class="text-right">{{ game.stats[a.key] }}</td>
             <td class="text-right font-semibold">{{ worth(game.stats[a.key], a.sign) }}</td>
           </tr>
           <tr class="border-t-2 border-(--muted) font-bold">
-            <th scope="row" class="py-2 text-left">PIR</th>
+            <th scope="row" class="py-2 text-left text-[13px] uppercase">PIR</th>
             <td />
             <td class="text-right">{{ String(game.pir).replace('-', '−') }}</td>
           </tr>
           <tr v-if="game.won" class="border-t border-(--line)">
-            <th scope="row" class="py-2 text-left font-medium">Win bonus (10%)</th>
+            <th scope="row" class="py-2 text-left text-[13px] uppercase font-medium">Win bonus (10%)</th>
             <td />
             <td class="text-right font-semibold">+{{ pointsText(game.score - (game.pir ?? 0)) }}</td>
           </tr>

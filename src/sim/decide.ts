@@ -168,11 +168,13 @@ export function tradeTeam(draft: Draft, ctx: TeamContext, form: Form, market: re
 }
 
 /**
- * Substitutions open: each starter who hasn't played and is in the team's bottom third by form swaps with the
- * best unplayed 6th man or bench player who is in better form and the rules accept; sometimes a new captain among
- * the unplayed starters.
+ * Substitutions open: each starter in the team's bottom third swaps with the best unplayed 6th man or bench player
+ * who is in better form and the rules accept; sometimes a new captain among the unplayed starters. One who has
+ * played is judged by his points this Round (`soFar`, 0 = didn't play), the others by form; a captain who has
+ * played gives the captaincy away only after a poor game (below 10).
  */
-export function swapTeam(draft: Draft, ctx: TeamContext, form: Form, rand: Random): Decision {
+export function swapTeam(draft: Draft, ctx: TeamContext, lastForm: Form, rand: Random, soFar: ReadonlyMap<number, number> = new Map()): Decision {
+  const form: Form = new Map([...lastForm, ...[...ctx.played].map((id) => [id, soFar.get(id) ?? 0] as const)]);
   const state = { draft, moves: 0, refused: 0 };
   let swaps = 0;
   const court = draft.slots.filter((s) => s.position !== 'HC' && s.playerId !== null);
@@ -180,7 +182,7 @@ export function swapTeam(draft: Draft, ctx: TeamContext, form: Form, rand: Rando
   const poor = new Set(ranked.slice(0, Math.ceil(ranked.length / 3)).map((s) => s.playerId!));
 
   for (const starterId of draft.slots.filter((s) => s.role === 'STARTER').map((s) => s.playerId!)) {
-    if (!poor.has(starterId) || ctx.played.has(starterId)) continue;
+    if (!poor.has(starterId)) continue;
     const starter = state.draft.slots.find((s) => s.playerId === starterId);
     if (!starter || starter.role !== 'STARTER') continue;
     const bench = state.draft.slots
@@ -194,6 +196,8 @@ export function swapTeam(draft: Draft, ctx: TeamContext, form: Form, rand: Rando
       }
     }
   }
-  if (rand() < 0.3) chooseCaptain(state, ctx, form, rand, 3);
+  const captain = state.draft.captainPlayerId;
+  const keeps = captain !== null && ctx.played.has(captain) && formOf(form, captain) >= 10;
+  if (!keeps && rand() < 0.3) chooseCaptain(state, ctx, form, rand, 3);
   return finish(draft, state, ctx, swaps);
 }
