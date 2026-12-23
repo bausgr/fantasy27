@@ -36,13 +36,13 @@ const job = (over: Partial<Job> = {}): Job => ({
   ...over,
 });
 
-const state = (lastJob: Job | null = null): SimulationState => ({ state: { round: 18, turn: 2, status: 'SUBS_OPEN', teams: 24 }, myTeams: [{ id: 3, name: 'Bausada1' }, { id: 4, name: 'Iron Owls' }], lastJob });
+const state = (lastJob: Job | null = null, paused: SimulationState['paused'] = null): SimulationState => ({ paused, state: { round: 18, turn: 2, status: 'SUBS_OPEN', teams: 24 }, myTeams: [{ id: 3, name: 'Bausada1' }, { id: 4, name: 'Iron Owls' }], lastJob });
 
-function page(opts: { allowed?: boolean; lastJob?: Job | null } = {}) {
+function page(opts: { allowed?: boolean; lastJob?: Job | null; paused?: SimulationState['paused'] } = {}) {
   signedIn();
   server.use(
     http.get(url('/api/simulation/allowed'), () => HttpResponse.json({ allowed: opts.allowed ?? true })),
-    http.get(url('/api/simulation'), () => HttpResponse.json(state(opts.lastJob ?? null))),
+    http.get(url('/api/simulation'), () => HttpResponse.json(state(opts.lastJob ?? null, opts.paused ?? null))),
   );
 }
 
@@ -111,7 +111,7 @@ describe('Season simulation', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/You play Bausada1 yourself/)).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Run simulation' }));
-    await waitFor(() => expect(body).toEqual({ manualTeamIds: [3] }));
+    await waitFor(() => expect(body).toEqual({ manualTeamIds: [3], pauses: false, restart: false }));
   });
 
   it('shows the last run: the report table, the sign-in line, warnings and players without a price', async () => {
@@ -158,5 +158,99 @@ describe('Season simulation', () => {
     await renderApp('/simulation');
     expect(await screen.findByText(/not available here/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Run simulation' })).toBeNull();
+  });
+
+  describe('a run with pauses', () => {
+    const paused = { round: 1, turn: 2, manual: ['Bausada1'] };
+    const running = job({ status: 'RUNNING', progress: 10, message: 'Round 1 Turn 2: game locked (20 seconds).', result: null });
+
+    it('goes straight through unless the admin asks for the stops', async () => {
+      page();
+      let body: unknown;
+      server.use(
+        http.post(url('/api/simulation/run'), async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json(running, { status: 202 });
+        }),
+        http.get(url('/api/jobs/77'), () => HttpResponse.json(running)),
+      );
+      const user = userEvent.setup();
+      await renderApp('/simulation');
+      const box = (await screen.findByRole('checkbox', { name: /Stop at every open phase/ })) as HTMLInputElement;
+      expect(box.checked).toBe(false);
+      expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'End simulation' })).toBeNull();
+      await user.click(box);
+      await user.click(screen.getByRole('button', { name: 'Run simulation' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/stops at every open phase until you continue/)).toBeTruthy();
+      await user.click(within(dialog).getByRole('button', { name: 'Run simulation' }));
+      await waitFor(() => expect(body).toEqual({ manualTeamIds: [3, 4], pauses: true, restart: false }));
+    });
+
+    it('shows where it waits, and Continue starts the next step', async () => {
+      page({ paused, lastJob: job({ result: { ...report, paused: true } as unknown as Record<string, unknown> }) });
+      let posted = 0;
+      server.use(
+        http.post(url('/api/simulation/continue'), () => ((posted += 1), HttpResponse.json(running, { status: 202 }))),
+        http.get(url('/api/jobs/77'), () => HttpResponse.json(running)),
+      );
+      const user = userEvent.setup();
+      await renderApp('/simulation');
+      expect(await screen.findByRole('heading', { name: 'Paused at Round 1 Turn 2' })).toBeTruthy();
+      expect(screen.getByText(/Save Bausada1 in the app, then continue/)).toBeTruthy();
+      expect(screen.getByRole('table', { name: /The run so far/ })).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Continue' }));
+      expect(await screen.findByText('Round 1 Turn 2: game locked (20 seconds).')).toBeTruthy();
+      expect(posted).toBe(1);
+      expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    });
+
+    it('shows why it could not continue', async () => {
+      page({ paused });
+      server.use(http.post(url('/api/simulation/continue'), () => HttpResponse.json({ error: 'No simulation is paused.' }, { status: 409 })));
+      const user = userEvent.setup();
+      await renderApp('/simulation');
+      await user.click(await screen.findByRole('button', { name: 'Continue' }));
+      expect((await screen.findByRole('alert')).textContent).toContain('No simulation is paused.');
+    });
+
+    it('ends only after a confirmation', async () => {
+      page({ paused });
+      let posted = 0;
+      const ending = job({ status: 'RUNNING', progress: 50, message: 'Putting the original times, clubs and coaches back…', result: null });
+      server.use(
+        http.post(url('/api/simulation/end'), () => ((posted += 1), HttpResponse.json(ending, { status: 202 }))),
+        http.get(url('/api/jobs/77'), () => HttpResponse.json(ending)),
+      );
+      const user = userEvent.setup();
+      await renderApp('/simulation');
+      await user.click(await screen.findByRole('button', { name: 'End simulation' }));
+      const dialog = await screen.findByRole('dialog', { name: 'End the simulation here?' });
+      expect(within(dialog).getByText(/ends the simulation at Round 1 Turn 2/)).toBeTruthy();
+      expect(posted).toBe(0);
+      await user.click(within(dialog).getByRole('button', { name: 'End simulation' }));
+      expect(await screen.findByText(/Putting the original times/)).toBeTruthy();
+      expect(posted).toBe(1);
+    });
+
+    it('starts again from Round 1 only on purpose', async () => {
+      page({ paused });
+      let body: unknown;
+      server.use(
+        http.post(url('/api/simulation/run'), async ({ request }) => {
+          body = await request.json();
+          return HttpResponse.json(running, { status: 202 });
+        }),
+        http.get(url('/api/jobs/77'), () => HttpResponse.json(running)),
+      );
+      const user = userEvent.setup();
+      await renderApp('/simulation');
+      await user.click(await screen.findByRole('button', { name: 'Start again from Round 1' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Start again from Round 1?' });
+      expect(within(dialog).getByText(/throws away the simulation paused at Round 1 Turn 2/)).toBeTruthy();
+      await user.click(within(dialog).getByRole('button', { name: 'Start again from Round 1' }));
+      await waitFor(() => expect(body).toMatchObject({ restart: true, pauses: false }));
+    });
   });
 });

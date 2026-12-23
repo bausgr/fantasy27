@@ -1,17 +1,30 @@
-// npm run sim [-- --seed 27] [-- --no-sync] [-- --manual "Team name"] [-- --restore-times]: the season simulation from the command line, as a
-// "Season simulation" job (so the ticker of a running dev server waits for it). Local databases only. See
-// src/sim/run.ts and the f27-season-sim skill.
+// npm run sim [-- --seed 27] [-- --no-sync] [-- --manual "Team name"] [-- --pauses] [-- --restart]: the season simulation
+// from the command line, as a "Season simulation" job (so the ticker of a running dev server waits for it).
+//   --pauses         stop at every open phase; then: npm run sim -- --continue (the next step)
+//   --restart        start again from Round 1 although a run with pauses is waiting
+//   --restore-times  end a paused run, or put back the originals of one that stopped halfway
+// Local databases only. See src/sim/run.ts and the f27-season-sim skill.
 import { prisma as db } from './db.js';
 import { clearEngineCaches } from './engine/sql.js';
 import { engineApi } from './engine/ticker.js';
 import { DEFAULT_COMPETITION } from './game/rules.js';
 import { readJob, startJob } from './jobs/runner.js';
-import { DEFAULT_SEED, simulationAllowedHere, simulationJob, type SimReport } from './sim/run.js';
+import { continueJob, DEFAULT_SEED, simulationAllowedHere, simulationJob, type SimReport } from './sim/run.js';
 import { clearDeadSimulation } from './sim/liveness.js';
 import { findTeamsByName } from './sim/managers.js';
 import { restoreOriginalState } from './sim/world.js';
 
-function parseArgs(argv: string[]): { seed: number; sync: boolean; restoreOnly: boolean; manual: string[] } {
+interface Args {
+  seed: number;
+  sync: boolean;
+  restoreOnly: boolean;
+  manual: string[];
+  pauses: boolean;
+  restart: boolean;
+  continueRun: boolean;
+}
+
+function parseArgs(argv: string[]): Args {
   const at = argv.indexOf('--seed');
   const seed = at >= 0 ? Number(argv[at + 1]) : DEFAULT_SEED;
   if (!Number.isInteger(seed) || seed < 0) throw new Error('--seed takes a whole number (0 or more).');
@@ -23,7 +36,15 @@ function parseArgs(argv: string[]): { seed: number; sync: boolean; restoreOnly: 
     if (!name || name.startsWith('--')) throw new Error('--manual takes a team name, for example --manual "Bausada1".');
     manual.push(name);
   });
-  return { manual, seed, sync: !argv.includes('--no-sync'), restoreOnly: argv.includes('--restore-times') };
+  return {
+    manual,
+    seed,
+    sync: !argv.includes('--no-sync'),
+    restoreOnly: argv.includes('--restore-times'),
+    pauses: argv.includes('--pauses'),
+    restart: argv.includes('--restart'),
+    continueRun: argv.includes('--continue'),
+  };
 }
 
 function printReport(report: SimReport): void {
@@ -34,12 +55,13 @@ function printReport(report: SimReport): void {
     );
     console.log(`${cells.join('  ')}  ${r.checks}  ${r.leader ?? '-'}`);
   }
-  console.log(`\nEnded at Round ${report.endedAt.round} Turn ${report.endedAt.turn}, ${report.endedAt.status}. Seed ${report.seed}.`);
+  console.log(`\n${report.paused ? 'Paused' : 'Ended'} at Round ${report.endedAt.round} Turn ${report.endedAt.turn}, ${report.endedAt.status}. Seed ${report.seed}.`);
   if (report.departedAdded.length > 0) console.log(`Departed players added (inactive): ${report.departedAdded.join(', ')}`);
   if (report.unpriced.length > 0) console.log(`Without a price (enter them on the Missing prices page): ${report.unpriced.join('; ')}`);
   if (report.manual.length > 0) console.log(`Left to their owner: ${report.manual.join(', ')}`);
   console.log(`Managers: ${report.users.join(', ')}`);
   console.log(`Sim users' password: in ${report.passwordFile}`);
+  if (report.paused) console.log('Make your own moves in the app, then: npm run sim -- --continue');
   if (report.warnings.length > 0) {
     console.log('\nWarnings:');
     for (const w of report.warnings) console.log(`  - ${w}`);
@@ -66,31 +88,27 @@ async function main(): Promise<void> {
 
     const manual = await findTeamsByName(db, args.manual);
 
-    // Ctrl+C: the run stops at its next step and puts everything back; a second Ctrl+C quits at once.
+    // Ctrl+C: the run stops at its next step and puts everything back (a run with pauses, once it has paused, keeps its
+    // place instead); a second Ctrl+C quits at once.
     const stop = new AbortController();
     process.on('SIGINT', () => {
       if (stop.signal.aborted) process.exit(130);
-      console.log('\nStopping after the current step and putting the original times back… (Ctrl+C again to quit at once)');
+      console.log(`\nStopping after the current step${args.continueRun ? '' : ' and putting the original times back'}… (Ctrl+C again to quit at once)`);
       stop.abort();
     });
     let task: Promise<void> | undefined;
     let report: SimReport | undefined;
-    const job = await startJob(
-      db,
-      'season-sim',
-      undefined,
-      simulationJob(db, engineApi(), {
-        seed: args.seed,
-        sync: args.sync,
-        manual,
-        signal: stop.signal,
-        onProgress: (progress, message) => {
-          if (message) console.log(`[${String(progress).padStart(3)}%] ${message}`);
-        },
-        onReport: (r) => (report = r),
-      }),
-      { background: (t) => (task = t) },
-    );
+    const hooks = {
+      signal: stop.signal,
+      onProgress: (progress: number, message?: string) => {
+        if (message) console.log(`[${String(progress).padStart(3)}%] ${message}`);
+      },
+      onReport: (r: SimReport) => void (report = r),
+    };
+    const run = args.continueRun
+      ? continueJob(db, hooks)
+      : simulationJob(db, engineApi(), { seed: args.seed, sync: args.sync, manual, pauses: args.pauses, restart: args.restart, ...hooks });
+    const job = await startJob(db, 'season-sim', undefined, run, { background: (t) => (task = t) });
     await task;
     const done = await readJob(db, job.id);
     if (done?.status !== 'SUCCEEDED' || !report) throw new Error(done?.error ?? 'The simulation did not finish.');

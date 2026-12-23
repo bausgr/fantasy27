@@ -32,7 +32,7 @@ Vercel (`src/sim/guard.ts`).
    Options: `-- --seed 31` (another random run; default 27, the same seed repeats the same decisions on the same
    data), `-- --no-sync` (skip the sync), `-- --manual "Bausada1"` (a team Chris plays himself: the reset empties it,
    then the simulation never touches it; repeat it for a second team), `-- --restore-times` (only put back the originals of a run that stopped
-   halfway). A running `npm run dev` may stay up: its ticker waits while the "Season simulation" job runs.
+   halfway, or end a paused one), `-- --pauses` (see "Playing along"). A running `npm run dev` may stay up: its ticker waits while the "Season simulation" job runs.
 4. **Browse.** With `npm run dev`, sign in at http://localhost:3000 as any `sim01…sim10@example.com` (password in
    the file the report names, in the OS temp folder; never print it) or as admin.
 5. **Restore** the backup only if Chris asks (`restore.mjs <file> --yes`, destructive: his yes first). Never
@@ -40,6 +40,25 @@ Vercel (`src/sim/guard.ts`).
 
 The panel can start the same run: **Testing › Season simulation** (only with `ALLOW_GAME_RESET=true` on a local
 database). It asks for confirmation and takes no backup.
+
+## Playing along (a run with pauses)
+
+Only when Chris asks to play along; otherwise runs go straight through. On the panel: tick "Stop at every open phase",
+then Run simulation, Continue, End simulation. On the command line: `npm run sim -- --pauses --manual "Bausada1"`, then
+`npm run sim -- --continue` for each step. Prefer the panel: it clears the dev server's caches itself.
+
+- At every Trades open and Substitutions open the simulated teams move first, then the run waits as long as Chris
+  likes, over restarts and new sessions (the Turn's lock is 30 days ahead). Continue only on his go.
+- Continue: Game locked for 20 seconds with the box scores as live scores, Check live scores for 20 seconds, the Turn
+  completes, the next phase opens. An open page refreshes every minute or when its tab gets the focus: reload it to
+  see a 20-second phase.
+- Where the real game stands the run ends by itself, as a straight one does.
+- End simulation (or `--restore-times`) puts the originals back and leaves the game at that Round. Its real lock time
+  has passed, so the dev server's ticker locks it at once: afterwards run again, or restore the backup with Chris's yes.
+- A step that failed can be continued: it picks up where the game is. If the dev server restarted during a step, wait
+  5 minutes (until the job is marked failed), then continue.
+- Starting again from Round 1 over a paused run is its own choice (`--restart`, or the panel's red button).
+- Don't run the schedule sync or build Rounds while a run is paused: both would undo its moved times.
 
 ## Reading the report
 
