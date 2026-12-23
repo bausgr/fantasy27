@@ -20,7 +20,7 @@ const fromReset = route.query.from === 'reset';
       <h1 id="welcome-title" class="display font-extrabold text-6xl md:text-8xl leading-[0.9] break-words">
         You're in,<br /><span class="text-(--orange)">{{ firstName }}.</span>
       </h1>
-      <p class="mt-5 text-lg max-w-[48ch]">Your account is ready. Team building opens in an upcoming update; until then, follow the countdown and read the rules.</p>
+      <p class="mt-5 text-lg max-w-[48ch]">Your account is ready. Go to <NuxtLink to="/team" class="underline underline-offset-4">My team</NuxtLink> to create your team and pick your players while trades are open.</p>
       <div class="mt-6 flex flex-wrap gap-3">
         <NuxtLink to="/" class="btn btn-orange tag">Continue</NuxtLink>
         <NuxtLink to="/account" class="btn btn-ghost bg-(--ink)/70">My account</NuxtLink>
