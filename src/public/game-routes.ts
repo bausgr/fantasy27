@@ -6,6 +6,7 @@ import { prisma } from '../db.js';
 import { AVAILABILITY_LABEL, AVAILABILITY_STATUSES, AVAILABILITY_VALUE, COACH_BANDS, EUROLEAGUE, PIR_ACTIONS } from '../game/rules.js';
 import { baseScore, pirFromStats, sideWon } from '../game/scoring.js';
 import { loadGameSettings } from '../game/settings-routes.js';
+import { asUpcoming, loadSimView, notHidden } from '../game/sim-view.js';
 import { effectiveStatus } from '../engine/status.js';
 import { cached } from '../lib/cache.js';
 import { NotFound, parseOrThrow } from '../lib/errors.js';
@@ -192,6 +193,7 @@ export async function homeData() {
     const settings = await loadGameSettings();
     const season = settings.seasonCode;
     const roundId = settings.currentRound?.id ?? null;
+    const sim = await loadSimView(season);
 
     const [turns, lastPlayed, news] = await Promise.all([
       roundId
@@ -202,7 +204,7 @@ export async function homeData() {
           })
         : Promise.resolve([]),
       prisma.elgGame.findFirst({
-        where: { seasonCode: season, played: true, statsSyncedAt: { not: null } },
+        where: { seasonCode: season, played: true, statsSyncedAt: { not: null }, ...notHidden(sim) },
         orderBy: [{ date: 'desc' }, { game: 'desc' }],
         select: { date: true, gameday: true },
       }),
@@ -212,7 +214,7 @@ export async function homeData() {
     let night: { date: string; items: Leader[] } | null = null;
     let round: { number: number; items: Leader[] } | null = null;
     if (lastPlayed) {
-      const playedWhere = { seasonCode: season, played: true, statsSyncedAt: { not: null } };
+      const playedWhere = { seasonCode: season, played: true, statsSyncedAt: { not: null }, ...notHidden(sim) };
       const [nightGames, roundGames] = await Promise.all([
         prisma.elgGame.findMany({ where: { ...playedWhere, date: lastPlayed.date }, select: { gameCode: true } }),
         prisma.elgGame.findMany({ where: { ...playedWhere, gameday: lastPlayed.gameday }, select: { gameCode: true } }),
@@ -235,7 +237,7 @@ export async function homeData() {
             turns: turns.map((t) => ({
               number: t.number,
               gameDate: isoDate(t.gameDate),
-              games: t.games.map((tg) => tg.game).sort(byTipOff).map(gameDto),
+              games: asUpcoming(t.games.map((tg) => tg.game), sim).sort(byTipOff).map(gameDto),
             })),
           }
         : null,

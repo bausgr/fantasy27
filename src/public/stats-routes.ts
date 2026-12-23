@@ -10,6 +10,7 @@ import { prisma } from '../db.js';
 import { num } from '../game/fields.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { loadGameSettings } from '../game/settings-routes.js';
+import { asUpcoming, loadSimView, notHidden } from '../game/sim-view.js';
 import { computeStandings } from '../game/standings.js';
 import { cached } from '../lib/cache.js';
 import { isAllowedImageUrl } from '../shared/images.js';
@@ -55,7 +56,8 @@ async function seasonClubs(season: string): Promise<StatsClub[]> {
 /** Builds the payload from the raw box scores, so every synced game counts before the engine scores it. */
 // No build time in it: the ETag hashes the body, so the same data must give the same text after every rebuild.
 export async function buildSeasonStats(season: string): Promise<SeasonStats> {
-  const [clubs, games, turnGames, rounds, gamePlayers, stats] = await Promise.all([
+  const sim = await loadSimView(season);
+  const [clubs, storedGames, turnGames, rounds, gamePlayers, stats] = await Promise.all([
     seasonClubs(season),
     prisma.elgGame.findMany({
       where: { seasonCode: season },
@@ -89,7 +91,7 @@ export async function buildSeasonStats(season: string): Promise<SeasonStats> {
       orderBy: { id: 'asc' },
     }),
     prisma.elgPlayerGameStat.findMany({
-      where: { game: { seasonCode: season, played: true } },
+      where: { game: { seasonCode: season, played: true }, ...notHidden(sim) },
       select: {
         gameCode: true,
         playerCode: true,
@@ -117,6 +119,7 @@ export async function buildSeasonStats(season: string): Promise<SeasonStats> {
     }),
   ]);
 
+  const games = asUpcoming(storedGames, sim);
   const turnOf = new Map(turnGames.map((t) => [t.gameCode, t.turn.number]));
   const gameIndex = new Map(games.map((g, i) => [g.gameCode, i]));
   const outGames: StatsGame[] = games.map((g) => ({
@@ -134,7 +137,7 @@ export async function buildSeasonStats(season: string): Promise<SeasonStats> {
   }));
 
   const players: StatsPlayer[] = gamePlayers.map((row) => {
-    const v = toPlayerView(row);
+    const v = toPlayerView(row, sim);
     const initialValue = num(row.initialValue);
     return {
       id: v.id,
@@ -266,11 +269,13 @@ statsRouter.get('/stats/season', async (req, res) => {
 export async function standingsData(): Promise<StandingsResponse> {
   return cached<StandingsResponse>('public:standings', TTL, async () => {
     const { seasonCode } = await loadGameSettings();
-    const [clubs, games] = await Promise.all([
+    const sim = await loadSimView(seasonCode);
+    const [clubs, storedGames] = await Promise.all([
       seasonClubs(seasonCode),
       prisma.elgGame.findMany({
         where: { seasonCode, round: 'RS' },
         select: {
+          gameCode: true,
           homeCode: true,
           awayCode: true,
           homeScore: true,
@@ -287,7 +292,7 @@ export async function standingsData(): Promise<StandingsResponse> {
     ]);
     const rows = computeStandings(
       clubs.map((c) => c.code),
-      games.map((g) => ({
+      asUpcoming(storedGames, sim).map((g) => ({
         home: g.homeCode,
         away: g.awayCode,
         homeScore: g.homeScore,
@@ -300,7 +305,7 @@ export async function standingsData(): Promise<StandingsResponse> {
         when: (g.tipOffAt ?? g.date).getTime() + g.game,
       })),
     );
-    const lastRound = await prisma.elgGame.aggregate({ where: { seasonCode, round: 'RS', played: true }, _max: { gameday: true } });
+    const lastRound = await prisma.elgGame.aggregate({ where: { seasonCode, round: 'RS', played: true, ...notHidden(sim) }, _max: { gameday: true } });
     return { season: seasonCode, afterRound: lastRound._max.gameday ?? null, clubs, rows };
   });
 }
@@ -317,6 +322,7 @@ export async function scheduleData(): Promise<ScheduleResponse> {
   return cached<ScheduleResponse>('public:schedule', TTL, async () => {
     const settings = await loadGameSettings();
     const season = settings.seasonCode;
+    const sim = await loadSimView(season);
     const [clubs, rounds] = await Promise.all([
       seasonClubs(season),
       prisma.round.findMany({
@@ -373,7 +379,8 @@ export async function scheduleData(): Promise<ScheduleResponse> {
           gameDate: isoDay(t.gameDate),
           lockAt: t.lockAt?.toISOString() ?? null,
           games: t.games
-            .map(({ outcome, game: g }) => ({
+            .map(({ outcome, game }) => ({ outcome, g: asUpcoming([game], sim)[0]! }))
+            .map(({ outcome, g }) => ({
               code: g.gameCode,
               home: g.homeCode,
               away: g.awayCode,
