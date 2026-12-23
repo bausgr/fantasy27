@@ -12,7 +12,7 @@ onMounted(() => void session.load());
 
 const FAQ = [
   { q: 'When does my team lock?', a: 'At the first tip-off of each game day. The countdown at the top shows the time left.', anchor: 'turns' },
-  { q: 'How many trades do I have?', a: 'Each Round has a set number of sells, and the coach counts as one of them.', anchor: 'trades' },
+  { q: 'How many trades do I have?', a: 'Each Round has a set number of trades. A trade is a new player or coach you buy; sales and swaps are free. A new team has unlimited trades in the Round it is created, and some Rounds are unlimited for everyone.', anchor: 'trades' },
   { q: 'Why did my player score half?', a: 'Bench players score 50%. Move him to the court before the next lock.', anchor: 'subs' },
 ];
 </script>

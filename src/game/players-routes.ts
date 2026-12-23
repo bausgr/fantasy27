@@ -133,9 +133,17 @@ function linkError(err: unknown): never {
 
 gamePlayersRouter.post('/', async (req, res) => {
   const body = parseOrThrow(playerCreate, req.body);
+  // As on PATCH: a status picked by hand sticks. Ready is the default, so it stays with the injury scraper.
+  const data = {
+    ...body,
+    ...(body.availabilityStatus !== 'READY' && { availabilitySource: 'ADMIN' as const }),
+    competition: DEFAULT_COMPETITION,
+    availabilityUpdatedAt: new Date(),
+    locked: true,
+  };
   try {
     const row = await prisma.player.create({
-      data: { ...body, competition: DEFAULT_COMPETITION, availabilityUpdatedAt: new Date(), locked: true },
+      data,
       include,
     });
     res.status(201).json(toDto(row));
