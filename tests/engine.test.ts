@@ -18,7 +18,7 @@ import { fixtureJson } from './helpers.js';
 
 const syncGameStats = vi.hoisted(() => vi.fn());
 vi.mock('../src/sync/stats.js', () => ({ syncGameStats }));
-const sendEmail = vi.hoisted(() => vi.fn(async (): Promise<boolean | undefined> => undefined));
+const sendEmail = vi.hoisted(() => vi.fn(async (): Promise<'sent' | 'refused' | 'failed'> => 'sent'));
 vi.mock('../src/lib/email/index.js', () => ({ sendEmail }));
 // The ticker and the cron route import the shared client; these tests pass their own fakes instead.
 vi.mock('../src/db.js', () => ({ prisma: {} }));
@@ -42,7 +42,7 @@ const asDb = (db: Fake) => db as never;
 beforeEach(() => {
   clearMemoryCache();
   syncGameStats.mockReset();
-  sendEmail.mockReset();
+  sendEmail.mockReset().mockResolvedValue('sent');
   resetReminderPause();
 });
 
@@ -476,6 +476,7 @@ describe('Round reminders', () => {
     db.roundReminderLog.createMany.mockImplementation(async () => order.push('log'));
     sendEmail.mockImplementation(async () => {
       order.push('send');
+      return 'sent';
     });
     expect(await sendRoundReminders(asDb(db), at(REMINDER_LEAD_MS - 1000))).toBe(2);
     expect(order).toEqual(['log', 'send', 'send']);
@@ -491,14 +492,14 @@ describe('Round reminders', () => {
   });
 
   it('gives the log row back when an email could not be sent, so a later tick retries that user', async () => {
-    sendEmail.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    sendEmail.mockResolvedValueOnce('sent').mockResolvedValueOnce('failed');
     expect(await sendRoundReminders(asDb(db), at(60_000))).toBe(1);
     expect(db.roundReminderLog.deleteMany).toHaveBeenCalledTimes(1);
     expect(db.roundReminderLog.deleteMany).toHaveBeenCalledWith({ where: { roundId: 3, userId: { in: [6] } } });
   });
 
   it('stops at the first failed send, gives the rest back and pauses reminders for a few minutes', async () => {
-    sendEmail.mockResolvedValue(false);
+    sendEmail.mockResolvedValue('failed');
     expect(await sendRoundReminders(asDb(db), at(60_000))).toBe(0);
     expect(sendEmail).toHaveBeenCalledTimes(1);
     expect(db.roundReminderLog.deleteMany).toHaveBeenCalledWith({ where: { roundId: 3, userId: { in: [5, 6] } } });
@@ -506,6 +507,33 @@ describe('Round reminders', () => {
     db.user.findMany.mockClear();
     expect(await claimRoundReminders(asDb(db), at(30_000))).toBeNull();
     expect(db.user.findMany).not.toHaveBeenCalled();
+  });
+
+  it('carries on after a refused address: the later users get their email and the refused one is not tried again', async () => {
+    sendEmail.mockResolvedValueOnce('refused');
+    expect(await sendRoundReminders(asDb(db), at(60_000))).toBe(1);
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+    expect(sendEmail).toHaveBeenLastCalledWith(expect.objectContaining({ to: 'b@example.com' }));
+    expect(db.roundReminderLog.deleteMany).not.toHaveBeenCalled();
+    // Not paused: the next tick looks for more users.
+    expect(await claimRoundReminders(asDb(db), at(30_000))).not.toBeNull();
+  });
+
+  it('gives everyone back and pauses when every address is refused (probably the sender, not the addresses)', async () => {
+    sendEmail.mockResolvedValue('refused');
+    expect(await sendRoundReminders(asDb(db), at(60_000))).toBe(0);
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+    expect(db.roundReminderLog.deleteMany).toHaveBeenCalledWith({ where: { roundId: 3, userId: { in: [5, 6] } } });
+    expect(await claimRoundReminders(asDb(db), at(30_000))).toBeNull();
+  });
+
+  it('a temporary failure after a refused address gives back only the users without an answer', async () => {
+    db.user.findMany.mockResolvedValue([...users, { id: 7, email: 'c@example.com', firstName: null }, { id: 8, email: 'd@example.com', firstName: null }]);
+    sendEmail.mockResolvedValueOnce('refused').mockResolvedValueOnce('sent').mockResolvedValueOnce('failed');
+    expect(await sendRoundReminders(asDb(db), at(60_000))).toBe(1);
+    expect(sendEmail).toHaveBeenCalledTimes(3);
+    expect(db.roundReminderLog.deleteMany).toHaveBeenCalledWith({ where: { roundId: 3, userId: { in: [7, 8] } } });
+    expect(await claimRoundReminders(asDb(db), at(30_000))).toBeNull();
   });
 
   it('sends within a time budget; the users it did not reach go back for a later tick', async () => {
@@ -526,7 +554,7 @@ describe('Round reminders', () => {
     });
     sendEmail.mockImplementation(async () => {
       order.push('send');
-      return true;
+      return 'sent';
     });
     db.gameSettings.findUnique.mockResolvedValue({
       seasonCode: 'E2026',

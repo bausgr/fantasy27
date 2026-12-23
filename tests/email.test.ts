@@ -15,7 +15,7 @@ describe('sendEmail', () => {
   it('logs the email with its link when there is no Brevo key (development)', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const fetchImpl = vi.fn();
-    expect(await sendEmail(verify, { NODE_ENV: 'development' }, fetchImpl)).toBe(true);
+    expect(await sendEmail(verify, { NODE_ENV: 'development' }, fetchImpl)).toBe('sent');
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(info.mock.calls[0]![0]).toContain('https://f27.example/verify?token=abc');
   });
@@ -23,7 +23,7 @@ describe('sendEmail', () => {
   it('posts to Brevo with the api-key header and HTML only, logging the message id but not the link', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const fetchImpl = vi.fn(async () => Response.json({ messageId: '<m1@relay>' }));
-    expect(await sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch)).toBe(true);
+    expect(await sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch)).toBe('sent');
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://api.brevo.com/v3/smtp/email');
     expect((init.headers as Record<string, string>)['api-key']).toBe('key');
@@ -41,17 +41,38 @@ describe('sendEmail', () => {
     const fetchImpl = vi.fn(async () => new Response('', { status: 503 }));
     const done = sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch);
     await vi.runAllTimersAsync();
-    expect(await done).toBe(false);
+    expect(await done).toBe('failed');
     vi.useRealTimers();
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(error.mock.calls[0]![0]).toMatch(/failed: Brevo answered 503/);
   });
 
-  it('does not retry a 400', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const fetchImpl = vi.fn(async () => new Response('', { status: 400 }));
-    expect(await sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch)).toBe(false);
+  it('reports an address Brevo does not accept as refused, without a retry or the full address in the log', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => Response.json({ code: 'invalid_parameter', message: 'nikos@example.com is not valid' }, { status: 400 }));
+    expect(await sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch)).toBe('refused');
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(error.mock.calls[0]![0]).toMatch(/Brevo answered 400 \(invalid_parameter\)/);
+    expect(error.mock.calls[0]![0]).not.toContain('nikos@example.com');
+  });
+
+  it.each([
+    ['a 400 about the account', 400, JSON.stringify({ code: 'not_enough_credits', message: 'x' })],
+    ['a 400 without a readable body', 400, ''],
+    ['a 400 with a JSON null body', 400, 'null'],
+    ['a wrong API key', 401, JSON.stringify({ code: 'unauthorized', message: 'x' })],
+    ['no credits', 402, JSON.stringify({ code: 'not_enough_credits', message: 'x' })],
+    ['a 403, whatever its code', 403, JSON.stringify({ code: 'invalid_parameter', message: 'x' })],
+  ])('reports %s as failed, not as a refused address, without a retry', async (_name, status, body) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchImpl = vi.fn(async () => new Response(body, { status }));
+    expect(await sendEmail(verify, brevo, fetchImpl as unknown as typeof fetch)).toBe('failed');
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a missing key in production as failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await sendEmail(verify, { NODE_ENV: 'production' }, vi.fn())).toBe('failed');
   });
 
   it('refuses to start in production without a key or sender', () => {

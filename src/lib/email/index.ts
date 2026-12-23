@@ -8,6 +8,14 @@ const RETRIES = 2;
 
 export type SendEmailInput = { to: string } & EmailTemplate;
 
+/**
+ * - sent: Brevo took it (or, in development without Brevo, it was printed).
+ * - refused: Brevo rejected a value in this email, most likely the address; trying again won't help. A bad
+ *   sender (MAIL_FROM) may get the same answer, so when every email is refused, suspect the configuration.
+ * - failed: anything else (Brevo down, rate limit, API key, credits); the same email may go out later.
+ */
+export type SendEmailResult = 'sent' | 'refused' | 'failed';
+
 export interface EmailEnv {
   BREVO_API_KEY?: string;
   MAIL_FROM?: string;
@@ -31,23 +39,30 @@ export function maskEmail(email: string): string {
   return at > 0 ? `${email[0]}***${email.slice(at)}` : '***';
 }
 
+/** Whether Brevo's answer is "a value in the request is invalid" (its 400s also cover credits and account problems). */
+async function isInvalidParameter(res: Response): Promise<boolean> {
+  if (res.status !== 400) return false;
+  const json = (await res.json().catch(() => null)) as { code?: unknown } | null;
+  return json?.code === 'invalid_parameter';
+}
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Sends an account email. Never throws: a failure is logged (without the link or token) and the
- * request carries on, so responses look the same whether or not an email went out. Resolves to whether it went
- * out (or, in development without Brevo, was printed), for callers that retry, like the Round reminders.
+ * request carries on, so responses look the same whether or not an email went out. Resolves to the outcome, for
+ * callers that retry, like the Round reminders.
  */
-export async function sendEmail(input: SendEmailInput, env: EmailEnv = process.env, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+export async function sendEmail(input: SendEmailInput, env: EmailEnv = process.env, fetchImpl: typeof fetch = fetch): Promise<SendEmailResult> {
   const rendered = renderEmail(input);
   if (!env.BREVO_API_KEY) {
     if (isProduction(env)) {
       console.error(`Email "${input.template}" to ${maskEmail(input.to)} not sent: BREVO_API_KEY is missing.`);
-      return false;
+      return 'failed';
     }
     // Development only: the full email, so the link can be opened from the terminal.
     console.info(`\n--- Email (not sent: no BREVO_API_KEY) ---\nTo: ${input.to}\nSubject: ${rendered.subject}\n\n${rendered.text}\n------------------------------------------\n`);
-    return true;
+    return 'sent';
   }
 
   const body = JSON.stringify({
@@ -67,20 +82,21 @@ export async function sendEmail(input: SendEmailInput, env: EmailEnv = process.e
       if (res.ok) {
         const json = (await res.json().catch(() => ({}))) as { messageId?: string };
         console.info(`Email "${input.template}" to ${maskEmail(input.to)} sent (${json.messageId ?? 'no message id'}).`);
-        return true;
+        return 'sent';
       }
       const retryable = res.status === 429 || res.status >= 500;
       if (!retryable || attempt === RETRIES) {
-        console.error(`Email "${input.template}" to ${maskEmail(input.to)} failed: Brevo answered ${res.status}.`);
-        return false;
+        const refused = await isInvalidParameter(res);
+        console.error(`Email "${input.template}" to ${maskEmail(input.to)} failed: Brevo answered ${res.status}${refused ? ' (invalid_parameter)' : ''}.`);
+        return refused ? 'refused' : 'failed';
       }
     } catch (err) {
       if (attempt === RETRIES) {
         console.error(`Email "${input.template}" to ${maskEmail(input.to)} failed: ${(err as Error).name}.`);
-        return false;
+        return 'failed';
       }
     }
     await sleep(500 * 2 ** attempt);
   }
-  return false;
+  return 'failed';
 }
