@@ -4,6 +4,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import { accountRouter } from './account/routes.js';
 import { accountFlowsRouter } from './auth/account-flows.js';
 import { googleRouter } from './auth/google.js';
+import { sessionUserKey } from './auth/middleware.js';
 import { authRouter } from './auth/routes.js';
 import { contactMessagesRouter } from './content/messages-routes.js';
 import { contentSectionsRouter } from './content/sections-routes.js';
@@ -137,6 +138,19 @@ export function createApp(options: AppOptions = {}) {
   app.use(cookieParser());
   app.use(issueCsrfCookie);
   app.use('/api', csrfProtection);
+  // Per user, after cookies: 10 wrong current passwords in 15 minutes, one counter for changing the password and
+  // deleting the account, so a stolen session can't be used to guess the password. Other form errors don't count.
+  const passwordCheckLimiter = createLimiter({
+    name: 'password-check',
+    windowMs: QUARTER,
+    limit: 10,
+    key: sessionUserKey,
+    skip: (req) => sessionUserKey(req) === '',
+    countIf: (res) => res.locals.wrongPassword === true,
+    message: 'Too many wrong passwords. Try again in 15 minutes.',
+  });
+  app.post('/api/account/password', passwordCheckLimiter);
+  app.delete('/api/account', passwordCheckLimiter);
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });

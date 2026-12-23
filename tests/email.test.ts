@@ -66,6 +66,12 @@ describe('sendEmail', () => {
 });
 
 describe('templates', () => {
+  it('tells the owner that Google was linked, with the way back to the account page', () => {
+    const mail = renderEmail({ template: 'google-linked', data: { firstName: 'Nikos', link: 'https://f27.example/account' } });
+    expect(mail.subject).toMatch(/Google sign-in was added/);
+    for (const body of [mail.text, mail.html]) expect(body).toContain('https://f27.example/account');
+  });
+
   it('escapes user values, including Brevo placeholders', () => {
     expect(escapeHtml('<b>{{params.x}}</b>')).toBe('&#60;b&#62;&#123;&#123;params.x&#125;&#125;&#60;/b&#62;');
     const html = renderEmail({ template: 'reset', data: { firstName: '<script>', link: 'https://x.example/r?token=a&b' } }).html;

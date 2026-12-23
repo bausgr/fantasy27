@@ -29,6 +29,8 @@ const TOKEN = 'a'.repeat(43);
 let server: Server;
 let base: string;
 let accessCookie: string;
+/** ME's token from before a promotion to admin. */
+let playerCookie: string;
 let hashToken: (token: string) => string;
 
 beforeAll(async () => {
@@ -37,6 +39,7 @@ beforeAll(async () => {
   const tokens = await import('../src/auth/tokens.js');
   hashToken = tokens.hashToken;
   accessCookie = `access_token=${tokens.signAccessToken(ME)}`;
+  playerCookie = `access_token=${tokens.signAccessToken({ ...ME, role: 'USER' })}`;
   const { createApp } = await import('../src/create-app.js');
   server = createApp({ frontend: stubFrontend }).listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -169,13 +172,66 @@ describe('users guards', () => {
     expect(mocked('user').update).not.toHaveBeenCalled();
   });
 
-  it("ends a user's sessions when their password changes, and never returns the hash", async () => {
-    mocked('user').update.mockResolvedValue({ id: 2, name: 'B', email: 'b@example.com', role: 'ADMIN', status: 'ACTIVE' });
-    const res = await call('PATCH', '/api/users/2', { password: 'A-new-password-7' });
-    expect(res.status).toBe(200);
-    expect(lastData(mocked('user').update)['passwordHash']).toMatch(/^\$argon2id\$/);
-    expect(JSON.stringify(await res.json())).not.toContain('argon2');
-    expect(mocked('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 2 } });
+  describe('sessions, emailed links and Google link after an edit', () => {
+    const PLAYER = { id: 2, name: 'B', email: 'b@example.com', role: 'USER', status: 'ACTIVE' };
+    /** What the panel's form sends: every field, changed or not. */
+    const form = (over: object = {}) => ({ name: PLAYER.name, email: PLAYER.email, role: PLAYER.role, status: PLAYER.status, ...over });
+    const ofPlayer = { where: { userId: 2 } };
+    beforeEach(() => {
+      (db as Record<string, unknown>)['$transaction'] = vi.fn(async (fn: (tx: typeof db) => unknown) => fn(db));
+      db['emailToken'] = model();
+      db['oAuthAccount'] = model();
+      mocked('user').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) =>
+        where.id === 1 ? { ...ME, name: 'A', email: 'a@example.com' } : where.id === 2 ? PLAYER : null,
+      );
+      mocked('user').count.mockResolvedValue(1);
+      mocked('user').update.mockImplementation(async ({ where, data }: { where: { id: number }; data: Record<string, unknown> }) => {
+        const { passwordHash: _hash, ...fields } = data;
+        return where.id === 1 ? { ...ME, name: 'A', email: 'a@example.com', ...fields } : { ...PLAYER, ...fields };
+      });
+    });
+
+    it('keeps them all when only the name changes', async () => {
+      expect((await call('PATCH', '/api/users/2', form({ name: 'Bill', email: ' B@Example.com ' }))).status).toBe(200);
+      expect(lastData(mocked('user').update)).toMatchObject({ name: 'Bill' });
+      for (const name of ['refreshToken', 'emailToken', 'oAuthAccount']) expect(mocked(name).deleteMany).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['password', { password: 'A-new-password-7' }, false],
+      ['email', { email: 'new@example.com' }, true],
+      ['promotion to admin', { role: 'ADMIN' }, true],
+      ['deactivation', { status: 'INACTIVE' }, false],
+    ])('ends sessions and emailed links on a changed %s', async (_label, change, unlinks) => {
+      const res = await call('PATCH', '/api/users/2', form(change));
+      expect(res.status).toBe(200);
+      expect(JSON.stringify(await res.json())).not.toContain('argon2');
+      expect(mocked('refreshToken').deleteMany).toHaveBeenCalledWith(ofPlayer);
+      expect(mocked('emailToken').deleteMany).toHaveBeenCalledWith(ofPlayer);
+      expect(mocked('oAuthAccount').deleteMany.mock.calls).toEqual(unlinks ? [[ofPlayer]] : []);
+      if ('password' in change) expect(lastData(mocked('user').update)['passwordHash']).toMatch(/^\$argon2id\$/);
+      // The admin who made the change gets no session for that user.
+      expect(mocked('refreshToken').create).not.toHaveBeenCalled();
+    });
+
+    it('keeps an admin who changes their own password signed in, with a new session', async () => {
+      const res = await call('PATCH', '/api/users/1', { password: 'A-new-password-7' });
+      expect(res.status).toBe(200);
+      expect(mocked('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 1 } });
+      expect(mocked('refreshToken').create).toHaveBeenCalledOnce();
+      expect(res.headers.getSetCookie().join()).toMatch(/access_token=.+refresh_token=/s);
+    });
+
+    it('answers 404 for a missing user', async () => {
+      expect((await call('PATCH', '/api/users/3', { name: 'X' })).status).toBe(404);
+      expect(mocked('user').update).not.toHaveBeenCalled();
+    });
+  });
+
+  it('refuses an access token issued for another role: a promoted player signs in again', async () => {
+    const res = await call('GET', '/api/users', undefined, [playerCookie]);
+    expect(res.status).toBe(401);
+    expect(mocked('user').findMany).not.toHaveBeenCalled();
   });
 
   it('answers an out-of-range id with 404 without querying', async () => {

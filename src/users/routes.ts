@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { Prisma } from '../generated/prisma/client.js';
 import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
-import { revokeAllSessions } from '../auth/session.js';
+import { startSession } from '../auth/session.js';
 import { passwordField } from '../shared/accounts.js';
 import { idParam, isNotFound, isUniqueError, listQuery, pageInfo } from '../lib/http.js';
 
@@ -130,16 +130,34 @@ usersRouter.patch('/:id', async (req, res) => {
     return;
   }
   const { password, ...data } = body.data;
+  const before = await prisma.user.findUnique({ where: { id: id.data }, select: { email: true, role: true, status: true } });
+  if (!before) {
+    res.status(404).json({ error: 'User not found.' });
+    return;
+  }
+  // The panel sends every field on each save, so compare: only a real change counts.
+  const changed = (field: 'email' | 'role' | 'status') => data[field] !== undefined && data[field] !== before[field];
+  // Who may sign in, or how, has changed: old sessions and emailed links (maybe sent to the old address) must stop working.
+  const endsAccess = Boolean(password) || changed('email') || changed('role') || changed('status');
+  // The Google link belongs to the old address, and admins never sign in with Google.
+  const unlinksGoogle = changed('email') || (changed('role') && data.role === 'ADMIN');
+  const passwordHash = password ? await hash(password) : undefined;
   try {
-    const user = await prisma.user.update({
-      where: { id: id.data },
-      data: { ...data, ...(password && { passwordHash: await hash(password) }) },
-      select: publicFields,
+    const user = await prisma.$transaction(async (tx) => {
+      if (unlinksGoogle) await tx.oAuthAccount.deleteMany({ where: { userId: id.data } });
+      const updated = await tx.user.update({
+        where: { id: id.data },
+        data: { ...data, ...(passwordHash && { passwordHash }) },
+        select: publicFields,
+      });
+      if (endsAccess) {
+        await tx.emailToken.deleteMany({ where: { userId: id.data } });
+        await tx.refreshToken.deleteMany({ where: { userId: id.data } });
+      }
+      return updated;
     });
-    // A changed password or lost access ends that user's existing sessions.
-    if (password || data.status === 'INACTIVE' || (data.role && data.role !== 'ADMIN')) {
-      await revokeAllSessions(user.id);
-    }
+    // Admins who change their own email or password stay signed in here (their other devices don't).
+    if (endsAccess && user.id === req.user!.id) await startSession(res, user);
     res.json(user);
   } catch (err) {
     if (isNotFound(err)) {

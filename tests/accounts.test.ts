@@ -507,11 +507,12 @@ describe('Google sign-in', () => {
     delete process.env.GOOGLE_CLIENT_SECRET;
   });
 
-  /** Fakes Google's token and userinfo endpoints; everything else goes to the real fetch. */
-  function fakeGoogle(info: Record<string, unknown>) {
+  /** Fakes Google's token and userinfo endpoints; everything else goes to the real fetch. `claims`: of the ID token. */
+  function fakeGoogle(info: Record<string, unknown>, claims?: Record<string, unknown>) {
+    const idToken = claims && ['{"alg":"none"}', JSON.stringify(claims), 'sig'].map((part) => Buffer.from(part).toString('base64url')).join('.');
     vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
-      if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'at' });
+      if (url === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: 'at', id_token: idToken });
       if (url === 'https://openidconnect.googleapis.com/v1/userinfo') return Response.json(info);
       return realFetch(input, init);
     });
@@ -528,6 +529,8 @@ describe('Google sign-in', () => {
   }
   const callback = (cookie: string, state: string) => call('GET', `/api/auth/google/callback?code=abc&state=${state}`, undefined, [cookie]);
   const info = { sub: 'g-1', email: 'Nikos@example.com', email_verified: true, given_name: 'Nikos', family_name: 'Galis' };
+  /** ID token of a Google Workspace account: Google vouches for its address. */
+  const workspace = { iss: 'https://accounts.google.com', aud: 'client-id', sub: 'g-1', hd: 'example.com' };
 
   it('is off (404) without a client id and secret', async () => {
     delete process.env.GOOGLE_CLIENT_ID;
@@ -556,9 +559,9 @@ describe('Google sign-in', () => {
     expect(setCookies(res)).toMatch(/refresh_token=/);
   });
 
-  it('links a verified account with the same email and keeps its password', async () => {
+  it('links a verified account with the same Workspace email, keeps its password and tells the owner', async () => {
     const { cookie, state } = await start();
-    fakeGoogle(info);
+    fakeGoogle(info, workspace);
     m('oAuthAccount').findUnique.mockResolvedValue(null);
     m('user').findUnique.mockResolvedValue(user());
     m('user').update.mockResolvedValue(user());
@@ -568,6 +571,98 @@ describe('Google sign-in', () => {
     expect(m('user').update.mock.calls[0]![0].data).toEqual({});
     expect(m('oAuthAccount').create.mock.calls[0]![0].data).toEqual({ userId: 5, provider: 'google', providerUserId: 'g-1', email: 'nikos@example.com' });
     expect(m('refreshToken').deleteMany).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(logged.join('\n')).toContain('Google sign-in was added to your Fantasy27 account'));
+  });
+
+  it('links a Gmail address without a Workspace domain', async () => {
+    const { cookie, state } = await start();
+    fakeGoogle({ ...info, email: 'nikos@gmail.com' });
+    m('oAuthAccount').findUnique.mockResolvedValue(null);
+    m('user').findUnique.mockResolvedValue(user({ email: 'nikos@gmail.com' }));
+    m('user').update.mockResolvedValue(user({ email: 'nikos@gmail.com' }));
+    m('oAuthAccount').create.mockResolvedValue({});
+    expect((await callback(cookie, state)).headers.get('location')).toBe('/welcome');
+    expect(m('oAuthAccount').create).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['no ID token', info, undefined],
+    ['no Workspace domain', info, { ...workspace, hd: undefined }],
+    ['an ID token for another app', info, { ...workspace, aud: 'other' }],
+    ['an ID token of another person', info, { ...workspace, sub: 'g-2' }],
+    ['an ID token from another issuer', info, { ...workspace, iss: 'https://evil.example' }],
+    ['a look-alike of gmail.com', { ...info, email: 'nikos@notgmail.com' }, undefined],
+  ])('sends an existing account to the password sign-in when Google does not vouch for the address: %s', async (_label, profile, claims) => {
+    for (const emailVerifiedAt of [new Date(), null]) {
+      const { cookie, state } = await start();
+      fakeGoogle(profile, claims);
+      m('oAuthAccount').findUnique.mockResolvedValue(null);
+      m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt }));
+      const res = await callback(cookie, state);
+      expect(res.headers.get('location')).toBe('/login?error=google-link');
+      expect(setCookies(res)).not.toMatch(/access_token=[^;]|refresh_token=[^;]/);
+    }
+    expect(m('oAuthAccount').create).not.toHaveBeenCalled();
+    expect(m('user').update).not.toHaveBeenCalled();
+  });
+
+  describe('Link Google on My account', () => {
+    const signedIn = (role = 'USER') => [`access_token=${tokens.signAccessToken({ id: 5, role })}`];
+    async function startLink() {
+      m('user').findUnique.mockResolvedValue(user());
+      const res = await call('POST', '/api/auth/google/link', undefined, signedIn());
+      expect(res.status).toBe(200);
+      const target = new URL((await json(res))['url'] as string);
+      expect(target.origin).toBe('https://accounts.google.com');
+      return { cookie: cookieValue(res, 'google_oauth')!, state: target.searchParams.get('state')! };
+    }
+
+    it('links any Google account with the same email, opens no new session and tells the owner', async () => {
+      const { cookie, state } = await startLink();
+      fakeGoogle(info);
+      m('oAuthAccount').create.mockResolvedValue({});
+      const res = await callback(cookie, state);
+      expect(res.headers.get('location')).toBe('/account?google=linked');
+      expect(m('oAuthAccount').create.mock.calls[0]![0].data).toEqual({ userId: 5, provider: 'google', providerUserId: 'g-1', email: 'nikos@example.com' });
+      expect(m('refreshToken').create).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(logged.join('\n')).toContain('Google sign-in was added'));
+    });
+
+    it('refuses a Google account with another email', async () => {
+      const { cookie, state } = await startLink();
+      fakeGoogle({ ...info, email: 'other@gmail.com' });
+      expect((await callback(cookie, state)).headers.get('location')).toBe('/account?google=email');
+      expect(m('oAuthAccount').create).not.toHaveBeenCalled();
+    });
+
+    it('reports a Google account that is already linked', async () => {
+      const { cookie, state } = await startLink();
+      fakeGoogle(info);
+      m('oAuthAccount').create.mockRejectedValue(knownError('P2002'));
+      expect((await callback(cookie, state)).headers.get('location')).toBe('/account?google=taken');
+    });
+
+    it.each([
+      ['deactivated', { status: 'INACTIVE' }],
+      ['promoted to admin', { role: 'ADMIN' }],
+    ])('refuses a user %s meanwhile', async (_label, over) => {
+      const { cookie, state } = await startLink();
+      fakeGoogle(info);
+      m('user').findUnique.mockResolvedValue(user(over));
+      expect((await callback(cookie, state)).headers.get('location')).toBe('/account?google=failed');
+      expect(m('oAuthAccount').create).not.toHaveBeenCalled();
+    });
+
+    it('goes back to My account when Google refuses or the state is wrong', async () => {
+      const { cookie } = await startLink();
+      expect((await callback(cookie, 'x'.repeat(43))).headers.get('location')).toBe('/account?google=failed');
+    });
+
+    it('needs a signed-in player, not an admin', async () => {
+      expect((await call('POST', '/api/auth/google/link')).status).toBe(401);
+      m('user').findUnique.mockResolvedValue(user({ role: 'ADMIN' }));
+      expect((await call('POST', '/api/auth/google/link', undefined, signedIn('ADMIN'))).status).toBe(403);
+    });
   });
 
   it('refuses admin accounts, linked or matched by email: no link, no session', async () => {
@@ -590,7 +685,7 @@ describe('Google sign-in', () => {
 
   it('takes over an unverified pre-registered account: clears its password and sessions first', async () => {
     const { cookie, state } = await start();
-    fakeGoogle(info);
+    fakeGoogle(info, workspace);
     m('oAuthAccount').findUnique.mockResolvedValue(null);
     m('user').findUnique.mockResolvedValue(user({ emailVerifiedAt: null }));
     m('user').update.mockResolvedValue(user());
@@ -652,7 +747,7 @@ describe('Google sign-in', () => {
 
 describe('/api/account', () => {
   const me = (over: Record<string, unknown> = {}) => user({ countryCode: 'GR', dateOfBirth: new Date('1990-07-23'), city: 'Athens', favouriteTeamCode: 'PAN', marketingOptIn: false, lastName: 'Galis', oauthAccounts: [], ...over });
-  const signedIn = () => [`access_token=${tokens.signAccessToken({ id: 5, role: 'USER' })}`];
+  const signedIn = (id = 5, role = 'USER') => [`access_token=${tokens.signAccessToken({ id, role })}`];
   const as = (row: object) => m('user').findUnique.mockResolvedValue(row);
 
   it('needs a signed-in, verified user', async () => {
@@ -708,7 +803,27 @@ describe('/api/account', () => {
     expect(res.status).toBe(204);
     expect(m('user').delete).toHaveBeenCalledWith({ where: { id: 5 } });
     as(me({ role: 'ADMIN' }));
-    expect((await call('DELETE', '/api/account', { password: GOOD_PASSWORD }, signedIn())).status).toBe(403);
+    expect((await call('DELETE', '/api/account', { password: GOOD_PASSWORD }, signedIn(5, 'ADMIN'))).status).toBe(403);
+  });
+
+  it('stops after 10 wrong passwords per user, counted over both routes; other form errors do not count', async () => {
+    as(me({ id: 77 }));
+    const change = (currentPassword: string, newPassword = 'Better#2027') =>
+      call('POST', '/api/account/password', { currentPassword, newPassword }, signedIn(77));
+    for (let i = 0; i < 4; i++) expect((await change(GOOD_PASSWORD, 'weak')).status).toBe(400);
+    for (let i = 0; i < 5; i++) expect((await change('Nope#1234')).status).toBe(400);
+    for (let i = 0; i < 5; i++) expect((await call('DELETE', '/api/account', { password: 'Nope#1234' }, signedIn(77))).status).toBe(400);
+
+    const blocked = await change(GOOD_PASSWORD);
+    expect(blocked.status).toBe(429);
+    expect((await json(blocked)).error).toMatch(/Too many wrong passwords/);
+    expect((await call('DELETE', '/api/account', { password: GOOD_PASSWORD }, signedIn(77))).status).toBe(429);
+    expect(m('user').update).not.toHaveBeenCalled();
+    expect(m('user').delete).not.toHaveBeenCalled();
+    // The rest of the account, and other users, still work.
+    expect((await call('GET', '/api/account', undefined, signedIn(77))).status).toBe(200);
+    as(me({ id: 78 }));
+    expect((await call('POST', '/api/account/password', { currentPassword: 'Nope#1234', newPassword: 'Better#2027' }, signedIn(78))).status).toBe(400);
   });
 
   it('deletes a Google-only account after typing DELETE', async () => {

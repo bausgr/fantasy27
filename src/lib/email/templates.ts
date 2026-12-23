@@ -5,6 +5,7 @@ export type EmailTemplate =
   | { template: 'already-registered'; data: { firstName: string; link: string } }
   | { template: 'reset'; data: { firstName: string; link: string } }
   | { template: 'password-changed'; data: { firstName: string } }
+  | { template: 'google-linked'; data: { firstName: string; link: string } }
   | { template: 'round-reminder'; data: { firstName: string; roundName: string; deadline: string; link: string; settingsLink: string } };
 
 export interface RenderedEmail {
@@ -65,6 +66,18 @@ export function renderEmail(email: EmailTemplate): RenderedEmail {
         subject: 'Your Fantasy27 password was changed',
         text: `${hi(firstName)}\n\nYour Fantasy27 password was just changed and your other devices were signed out. If this wasn't you, reset your password now and contact us.`,
         html: layout('Your password was changed', [escapeHtml(hi(firstName)), 'Your Fantasy27 password was just changed and your other devices were signed out. If this wasn’t you, reset your password now and contact us.']),
+      };
+    }
+    case 'google-linked': {
+      const { firstName, link } = email.data;
+      return {
+        subject: 'Google sign-in was added to your Fantasy27 account',
+        text: `${hi(firstName)}\n\nYou can now sign in to Fantasy27 with the Google account for this email address.\n\nIf this wasn't you, unlink Google on your account page, change your password and contact us:\n${link}`,
+        html: layout(
+          'Google sign-in was added',
+          [escapeHtml(hi(firstName)), 'You can now sign in to Fantasy27 with the Google account for this email address. If this wasn’t you, unlink Google on your account page, change your password and contact us.'],
+          { label: 'My account', link },
+        ),
       };
     }
     case 'round-reminder': {

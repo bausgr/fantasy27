@@ -1,7 +1,7 @@
 // The signed-in user's own account (/api/account). requireAuth only: every query is keyed by req.user.id,
 // so a user can only ever read or change their own row.
 import { hash, verify } from '@node-rs/argon2';
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { prisma } from '../db.js';
 import { requireAuth } from '../auth/middleware.js';
 import { isSeasonTeam } from '../auth/season.js';
@@ -14,6 +14,13 @@ import { changePasswordSchema, deleteAccountSchema, profileUpdateSchema, type Ac
 
 export const accountRouter = Router();
 accountRouter.use(requireAuth);
+
+/** Is this the user's current password? A wrong one is marked, so the per-user limiter in createApp() counts it. */
+async function passwordMatches(res: Response, passwordHash: string, password: string | undefined): Promise<boolean> {
+  const ok = Boolean(password) && (await verify(passwordHash, password!));
+  if (!ok) res.locals.wrongPassword = true;
+  return ok;
+}
 
 async function loadUser(id: number) {
   const user = await prisma.user.findUnique({ where: { id }, include: { oauthAccounts: { where: { provider: 'google' } } } });
@@ -69,7 +76,7 @@ accountRouter.post('/password', async (req, res) => {
   const body = parseOrThrow(changePasswordSchema, req.body);
   const user = await loadUser(req.user!.id);
   if (user.passwordHash) {
-    if (!body.currentPassword || !(await verify(user.passwordHash, body.currentPassword))) {
+    if (!(await passwordMatches(res, user.passwordHash, body.currentPassword))) {
       throw new Validation({ currentPassword: ['Your current password is not right.'] });
     }
   }
@@ -97,7 +104,7 @@ accountRouter.delete('/', async (req, res) => {
   const user = await loadUser(req.user!.id);
   if (user.role === 'ADMIN') throw new Forbidden('Admin accounts are deleted in the admin panel.');
   if (user.passwordHash) {
-    if (!body.password || !(await verify(user.passwordHash, body.password))) {
+    if (!(await passwordMatches(res, user.passwordHash, body.password))) {
       throw new Validation({ password: ['Your password is not right.'] });
     }
   } else if (body.confirm !== 'DELETE') {
