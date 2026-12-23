@@ -1,7 +1,7 @@
 <!--
   Fantasy points per Round as bars, oldest to newest (scrolls to the newest), with the last 5 and last 10 averages.
   Green, red or yellow: his PIR (a coach's points) above, below or equal to his credits in that Round, or to today's
-  price until the Round has one. The value stands over each bar, points below zero hang under the line, a missed game says DNP.
+  price until the Round has one. The value stands over each bar, points below zero hang under the line, a missed game says 0.
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
@@ -68,7 +68,7 @@ onMounted(() => {
         <li v-for="b in bars" :key="b.game.gameCode" class="pc-bar text-center" :title="b.label">
           <span class="sr-only">{{ b.label }}</span>
           <div class="relative" :style="b.plot" aria-hidden="true">
-            <span class="absolute inset-x-0 text-xs font-semibold leading-5" :class="{ 'text-(--muted)': b.game.dnp }" :style="b.value">{{ b.game.dnp ? 'DNP' : pointsText(b.game.score) }}</span>
+            <span class="absolute inset-x-0 text-xs font-semibold leading-5" :class="{ 'text-(--muted)': b.game.dnp }" :style="b.value">{{ b.game.dnp ? '0' : pointsText(b.game.score) }}</span>
             <span v-if="b.game.dnp" class="pc-bar-none" :style="b.base" />
             <span v-else class="pc-bar-fill" :class="[b.fill, { negative: b.negative }]" :style="b.bar" />
           </div>

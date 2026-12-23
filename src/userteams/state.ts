@@ -8,7 +8,7 @@ import { loadGameSettings } from '../game/settings-routes.js';
 import { loadSimView, type SimView } from '../game/sim-view.js';
 import { splitName } from '../public/game-routes.js';
 import { isAllowedImageUrl } from '../shared/images.js';
-import { emptyDraft, SLOT_LAYOUT, type Draft, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
+import { emptyDraft, SLOT_LAYOUT, type Draft, type Role, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
 import { teamTag, type TeamPlayerView } from '../shared/userteams.js';
 import { NotFound } from '../lib/errors.js';
 import { cached } from '../lib/cache.js';
@@ -88,6 +88,17 @@ export async function clubsThatPlayed(roundId: number, now: Date = new Date()): 
     }
   }
   return clubs;
+}
+
+/** Each player's role and the captain in the team's lineup at the Round's latest lock (empty before the first one). */
+async function lineupAtLastLock(userteamId: number, roundId: number): Promise<{ roles: Map<number, Role>; captainId: number | null }> {
+  const last = await prisma.userteamTurn.findFirst({
+    where: { userteamId, turn: { roundId, status: { in: ['LOCKED', 'COMPLETED'] } } },
+    orderBy: { turn: { number: 'desc' } },
+    select: { lineup: true },
+  });
+  const lineup = last?.lineup as unknown as { slots: { playerId: number; role: Role }[]; captainPlayerId?: number | null } | undefined;
+  return { roles: new Map((lineup?.slots ?? []).map((s) => [s.playerId, s.role])), captainId: lineup?.captainPlayerId ?? null };
 }
 
 const playerSelect = (seasonCode: string) =>
@@ -213,6 +224,7 @@ export async function buildContext(team: UserteamRow, setup: TeamSetup, draft: D
       return p !== undefined && p.position !== 'HC' && played.has(p.teamCode);
     }),
   );
+  const locked = setup.round && isSaved(team) && setup.status === 'SUBS_OPEN' ? await lineupAtLastLock(team.id, setup.round.id) : undefined;
   const ctx: TeamContext = {
     status: setup.status,
     saved: isSaved(team) ? { slots: setup.saved.slots, captainPlayerId: setup.saved.captainPlayerId } : null,
@@ -223,6 +235,8 @@ export async function buildContext(team: UserteamRow, setup: TeamSetup, draft: D
     formations: EUROLEAGUE.formations,
     players: rules,
     played: playedIds,
+    lockedRoles: locked?.roles,
+    lockedCaptainId: locked?.captainId ?? null,
   };
   return { ctx, views };
 }

@@ -6,7 +6,10 @@
 // average of earlier played games (the one figure taken from the engine's table: it is the rule's definition).
 import type { DbClient } from '../db.js';
 
-/** Hand count against the engine's score for every team locked in the Turn. */
+/**
+ * Hand count against the engine's score for every team locked in the Turn. Roles and captain come from the team's
+ * latest lineup in the Round: a player benched after he played counts half.
+ */
 export async function checkTurn(db: DbClient, turnId: number): Promise<{ teams: number; mismatches: number }> {
   const [row] = await db.$queryRaw<{ teams: number; mismatches: number }[]>`
     WITH side AS (
@@ -17,8 +20,13 @@ export async function checkTurn(db: DbClient, turnId: number): Promise<{ teams: 
     ),
     slot AS (
       SELECT ut.userteam_id, (s->>'playerId')::int AS pid, s->>'role' AS role,
-             (ut.lineup->>'captainPlayerId')::int = (s->>'playerId')::int AS cap
-        FROM userteam_turns ut, jsonb_array_elements(ut.lineup->'slots') s
+             (last.lineup->>'captainPlayerId')::int = (s->>'playerId')::int AS cap
+        FROM userteam_turns ut
+        JOIN turns t ON t.id = ut.turn_id
+       CROSS JOIN LATERAL (SELECT ul.lineup FROM userteam_turns ul JOIN turns tl ON tl.id = ul.turn_id
+                            WHERE ul.userteam_id = ut.userteam_id AND tl.round_id = t.round_id
+                            ORDER BY tl.number DESC LIMIT 1) last
+       CROSS JOIN LATERAL jsonb_array_elements(last.lineup->'slots') s
        WHERE ut.turn_id = ${turnId}
     ),
     pl AS (
@@ -36,8 +44,9 @@ export async function checkTurn(db: DbClient, turnId: number): Promise<{ teams: 
       SELECT gm.userteam_id, gm.role, gm.cap, gm.outcome,
         CASE WHEN gm.outcome <> 'PLAYED' THEN
                coalesce((SELECT round(avg(pp.base_score), 1) FROM players_performance pp
-                          WHERE pp.player_id = gm.pid AND pp.season_code = gm.season_code AND pp.outcome = 'PLAYED'
-                            AND NOT pp.dnp AND pp.turn_id <> ${turnId}), 0)
+                            JOIN turns pt ON pt.id = pp.turn_id JOIN rounds pr ON pr.id = pt.round_id
+                          WHERE (pr.number, pt.number) < (SELECT cr.number, ct.number FROM turns ct JOIN rounds cr ON cr.id = ct.round_id WHERE ct.id = ${turnId}) AND pp.player_id = gm.pid AND pp.season_code = gm.season_code AND pp.outcome = 'PLAYED'
+                            AND NOT pp.dnp), 0)
              WHEN gm.pos = 'HC' THEN
                CASE WHEN gm.margin > 0 THEN CASE WHEN gm.ot > 0 OR gm.margin <= 10 THEN 10 WHEN gm.margin <= 20 THEN 20 ELSE 25 END
                     WHEN gm.margin < 0 THEN CASE WHEN gm.ot > 0 OR -gm.margin <= 10 THEN -5 WHEN -gm.margin <= 20 THEN -10 ELSE -20 END

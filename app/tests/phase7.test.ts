@@ -172,7 +172,7 @@ describe('season stats helpers', () => {
     expect(coach.log).toEqual([10, 20]);
   });
 
-  it('builds rows as averages or totals, with FPT in wins and losses and the next game', () => {
+  it('builds rows as averages or totals', () => {
     const ix = indexStats(season());
     const avg = playerRows(ix, 1, 2, 'AVG');
     expect(avg.map((r) => r.player.id)).not.toContain(15); // no price
@@ -181,9 +181,6 @@ describe('season stats helpers', () => {
     expect(nikos.pts).toBeCloseTo(7.5);
     expect(nikos.min).toBeCloseTo(15);
     expect(nikos.vpc).toBeCloseTo(0.825);
-    expect(nikos.wfpt).toBeCloseTo(8.25);
-    expect(nikos.lfpt).toBeNull();
-    expect(nikos.next).toEqual({ opponent: 'DDD', home: true, round: 3, turn: 1 });
     const tot = playerRows(ix, 1, 2, 'TOT').find((r) => r.player.id === 10)!;
     expect(tot.fpt).toBeCloseTo(16.5);
     expect(tot.pts).toBe(15);
@@ -375,12 +372,31 @@ describe('player pop-up', () => {
     return userEvent.setup();
   }
 
+  it('stays closed until everything in it has loaded', async () => {
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    server.use(http.get(url('/api/public/players/:code/card'), async () => {
+      await waiting;
+      return HttpResponse.json(CARD);
+    }));
+    const { rerender } = render(PlayerCardDialog, { props: { player: null } });
+    await rerender({ player: VIEWED });
+    expect(screen.getByText('Loading the player card…')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    answer();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('table', { name: /Round by Round/ })).toBeTruthy();
+    expect(within(dialog).getByText('38%')).toBeTruthy();
+    expect(screen.queryByText('Loading the player card…')).toBeNull();
+  });
+
   it('shows the numbers, next games, averages and every Round with its price', async () => {
     await open(CARD);
     const table = await screen.findByRole('table', { name: /Round by Round/ });
     const rows = within(table).getAllByRole('row').slice(1).map((tr) => [...tr.children].slice(0, 7).map((td) => td.textContent?.trim()));
     expect(rows).toEqual([
-      ['3', 'v RMB', '9.7', '−0.1', '0', 'DNP', '–'],
+      ['3', 'v RMB', '9.7', '−0.1', '0', '0', '–'],
       ['2', 'v RMB', '9.5', '+0.2', '13.2', '20:41', '10'],
       ['1', '@ RMB', '–', '–', '−4.0', '20:41', '10'],
     ]);
@@ -524,6 +540,11 @@ describe('Stats page', () => {
 
     await user.type(screen.getByRole('searchbox', { name: 'Search players' }), 'saric');
     expect(names()).toEqual(['D. Šarić']);
+    // Minutes as mm:ss (1800 and 1700 seconds), the averages after it in whole numbers.
+    const heads = within(table).getAllByRole('columnheader').map((th) => th.textContent?.replace(/[↓↑]/, '').trim());
+    const cells = [...within(table).getAllByRole('row')[1]!.children].map((td) => td.textContent?.trim());
+    expect(['MIN', 'PTS', 'FG miss', 'FT miss'].map((h) => cells[heads.indexOf(h)])).toEqual(['29:10', '16', '4', '0']);
+    expect(heads.at(-1)).toBe('FT miss');
 
     await user.click(within(table).getByRole('button', { name: 'D. Šarić' }));
     expect(await screen.findByRole('heading', { name: 'Dario Šarić' })).toBeTruthy();

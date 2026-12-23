@@ -5,7 +5,11 @@
 // - Credits are a bank: a buy takes the player's current price, a sale gives his current price back. Never below 0.
 // - Trades open: buy and sell. A trade = a new player bought (one not in the team at the start of the Round);
 //   sales and buy-backs count nothing. A new team has unlimited trades in its first Round.
-// - Substitutions open: no trades. Swaps, formation and captain are free; players who have played stay put.
+// - Substitutions open: no trades. Swaps, formation and captain are free (Chris, 2026-12-24): a player who hasn't
+//   played yet can take the place of one who has. The one who has played then counts from his new place for the whole
+//   Round (bench = half his points) and can't move back up, except to undo a change made since the last lock.
+//   The captaincy can move to any starter who hasn't played, also from a captain who has: his points of the Round then
+//   count without the double.
 // - Game locked and Check live scores (Phase 6): nothing changes. A team that has never been saved picks its
 //   players only while trades are open.
 
@@ -63,6 +67,13 @@ export interface TeamContext {
   players: ReadonlyMap<number, TeamPlayer>;
   /** Players whose club has already played in the current Round. */
   played: ReadonlySet<number>;
+  /**
+   * Each player's role at the Round's latest lock, while substitutions are open. A player who has played may go back
+   * up to it, so a saved swap can still be undone; missing = the saved team's roles.
+   */
+  lockedRoles?: ReadonlyMap<number, Role>;
+  /** The captain at that lock: he may take the captaincy back after he has played (a saved change undone). */
+  lockedCaptainId?: number | null;
 }
 
 export type TeamErrorCode =
@@ -151,6 +162,19 @@ export function formationOf(slots: readonly Slot[]): string {
 
 const playerIds = (slots: readonly Slot[]) => slots.map((s) => s.playerId).filter((id): id is number => id !== null);
 const roleOfPlayer = (slots: readonly Slot[], playerId: number) => slots.find((s) => s.playerId === playerId)?.role ?? null;
+
+/**
+ * Whether a player may have this role now. One who has played this Round can only stay or move down (starter → 6th man
+ * → bench), counted from his best place in the saved team and at the last lock.
+ */
+function mayHaveRole(playerId: number, role: Role | null, ctx: TeamContext): boolean {
+  if (!ctx.saved || !ctx.played.has(playerId)) return true;
+  const saved = roleOfPlayer(ctx.saved.slots, playerId);
+  if (saved === null || role === saved) return true;
+  if (role === null) return false;
+  const locked = ctx.lockedRoles?.get(playerId);
+  return ROLE_ORDER[role] >= Math.min(ROLE_ORDER[saved], locked ? ROLE_ORDER[locked] : ROLE_ORDER[saved]);
+}
 
 /** Gives the slots of one formation their roles: starters first, then the 6th man, then the bench. */
 function rolesForFormation(formation: string): Role[] {
@@ -287,18 +311,17 @@ export function evaluate(draft: Draft, ctx: TeamContext): Evaluation {
     errors.push(err('CAPTAIN', 'The captain must be in the starting five.', { playerId: draft.captainPlayerId }));
   }
 
-  // Players who have played this Round keep their role, and the captaincy can't move to or from them.
+  // Players who have played this Round can only move down, and can't become captain (only take it back).
   if (ctx.saved) {
     for (const id of savedIds) {
-      if (!ctx.played.has(id)) continue;
-      if (roleOfPlayer(draft.slots, id) !== roleOfPlayer(ctx.saved.slots, id)) {
-        errors.push(err('PLAYED_MOVED', 'This player has already played this Round and stays where he is.', { playerId: id }));
+      if (!mayHaveRole(id, roleOfPlayer(draft.slots, id), ctx)) {
+        errors.push(err('PLAYED_MOVED', 'A player who has already played this Round can only make room for one who hasn\'t.', { playerId: id }));
       }
     }
     const before = ctx.saved.captainPlayerId;
     const after = draft.captainPlayerId;
-    if (before !== after && ((before !== null && ctx.played.has(before)) || (after !== null && ctx.played.has(after)))) {
-      errors.push(err('CAPTAIN_PLAYED', 'The captain can\'t change to or from a player who has already played this Round.'));
+    if (after !== null && after !== before && after !== ctx.lockedCaptainId && ctx.played.has(after)) {
+      errors.push(err('CAPTAIN_PLAYED', 'A player who has already played this Round can\'t become captain.'));
     }
   }
 
@@ -403,7 +426,14 @@ export function applySwap(draft: Draft, slotA: number, slotB: number, ctx: TeamC
   if ((a.role === 'STARTER' || b.role === 'STARTER') && a.position !== b.position) {
     return fail(err('SWAP_POSITION', 'A starter can only swap with a player of the same position. Change the formation to change the shape.'));
   }
-  const slots = draft.slots.map((s) => (s.slot === a.slot ? { ...s, role: b.role } : s.slot === b.slot ? { ...s, role: a.role } : s));
+  // Of one position the players trade slots, so nobody else's place changes; across positions (6th man and bench) the
+  // slots, which keep their position, trade roles.
+  const samePosition = a.position === b.position;
+  const slots = draft.slots.map((s) => {
+    const other = s.slot === a.slot ? b : s.slot === b.slot ? a : null;
+    if (!other) return s;
+    return samePosition ? { ...s, playerId: other.playerId } : { ...s, role: other.role };
+  });
   const incoming = a.role === 'STARTER' ? b.playerId : a.playerId;
   const next = { ...draft, slots };
   return commit(draft, { ...next, captainPlayerId: keepCaptain(next, incoming) }, ctx);
@@ -411,15 +441,16 @@ export function applySwap(draft: Draft, slotA: number, slotB: number, ctx: TeamC
 
 /**
  * Changes the formation with the fewest moves. Per position, starters who must leave swap roles with players
- * who come in (the 6th man first, then the lowest bench slot). Players who have played never move; the
- * captain stays a starter when he can.
+ * who come in (the 6th man first, then the lowest bench slot). Starters who haven't played leave first; a player
+ * who has played comes in only to undo a change (mayHaveRole). The captain stays a starter when he can.
  */
 export function applyFormation(draft: Draft, formation: string, ctx: TeamContext): MoveResult {
   const need = parseFormation(formation);
   if (!need || !ctx.formations.includes(formation)) {
     return fail(err('FORMATION', `${formation} is not an allowed formation.`));
   }
-  const movable = (s: Slot) => s.playerId === null || !ctx.played.has(s.playerId);
+  const hasPlayed = (s: Slot) => s.playerId !== null && ctx.played.has(s.playerId);
+  const isCaptain = (s: Slot) => s.playerId !== null && s.playerId === draft.captainPlayerId;
   const out: Slot[] = [];
   const inn: Slot[] = [];
   for (const pos of COURT_POSITIONS) {
@@ -427,16 +458,14 @@ export function applyFormation(draft: Draft, formation: string, ctx: TeamContext
     const starters = ofPos.filter((s) => s.role === 'STARTER');
     const diff = starters.length - need[pos];
     if (diff > 0) {
-      const leave = starters
-        .filter(movable)
-        .sort((x, y) => Number(x.playerId === draft.captainPlayerId) - Number(y.playerId === draft.captainPlayerId) || y.slot - x.slot);
-      if (leave.length < diff) return fail(err('PLAYED_MOVED', 'This formation would move a player who has already played this Round.'));
+      const leave = [...starters]
+        .sort((x, y) => Number(isCaptain(x)) - Number(isCaptain(y)) || Number(hasPlayed(x)) - Number(hasPlayed(y)) || y.slot - x.slot);
       out.push(...leave.slice(0, diff));
     } else if (diff < 0) {
       const come = ofPos
-        .filter((s) => s.role !== 'STARTER' && movable(s))
+        .filter((s) => s.role !== 'STARTER' && (s.playerId === null || mayHaveRole(s.playerId, 'STARTER', ctx)))
         .sort((x, y) => ROLE_ORDER[x.role] - ROLE_ORDER[y.role] || x.slot - y.slot);
-      if (come.length < -diff) return fail(err('PLAYED_MOVED', 'This formation would move a player who has already played this Round.'));
+      if (come.length < -diff) return fail(err('PLAYED_MOVED', `${formation} is not possible now.`));
       inn.push(...come.slice(0, -diff));
     }
   }

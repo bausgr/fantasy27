@@ -498,8 +498,11 @@ async function checkCompleted(play: Play, index: number, pricesBefore: Map<numbe
   const turn = play.turns[index]!;
   const rr = roundReport(play, turn.roundNumber);
   rr.turns += 1;
-  const turnCheck = await checkTurn(db, turn.id);
-  if (turnCheck.mismatches > 0) rr.checks = addIssue(rr.checks, `Turn ${turn.number}: ${turnCheck.mismatches} team score(s) differ`);
+  // The Round's earlier Turns too: a player benched after he played counts half there from this Turn's lock on.
+  for (const t of play.turns.slice(0, index + 1).filter((x) => x.roundId === turn.roundId)) {
+    const turnCheck = await checkTurn(db, t.id);
+    if (turnCheck.mismatches > 0) rr.checks = addIssue(rr.checks, `Turn ${t.number}: ${turnCheck.mismatches} team score(s) differ`);
+  }
   if (!isLastOfRound(play, index)) return;
   if (pricesBefore) {
     const prices = await checkRoundPrices(db, turn.roundId, pricesBefore);
@@ -555,6 +558,7 @@ async function makeMoves(play: Play, status: TeamStatus, turn: TurnRow, managers
   const market: TeamPlayer[] = rows.map((p) => ({ id: p.id, position: p.position, teamCode: p.teamCode, price: p.price === null ? null : Number(p.price), active: p.active }));
   const byId = new Map(market.map((p) => [p.id, p]));
   const form = await loadForm(db, season, market);
+  const soFar = status === 'TRADES_OPEN' ? new Map<number, number>() : await loadRoundPoints(db, turn.roundId);
   const teams = await db.userteam.findMany({
     where: { competition: DEFAULT_COMPETITION, seasonCode: season, userId: { in: managers.users }, id: { notIn: play.manual.map((t) => t.id) } },
     orderBy: { id: 'asc' },
@@ -570,7 +574,7 @@ async function makeMoves(play: Play, status: TeamStatus, turn: TurnRow, managers
     let decision: Decision;
     if (!isSaved(team)) decision = initialTeam(emptyDraft(team.version), full, rand);
     else if (status === 'TRADES_OPEN') decision = tradeTeam(savedDraft(team), full, form, market, rand);
-    else decision = swapTeam(savedDraft(team), full, form, rand);
+    else decision = swapTeam(savedDraft(team), full, form, rand, soFar);
     rr.refusedMoves += decision.refused;
     if (isSaved(team) && decision.moves === 0) continue; // nothing changed: no save, as a player would
     try {
@@ -596,6 +600,14 @@ async function loadForm(db: Db, season: string, market: TeamPlayer[]): Promise<F
   const scored = new Map(stats.map((s) => [s.playerId, Number(s.roundScore)]));
   const dnp = last ? await db.playerPerformance.findMany({ where: { dnp: true, turn: { roundId: last.id } }, select: { playerId: true } }) : [];
   return formFrom(market, scored, new Set(dnp.map((p) => p.playerId)));
+}
+
+/** Each player's base points in the Round's completed Turns so far. */
+async function loadRoundPoints(db: Db, roundId: number): Promise<Map<number, number>> {
+  const rows = await db.playerPerformance.findMany({ where: { turn: { roundId } }, select: { playerId: true, baseScore: true } });
+  const points = new Map<number, number>();
+  for (const r of rows) points.set(r.playerId, (points.get(r.playerId) ?? 0) + Number(r.baseScore));
+  return points;
 }
 
 /** Teams with more court players of one club than the limit allows. */

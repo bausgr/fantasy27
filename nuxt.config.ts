@@ -24,6 +24,7 @@ export default defineNuxtConfig({
     '@fontsource/barlow/500.css',
     '@fontsource/barlow/600.css',
     '@fontsource/barlow/700.css',
+    '@fontsource/barlow-condensed/400.css',
     '@fontsource/barlow-condensed/500.css',
     '@fontsource/barlow-condensed/600.css',
     '@fontsource/barlow-condensed/700.css',

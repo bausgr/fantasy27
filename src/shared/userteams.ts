@@ -132,6 +132,10 @@ export interface UserteamState {
   formations: string[];
   /** Players (in this team) whose club has already played in the current Round. */
   playedPlayerIds: number[];
+  /** Substitutions open: each player's role at the Round's latest lock (TeamContext.lockedRoles); empty otherwise. */
+  lockedRoles: { playerId: number; role: Role }[];
+  /** The captain at that lock (TeamContext.lockedCaptainId); null otherwise. */
+  lockedCaptainId: number | null;
   /** A valid unsaved draft from this status window, if any. */
   draft: Draft | null;
   /** The server's evaluation of the draft (or of the saved team). */
@@ -271,6 +275,19 @@ export interface ScoredSlot {
   roundDnp: boolean;
 }
 
+/**
+ * A player's Round points if he counts from `role` instead of the scored lineup's: once he is benched, all his points
+ * of the Round are halved, and a captain who gives the captaincy away (`lostCaptaincy`) loses the double (the engine
+ * does the same at the next lock). Halves round away from zero, per Turn.
+ */
+export function roundPointsInRole(scored: Pick<ScoredSlot, 'role' | 'base' | 'earlier' | 'roundPoints'>, role: string, lostCaptaincy = false): number | null {
+  if (scored.roundPoints === null) return null;
+  if (role !== 'BENCH' && lostCaptaincy) return Math.round(((scored.base ?? 0) + (scored.earlier?.base ?? 0)) * 10) / 10;
+  if (role !== 'BENCH' || scored.role === 'BENCH') return scored.roundPoints;
+  const half = (base: number) => (Math.sign(base) * Math.round(Math.abs(base) * 5 + 1e-9)) / 10 || 0;
+  return Math.round((half(scored.base ?? 0) + half(scored.earlier?.base ?? 0)) * 10) / 10;
+}
+
 /** GET /api/userteams/:id/scores: the own team's Turn and Round scores (live while games are on). */
 export interface TeamScores {
   round: { number: number; name: string } | null;
@@ -299,13 +316,14 @@ export interface TeamView {
 }
 
 export interface RankingRow {
-  rank: number;
+  /** Null: not ranked yet (listed after the ranked teams), and then the score is null too. */
+  rank: number | null;
   teamId: number;
   name: string;
   ownerName: string;
   favouriteTeamTag: string | null;
   crestUrl: string | null;
-  score: number;
+  score: number | null;
 }
 
 /** GET /api/public/rankings. */

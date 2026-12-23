@@ -1,4 +1,4 @@
-// /api/userteam-views/:id: another player's team, read-only (signed-in players, any saved team). Only the lineup
+// /api/userteam-views/:id: another player's team, read-only (signed-in players, any team: one that has never been locked shows no lineup). Only the lineup
 // at the latest lock is ever shown (the userteam_turns snapshot), never the team's current slots: changes made
 // for the next Turn stay hidden until it locks (Chris, 2026-12-12). No email or other account data: the team
 // name, the owner's full name (public in the rankings too) and the favourite club's crest.
@@ -24,7 +24,7 @@ teamViewRouter.get('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   if (!id.success) throw new NotFound('Team not found.');
   const team = await prisma.userteam.findFirst({
-    where: { id: id.data, firstSavedAt: { not: null } },
+    where: { id: id.data },
     select: {
       id: true,
       name: true,
@@ -70,7 +70,7 @@ teamViewRouter.get('/:id', async (req, res) => {
       where: { userteamId_roundId: { userteamId: team.id, roundId: snapshot.turn.round.id } },
       select: { score: true, rank: true, final: true },
     }),
-    earlierTurnPoints(team.id, snapshot.turn.round.id, snapshot.turn.number),
+    earlierTurnPoints(team.id, snapshot.turn.round.id, snapshot.turn.number, lineup),
   ]);
   const byId = new Map(views.map((v) => [v.id, v]));
   const scored = lineupScores(lineup, scores);

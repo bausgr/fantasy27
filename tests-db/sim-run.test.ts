@@ -169,7 +169,7 @@ describe('the season simulation', () => {
     expect(report.rounds.slice(1).some((r) => r.trades > 0)).toBe(true);
   });
 
-  it('never moves a player in Turn 2 whose club played in Turn 1', async () => {
+  it('never moves a player up in Turn 2 whose club played in Turn 1', async () => {
     const moved = await rows(
       c,
       `WITH t AS (SELECT r.number AS round, t1.id AS t1, t2.id AS t2 FROM rounds r
@@ -182,7 +182,7 @@ describe('the season simulation', () => {
             l2 AS (SELECT t.t1, ut.userteam_id, (s->>'playerId')::int AS pid, s->>'role' AS role
                      FROM t JOIN userteam_turns ut ON ut.turn_id = t.t2, jsonb_array_elements(ut.lineup->'slots') s)
        SELECT l1.userteam_id, l1.pid FROM l1 JOIN l2 USING (t1, userteam_id, pid) JOIN players p ON p.id = l1.pid
-        WHERE p.position <> 'HC' AND p.team_code IN (SELECT club FROM played WHERE played.t1 = l1.t1) AND l1.role <> l2.role`,
+        WHERE p.position <> 'HC' AND p.team_code IN (SELECT club FROM played WHERE played.t1 = l1.t1) AND array_position(ARRAY['STARTER','SIXTH','BENCH'], l2.role) < array_position(ARRAY['STARTER','SIXTH','BENCH'], l1.role)`,
     );
     expect(moved).toEqual([]);
     expect(report.rounds.reduce((n, r) => n + r.swaps, 0)).toBeGreaterThan(0);

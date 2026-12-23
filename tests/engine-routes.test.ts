@@ -393,22 +393,26 @@ describe('GET /api/public/rankings', () => {
   });
   beforeEach(() => {
     m('round').findMany.mockResolvedValue([{ id: 2, number: 15, name: 'Round 15', status: 'COMPLETED' }, { id: 3, number: 16, name: 'Round 16', status: 'IN_PROGRESS' }]);
-    m('userteam').count.mockResolvedValue(2);
+    m('userteam').count.mockResolvedValue(3);
     m('userteam').findMany.mockResolvedValue([
       { ...team(4), globalRank: 1, seasonScore: D(410.5) },
       { ...team(9, { favouriteTeam: { code: 'BBB', tvCode: null, crestUrl: 'https://evil.example.com/x.png' } }), globalRank: 2, seasonScore: D(398) },
+      { ...team(11), globalRank: null, seasonScore: D(0) },
     ]);
   });
 
   it('lists the Global League without a session: rank, team, owner\'s full name, crest, score', async () => {
     const body = await json<Record<string, unknown>>(await call('GET', '/api/public/rankings'));
-    expect(body).toMatchObject({ scope: 'season', round: null, total: 2, page: 1, pageSize: 50, rounds: [{ number: 15 }, { number: 16 }] });
+    expect(body).toMatchObject({ scope: 'season', round: null, total: 3, page: 1, pageSize: 50, rounds: [{ number: 15 }, { number: 16 }] });
     expect(body.items).toEqual([
       { rank: 1, teamId: 4, name: 'Team 4', ownerName: 'Nikos Galis4', favouriteTeamTag: 'TVA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png', score: 410.5 },
       { rank: 2, teamId: 9, name: 'Team 9', ownerName: 'Nikos Galis9', favouriteTeamTag: 'BBB', crestUrl: null, score: 398 },
+      // Not ranked yet: listed last, without a rank or a score.
+      { rank: null, teamId: 11, name: 'Team 11', ownerName: 'Nikos Galis11', favouriteTeamTag: 'TVA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png', score: null },
     ]);
     const args = m('userteam').findMany.mock.calls[0]![0];
-    expect(args).toMatchObject({ where: { seasonCode: 'E2026', globalRank: { not: null } }, orderBy: { globalRank: 'asc' }, take: 50, skip: 0 });
+    expect(args).toMatchObject({ where: { seasonCode: 'E2026' }, orderBy: [{ globalRank: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }], take: 50, skip: 0 });
+    expect(args.where.globalRank).toBeUndefined();
     expect(JSON.stringify(args.select)).not.toMatch(/email/);
   });
 
@@ -435,6 +439,14 @@ describe('GET /api/public/rankings', () => {
     expect((await call('GET', `/api/public/rankings?q=${'x'.repeat(25)}`)).status).toBe(400);
     expect((await call('GET', '/api/public/rankings?page=0')).status).toBe(400);
     expect((await call('GET', '/api/public/rankings?scope=league')).status).toBe(400);
+  });
+
+  it('lists every team without ranks on the Round view until a Round has ranks', async () => {
+    m('round').findMany.mockResolvedValue([]);
+    const body = await json<{ round: null; items: { rank: number | null; score: number | null }[] }>(await call('GET', '/api/public/rankings?scope=round'));
+    expect(body.round).toBeNull();
+    expect(body.items).toHaveLength(3);
+    expect(body.items.every((t) => t.rank === null && t.score === null)).toBe(true);
   });
 
   it('shows the latest ranked Round by default, marked provisional until it is completed', async () => {

@@ -263,15 +263,16 @@ describe('evaluate', () => {
     expect(codes({ ...fullDraft(), captainPlayerId: 3 }, ctx())).toContain('CAPTAIN');
   });
 
-  it('keeps players who have played in their role', () => {
-    const c = savedCtx({ status: 'SUBS_OPEN', played: new Set([2]) });
+  it('never moves a player who has played up from the bench', () => {
+    const c = savedCtx({ status: 'SUBS_OPEN', played: new Set([4]) });
     const d = fullDraft();
     const moved = { ...d, slots: d.slots.map((s) => (s.slot === 2 ? { ...s, role: 'BENCH' as const } : s.slot === 4 ? { ...s, role: 'STARTER' as const } : s)) };
     expect(codes(moved, c)).toContain('PLAYED_MOVED');
   });
 
-  it('keeps the captain once he has played, and never hands it to a player who has played', () => {
-    expect(codes({ ...fullDraft(), captainPlayerId: 2 }, savedCtx({ status: 'SUBS_OPEN', played: new Set([1]) }))).toContain('CAPTAIN_PLAYED');
+  it('moves the captaincy from a player who has played, never to one (except back to the captain at the last lock)', () => {
+    expect(codes({ ...fullDraft(), captainPlayerId: 2 }, savedCtx({ status: 'SUBS_OPEN', played: new Set([1]) }))).toEqual([]);
+    expect(codes({ ...fullDraft(), captainPlayerId: 2 }, savedCtx({ status: 'SUBS_OPEN', played: new Set([2]), lockedCaptainId: 2 }))).toEqual([]);
     expect(codes({ ...fullDraft(), captainPlayerId: 2 }, savedCtx({ status: 'SUBS_OPEN', played: new Set([2]) }))).toContain('CAPTAIN_PLAYED');
     expect(codes({ ...fullDraft(), captainPlayerId: 2 }, savedCtx({ status: 'SUBS_OPEN' }))).toEqual([]);
   });
@@ -347,9 +348,37 @@ describe('applySwap', () => {
     expect(slotOf(d, 3).role).toBe('BENCH');
   });
 
-  it('refuses to move a player who has played this Round', () => {
+  it('changes only the two places involved', () => {
+    const before = fullDraft();
+    const d = ok(applySwap(before, 2, 4, savedCtx({ status: 'SUBS_OPEN' }))).draft;
+    expect(d.slots.map((s) => s.role)).toEqual(before.slots.map((s) => s.role));
+    expect(d.slots.filter((s, i) => s.playerId !== before.slots[i]!.playerId).map((s) => s.slot)).toEqual([2, 4]);
+  });
+
+  it('refuses to bring in a player who has played this Round', () => {
     const c = savedCtx({ status: 'SUBS_OPEN', played: new Set([4]) });
     expect(applySwap(fullDraft(), 2, 4, c)).toMatchObject({ ok: false, error: { code: 'PLAYED_MOVED' } });
+  });
+
+  it('lets a bench player who has not played replace a starter or the 6th man who has', () => {
+    const c = savedCtx({ status: 'SUBS_OPEN', played: new Set([2, 3]) });
+    const d = ok(applySwap(fullDraft(), 2, 4, c)).draft;
+    expect(slotOf(d, 4).role).toBe('STARTER');
+    expect(slotOf(d, 2).role).toBe('BENCH');
+    const sixth = ok(applySwap(fullDraft(), 3, 10, c)).draft; // any position for the 6th man
+    expect(slotOf(sixth, 22).role).toBe('SIXTH');
+    expect(slotOf(sixth, 3).role).toBe('BENCH');
+    // Undone before saving; a captain who has played hands the captaincy to the player who replaces him.
+    expect(ok(applySwap(d, 2, 4, c)).draft.slots).toEqual(fullDraft().slots);
+    expect(ok(applySwap(fullDraft(), 1, 4, savedCtx({ status: 'SUBS_OPEN', played: new Set([1]) }))).draft.captainPlayerId).toBe(4);
+  });
+
+  it('lets a saved swap be undone up to the role at the last lock, not after it', () => {
+    const swapped = ok(applySwap(fullDraft(), 2, 4, savedCtx({ status: 'SUBS_OPEN' }))).draft;
+    const saved = { slots: swapped.slots, captainPlayerId: swapped.captainPlayerId };
+    const c = savedCtx({ status: 'SUBS_OPEN', played: new Set([2]), saved });
+    expect(applySwap(swapped, 2, 4, { ...c, lockedRoles: new Map([[2, 'STARTER']]) }).ok).toBe(true);
+    expect(applySwap(swapped, 2, 4, { ...c, lockedRoles: new Map([[2, 'BENCH']]) })).toMatchObject({ ok: false, error: { code: 'PLAYED_MOVED' } });
   });
 
   it('lets two starters of one position trade places on the court (roles and captain unchanged)', () => {
@@ -379,16 +408,18 @@ describe('applyFormation', () => {
     expect(slotOf(d, 1).role).toBe('STARTER'); // the captain stays
   });
 
-  it('works between Turns, keeping players who have played', () => {
+  it('works between Turns, keeping a captain who has played', () => {
     const c = savedCtx({ status: 'SUBS_OPEN', played: new Set([1]) });
     const d = ok(applyFormation(fullDraft(), '1-3-1', c)).draft;
     expect(slotOf(d, 1).role).toBe('STARTER');
     expect(slotOf(d, 2).role).not.toBe('STARTER');
   });
 
-  it('refuses when only players who have played could make room', () => {
-    const c = savedCtx({ status: 'SUBS_OPEN', played: new Set([1, 2]) });
-    expect(applyFormation(fullDraft(), '1-3-1', c)).toMatchObject({ ok: false, error: { code: 'PLAYED_MOVED' } });
+  it('benches a starter who has played when the shape needs it, but never brings one in', () => {
+    const d = ok(applyFormation(fullDraft(), '1-3-1', savedCtx({ status: 'SUBS_OPEN', played: new Set([1, 2]) }))).draft;
+    expect(slotOf(d, 2).role).toBe('BENCH');
+    const forwards = fullDraft().slots.filter((s) => s.position === 'F').map((s) => s.playerId!);
+    expect(applyFormation(fullDraft(), '1-3-1', savedCtx({ status: 'SUBS_OPEN', played: new Set(forwards) }))).toMatchObject({ ok: false, error: { code: 'PLAYED_MOVED' } });
   });
 
   it('refuses an unknown formation', () => {
@@ -402,8 +433,9 @@ describe('applyCaptain', () => {
     expect(applyCaptain(fullDraft(), 3, savedCtx())).toMatchObject({ ok: false, error: { code: 'CAPTAIN' } });
   });
 
-  it('refuses a change after the captain has played', () => {
-    const c = savedCtx({ status: 'SUBS_OPEN', played: new Set([1]) });
+  it('replaces a captain who has played, but not with a player who has', () => {
+    expect(ok(applyCaptain(fullDraft(), 2, savedCtx({ status: 'SUBS_OPEN', played: new Set([1]) }))).draft.captainPlayerId).toBe(2);
+    const c = savedCtx({ status: 'SUBS_OPEN', played: new Set([1, 2]) });
     expect(applyCaptain(fullDraft(), 2, c)).toMatchObject({ ok: false, error: { code: 'CAPTAIN_PLAYED' } });
   });
 });

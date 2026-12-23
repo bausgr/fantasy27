@@ -85,6 +85,8 @@ function state(over: Partial<UserteamState> = {}): UserteamState {
     maxPerClub: 4,
     formations: ['2-2-1', '2-1-2', '1-2-2', '3-1-1', '1-3-1', '3-2-0', '2-3-0'],
     playedPlayerIds: [],
+    lockedRoles: [],
+    lockedCaptainId: null,
     draft: null,
     evaluation: evaluation(),
     players: [],
@@ -211,6 +213,7 @@ describe('team builder', () => {
     await vi.waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0]!.slots.every((s) => s.playerId !== null)).toBe(true);
     expect(saves[0]!.captainPlayerId).not.toBeNull();
+    expect(within(await screen.findByTestId('toast')).getByText('Team saved')).toBeTruthy();
   });
 
   it('shows the saved team from the Save answer, without loading it again, and still buys from the market', async () => {
@@ -314,6 +317,34 @@ describe('team builder', () => {
     expect(menu.textContent?.trim()).toBe('1-2-2');
   });
 
+  it('dims formations the team can\'t take now and does not let them be chosen', async () => {
+    const user = userEvent.setup();
+    // Every forward has played: none can come in from the bench, so a third forward is impossible.
+    show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: F.map((p) => p.id) }));
+    const menu = await screen.findByRole('combobox', { name: 'Formation' });
+
+    await user.click(menu);
+    const impossible = screen.getByRole('option', { name: '1-3-1' });
+    expect(impossible.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('option', { name: '2-1-2' }).getAttribute('aria-disabled')).toBeNull();
+    await user.click(impossible);
+    expect(menu.textContent?.trim()).toBe('2-2-1');
+    expect(screen.queryByText(/not possible now/)).toBeNull();
+  });
+
+  it('dims starters who can\'t be captain now and does not let them be chosen', async () => {
+    const user = userEvent.setup();
+    show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [G[1]!.id] }));
+    const menu = await screen.findByRole('combobox', { name: 'Captain' });
+
+    await user.click(menu);
+    const played = screen.getByRole('option', { name: new RegExp(`^G\\s*Player${G[1]!.id}$`) });
+    expect(played.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('option', { name: new RegExp(`^F\\s*Player${F[0]!.id}$`) }).getAttribute('aria-disabled')).toBeNull();
+    await user.click(played);
+    expect(menu.textContent).toContain(`Player${G[0]!.id}`);
+  });
+
   it('picks the captain from the CAP menu, which lists the starting five', async () => {
     const user = userEvent.setup();
     const { drafts } = show(savedState());
@@ -364,14 +395,21 @@ describe('team builder', () => {
     }
   });
 
-  it('refuses a buy the credits cannot cover', async () => {
+  it('refuses a buy the credits cannot cover, with a pop-up for 3 seconds', async () => {
     const user = userEvent.setup();
     const expensive = player('C', 120);
     MARKET.players.push(expensive);
     try {
       show(state());
-      await user.click(await screen.findByRole('button', { name: `Buy Player${expensive.id} for 120.0 credits` }));
-      expect(screen.getAllByText('Not enough credits: this player costs 120.0, you have 100.0 left.').length).toBeGreaterThan(0);
+      // His price is dimmed and opens his card; the card's Buy is refused.
+      expect(await screen.findByRole('button', { name: `Buy Player${G[0]!.id} for 8.0 credits` })).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: `Player${expensive.id} costs 120.0 credits, more than you have left: open player card` }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Buy for 120.0 credits' }));
+      const toast = screen.getByTestId('toast');
+      expect(within(toast).getByText(`You can't buy Player${expensive.id}`)).toBeTruthy();
+      expect(within(toast).getByText('Not enough credits: this player costs 120.0, you have 100.0 left.')).toBeTruthy();
+      // The pop-up leaves by itself after 3 seconds.
+      await waitFor(() => expect(screen.queryByTestId('toast')).toBeNull(), { timeout: 4000 });
       // Credits left stay at 100.0: nothing was bought.
       expect(within(screen.getByRole('region', { name: 'Team status' })).getByText('100.0')).toBeTruthy();
     } finally {
@@ -379,21 +417,22 @@ describe('team builder', () => {
     }
   });
 
-  it('swaps freely between Turns but never buys, and keeps players who have played in place', async () => {
+  it('swaps freely between Turns but never buys, and a player who has played only makes room', async () => {
     const user = userEvent.setup();
     const played = G[1]!.id; // a starting guard
     const { drafts } = show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [played] }));
 
-    expect(await screen.findByText(/Substitutions open\./)).toBeTruthy();
+    // Only the badge says it; the trades of this Round stay in their box.
+    const box = await screen.findByRole('region', { name: 'Team status' });
+    expect(within(box).getByTestId('team-status').textContent).toBe('Substitutions open');
+    expect(screen.queryByText(/Drag players to swap them/)).toBeNull();
+    expect(within(box).getByText('Trades').nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim()).toBe('0/ of 4');
     expect(screen.queryByRole('button', { name: 'Random team' })).toBeNull();
     expect((await screen.findByRole('button', { name: `Buy Player${G[5]!.id} for 8.0 credits` })).hasAttribute('disabled')).toBe(true);
     expect(screen.getAllByRole('button', { name: /^Sell / }).every((b) => b.hasAttribute('disabled'))).toBe(true);
-    // A player who has played can't be picked up, and his card offers no move.
+    // A starter who has played can make room for a player who hasn't.
     const playedCard = screen.getAllByRole('button', { name: `Open Test Player${played} player card` })[0]!;
-    expect(playedCard.closest('[data-slot]')!.classList.contains('token-grab')).toBe(false);
-    await user.click(playedCard);
-    expect(screen.queryByRole('heading', { name: 'Move to' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(playedCard.closest('[data-slot]')!.classList.contains('token-grab')).toBe(true);
 
     // The card's Move to lists only the allowed places: other guards, the 6th man; never a forward's place.
     await user.click(screen.getAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` })[0]!);
@@ -403,7 +442,7 @@ describe('team builder', () => {
     expect(moves).toContain(`Bench G: swap with Player${G[3]!.id}`);
     expect(moves.some((m) => m?.startsWith('6th man'))).toBe(true);
     expect(moves.some((m) => / F: | C: /.test(m ?? ''))).toBe(false);
-    // The played guard is not offered either.
+    // Trading places with the played guard on the court changes nothing: not offered.
     expect(moves).not.toContain(`Starter G: swap with Player${played}`);
     await user.click(screen.getByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
     expect(screen.getAllByText('Players swapped.').length).toBeGreaterThan(0);
@@ -423,7 +462,9 @@ describe('team builder', () => {
     // No × on the court, the bench or the coach.
     expect(document.querySelectorAll('[data-slot]')).toHaveLength(11);
     expect(document.querySelector('.sell-x')).toBeNull();
-    expect(screen.getByRole('combobox', { name: 'Captain' }).hasAttribute('disabled')).toBe(true);
+    // Captain, formation and Reset are gone, not just switched off.
+    expect(screen.queryByRole('toolbar', { name: 'Court tools' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Captain' })).toBeNull();
   });
 
   it('asks a team that was never saved to wait for trades to open', async () => {
@@ -463,22 +504,17 @@ describe('team builder, Phase 6', () => {
     };
   }
 
-  it('shows live points on the court and in the score table while the game is locked', async () => {
+  it('shows live points on the court while the game is locked', async () => {
     show(savedState({ status: 'GAME_LOCKED' }), lockedScores());
 
-    expect(await screen.findByRole('heading', { name: /Turn 1 live score/ })).toBeTruthy();
-    expect(screen.getByTestId('turn-total').textContent).toBe('46.0');
-    const table = screen.getByRole('table', { name: /Turn 1 live score/ });
-    // The sideways-scrolling wrapper can take keyboard focus.
-    const scroller = screen.getByRole('region', { name: 'Turn 1 live score, points per player' });
-    expect(scroller.getAttribute('tabindex')).toBe('0');
-    const captainRow = within(table).getByRole('rowheader', { name: `G Player${G[0]!.id}` }).closest('tr')!;
-    expect(within(captainRow).getByText('Captain')).toBeTruthy();
-    expect(within(captainRow).getByText('30.0')).toBeTruthy();
-    const dnpRow = within(table).getByRole('rowheader', { name: `F Player${F[0]!.id}` }).closest('tr')!;
-    expect(within(dnpRow).getAllByText('DNP').length).toBe(2);
-    expect(screen.getAllByTestId('token-points').some((t) => t.textContent?.includes('30.0'))).toBe(true);
-    expect(screen.getAllByText('(not played yet)', { exact: false }).length).toBeGreaterThan(0);
+    const captain = await courtToken(G[0]!.id);
+    await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('30.0'));
+    expect(within((await courtToken(F[0]!.id)) as HTMLElement).getByTestId('token-points').textContent).toBe('Round points: 0FPT');
+    // The team's live total takes the place of Credits.
+    expect(screen.getByTestId('round-score').textContent).toBe('46.0');
+    // Not played yet: the price stays. No table of points under the bench.
+    expect(within((await courtToken(C[0]!.id)) as HTMLElement).queryByTestId('token-points')).toBeNull();
+    expect(screen.queryByRole('table', { name: /score/ })).toBeNull();
     const status = screen.getByRole('region', { name: 'Team status' });
     expect(within(status).getByTestId('team-status').textContent).toBe('Game locked');
   });
@@ -499,12 +535,11 @@ describe('team builder, Phase 6', () => {
       );
       expect(await screen.findByText(/Game locked\./)).toBeTruthy();
       await waitFor(() => expect(asked).toBeGreaterThan(0));
-      expect(screen.queryByTestId('turn-total')).toBeNull();
+      expect(screen.queryByTestId('token-points')).toBeNull();
       // The tick locks the Turn; the page learns it from its next re-read only.
       tickLocked = true;
       await vi.advanceTimersByTimeAsync(61_000);
-      await waitFor(() => expect(screen.getByTestId('turn-total').textContent).toBe('46.0'));
-      expect(screen.getAllByTestId('token-points').some((t) => t.textContent?.includes('30.0'))).toBe(true);
+      await waitFor(() => expect(screen.queryAllByTestId('token-points').some((t) => t.textContent?.includes('30.0'))).toBe(true));
     } finally {
       vi.useRealTimers();
     }
@@ -517,29 +552,49 @@ describe('team builder, Phase 6', () => {
 
     const captain = await courtToken(G[0]!.id);
     await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('30.0'));
-    // Only the player who has played shows points; the rest keep the price row.
-    expect(screen.getAllByTestId('token-points')).toHaveLength(1);
+    // Only the player who has played and the coach (never in the played list) show points; the rest keep the price row.
+    expect(screen.getAllByTestId('token-points')).toHaveLength(2);
+    expect(within(document.querySelector('[data-slot="11"]') as HTMLElement).getByTestId('token-points').textContent).toContain('2.0');
+    // The team's Round points so far have a box of their own.
+    expect(screen.getByTestId('round-score').textContent).toBe('46.0');
+    // It takes the place of Credits: nothing can be bought now.
+    expect(within(screen.getByRole('region', { name: 'Team status' })).queryByText('Credits')).toBeNull();
   });
 
-  it('shows Turn 1 points with a T1 tag in the Turn 2 score table', async () => {
+  it('halves a player\'s points, his and the team\'s, when a bench player who has not played replaces him', async () => {
+    const user = userEvent.setup();
     const scored = lockedScores();
-    const slots = scored.current!.slots.map((x) =>
-      x.player?.id === C[0]!.id ? { ...x, earlier: { turns: [1], base: 12, points: 12, dnp: false }, roundPoints: 12 } : x,
-    );
-    show(savedState({ status: 'GAME_LOCKED' }), { ...scored, current: { ...scored.current!, turnNumber: 2, slots } });
+    const out = G[1]!.id; // a starting guard with 9 points in Turn 1
+    const slots = scored.current!.slots.map((x) => (x.player?.id === out ? { ...x, base: 9, points: 9, roundPoints: 9 } : x));
+    show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [out] }), { ...scored, current: { ...scored.current!, live: false, slots } });
+    await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('46.0'));
 
-    const table = await screen.findByRole('table', { name: /Turn 2 live score/ });
-    const tr = within(table).getByRole('rowheader', { name: `C Player${C[0]!.id}` }).closest('tr')!;
-    expect(tr.textContent).toContain('T1');
-    expect(within(tr).getByText('(in Turn 1)')).toBeTruthy();
-    expect(screen.getByText(/T1: points from an earlier Turn/)).toBeTruthy();
+    await user.click(screen.getAllByRole('button', { name: `Open Test Player${out} player card` })[0]!);
+    await user.click(await screen.findByRole('button', { name: 'Substitute' }));
+    await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
+    await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('41.5'));
+    expect(screen.getAllByTestId('token-points').some((t) => t.textContent?.includes('4.5'))).toBe(true);
+  });
+
+  it('takes the double from a captain who has played when the captaincy moves on', async () => {
+    const user = userEvent.setup();
+    const scored = lockedScores();
+    show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [G[0]!.id], lockedCaptainId: G[0]!.id }), { ...scored, current: { ...scored.current!, live: false } });
+    await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('46.0'));
+
+    await user.click(screen.getByRole('combobox', { name: 'Captain' }));
+    await user.click(screen.getByRole('option', { name: new RegExp(`^F\\s*Player${F[0]!.id}$`) }));
+    await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('31.0'));
+    // And back: he was captain at the lock.
+    await user.click(screen.getByRole('combobox', { name: 'Captain' }));
+    await user.click(screen.getByRole('option', { name: new RegExp(`^G\\s*Player${G[0]!.id}$`) }));
+    await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('46.0'));
   });
 
   it('stays read-only while the final scores are checked', async () => {
     show(savedState({ status: 'CHECK_LIVE_SCORES' }), lockedScores());
 
     expect(await screen.findByText(/Final scores being checked\./)).toBeTruthy();
-    expect(await screen.findByRole('heading', { name: 'Turn 1 score, being checked' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull();
     expect(document.querySelector('.token-grab')).toBeNull();
     // The market keeps its Sell buttons, disabled; the court and bench show none.
@@ -661,7 +716,7 @@ describe('team builder, Phase 6', () => {
     show(savedState({ status: 'SUBS_OPEN' }));
     const row = (await screen.findByRole('button', { name: `Buy Player${G[5]!.id} for 8.0 credits` })).closest('li')!;
     await user.click(within(row).getAllByRole('button')[0]!);
-    expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Trades are closed' }).hasAttribute('disabled')).toBe(true);
+    expect(within(await screen.findByRole('dialog')).queryByRole('button', { name: /^(Buy|Trades)/ })).toBeNull();
   });
 
   it('marks a bench player who is not Ready with the injury badge, as on the court', async () => {

@@ -1,18 +1,18 @@
 <script setup lang="ts">
 // The team builder: status cards, the court (starting five), 6th man, bench and head coach, and the market.
 // Every move is checked at once with the shared rules; the server keeps the draft and checks it again on Save.
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Position, Role, Slot } from '@shared/team-rules';
-import type { Market, MarketFixture, MarketPlayer, TeamPlayerView } from '@shared/userteams';
+import { roundPointsInRole, type Market, type MarketFixture, type MarketPlayer, type TeamPlayerView } from '@shared/userteams';
 import CourtLines from '~/components/CourtLines.vue';
 import FormAlert from '~/components/FormAlert.vue';
-import LiveScores from '~/components/team/LiveScores.vue';
 import MarketPanel from '~/components/team/MarketPanel.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
 import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import PlayerToken from '~/components/team/PlayerToken.vue';
 import ResetDialog from '~/components/team/ResetDialog.vue';
 import TeamStatusCards from '~/components/team/TeamStatusCards.vue';
+import TeamToast from '~/components/team/TeamToast.vue';
 import ToolbarMenu from '~/components/team/ToolbarMenu.vue';
 import { apiRequest } from '~/composables/useApi';
 import { useDragSlots } from '~/composables/useDragSlots';
@@ -21,7 +21,7 @@ import { useTeamDraft } from '~/composables/useTeamDraft';
 import { useTeamScores } from '~/composables/useTeamScores';
 import { useUserteamsStore } from '~/stores/userteams';
 import { isReadOnlyStatus, STATUS_LABEL } from '~/utils/game';
-import { shortName } from '~/utils/team';
+import { courtSpotsOf, shortName } from '~/utils/team';
 
 definePageMeta({ layout: 'app', middleware: 'signed-in', key: (route) => route.fullPath });
 
@@ -38,7 +38,7 @@ useHead({ title: () => state.value?.team.name ?? 'My team' });
 const market = ref<Market | null>(null);
 const marketError = ref('');
 const message = ref('');
-/** A sale, a random team, an emptied team and a save show on the page by themselves, so they are only told to screen readers. */
+/** Successful moves show on the page by themselves, so they are only told to screen readers (see `tell`). */
 const quietText = ref('');
 const position = ref<'ALL' | Position>('ALL');
 const marketPanel = ref<InstanceType<typeof MarketPanel> | null>(null);
@@ -108,29 +108,68 @@ const fixturesOf = (s: Slot): MarketFixture[] | undefined => {
   const p = playerOf(s);
   return p ? market.value?.fixtures[p.teamCode] : undefined;
 };
+/** Captain at the latest lock, but not in the team as it stands now: his points no longer count double. */
+const lostCaptaincy = (id: number | undefined) => id !== undefined && id === scores.value?.current?.captainPlayerId && id !== draft.value?.captainPlayerId;
 /**
  * Round points on the court and the bench, from the latest locked lineup: while the Turn is locked, and in
  * Substitutions open for the players who have played (a Turn 1 player keeps his points through Turn 2).
+ * The coach never counts as played (that list only stops swaps): his points show as soon as his club's game gave him some.
  */
 const scoreOf = (s: Slot) => {
   const current = scores.value?.current;
   if (!current || s.playerId === null) return undefined;
-  if (!readOnly.value && !(status.value === 'SUBS_OPEN' && isPlayed(s))) return undefined;
+  if (!readOnly.value && !(status.value === 'SUBS_OPEN' && (isPlayed(s) || s.role === 'COACH'))) return undefined;
   const scored = current.slots.find((x) => x.player?.id === s.playerId);
-  return scored ? { points: scored.roundPoints, dnp: scored.roundDnp } : undefined;
+  return scored ? { points: roundPointsInRole(scored, s.role, lostCaptaincy(s.playerId)), dnp: scored.roundDnp } : undefined;
 };
+/** The team's Round points as the team stands now: a player benched after he played already counts half here, a former captain once. */
+const roundScore = computed(() => {
+  const stored = scores.value?.roundScore ?? null;
+  const scored = scores.value?.current?.slots;
+  if (stored === null || !scored || !draft.value || status.value !== 'SUBS_OPEN') return stored;
+  const change = draft.value.slots.reduce((sum, s) => {
+    const x = s.playerId === null ? undefined : scored.find((y) => y.player?.id === s.playerId);
+    return x ? sum + (roundPointsInRole(x, s.role, lostCaptaincy(x.player?.id)) ?? 0) - (x.roundPoints ?? 0) : sum;
+  }, 0);
+  return Math.round((stored + change) * 10) / 10;
+});
 const isPlayed = (s: Slot) => s.playerId !== null && played.value.has(s.playerId);
 const ofRole = (role: Role) => draft.value?.slots.filter((s) => s.role === role) ?? [];
 
-// Court spots: guards at the bottom, forwards in the middle, centers at the top, spread by count.
-const SPOT_X: Record<number, string[]> = { 1: ['left-[50%]'], 2: ['left-[28%]', 'left-[72%]'], 3: ['left-[16%]', 'left-[50%]', 'left-[84%]'] };
-const SPOT_Y: Record<'G' | 'F' | 'C', string> = { G: 'top-[83%]', F: 'top-[50%]', C: 'top-[17%]' };
-const courtSpots = computed(() =>
-  (['G', 'F', 'C'] as const).flatMap((pos) => {
-    const list = ofRole('STARTER').filter((s) => s.position === pos);
-    return list.map((s, i) => ({ slot: s, spot: `${SPOT_X[list.length]?.[i] ?? 'left-[50%]'} ${SPOT_Y[pos]}` }));
-  }),
+/**
+ * The order the bench is shown in (slot numbers): a slot that joins the bench takes the place of the one that left, so
+ * a swap with the 6th man never moves the other bench players. Kept in this browser, so a reload shows the same order.
+ */
+const BENCH_ORDER_KEY = `f27-bench-order-${teamId}`;
+const benchOrder = ref<number[]>([]);
+function storedBenchOrder(): number[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(BENCH_ORDER_KEY) ?? '[]');
+    return Array.isArray(value) ? value.filter((n): n is number => typeof n === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+watch(
+  () => ofRole('BENCH').map((s) => s.slot).join(),
+  (key) => {
+    if (!key) return;
+    const now = key.split(',').map(Number);
+    const before = benchOrder.value.length ? benchOrder.value : storedBenchOrder();
+    const joined = now.filter((n) => !before.includes(n));
+    const kept = before.map((n) => (now.includes(n) ? n : joined.shift())).filter((n) => n !== undefined);
+    benchOrder.value = [...new Set([...kept, ...joined])];
+    try {
+      localStorage.setItem(BENCH_ORDER_KEY, JSON.stringify(benchOrder.value));
+    } catch {
+      // No storage: the order lasts until the page is left.
+    }
+  },
+  { immediate: true },
 );
+const benchSlots = computed(() => ofRole('BENCH').sort((a, b) => benchOrder.value.indexOf(a.slot) - benchOrder.value.indexOf(b.slot)));
+
+const courtSpots = computed(() => courtSpotsOf(ofRole('STARTER')));
 
 const noRound = computed(() => !state.value?.round);
 /** Save stays off until the team is complete (screen readers hear why). */
@@ -139,39 +178,70 @@ const CLOSED_TEXT: Record<string, string> = { SUBS_OPEN: 'No trades between Turn
 const closedText = computed(() => CLOSED_TEXT[status.value ?? ''] ?? '');
 
 // --- Moves ------------------------------------------------------------------------------------------------
+/** After a move: a refusal shows on the page; a success shows by itself, so only screen readers hear it. */
+function tell(error: string | null, done: string) {
+  message.value = error ?? '';
+  quietText.value = error ? '' : done;
+}
 const bankText = () => `${evaluation.value?.bank.toFixed(1) ?? '–'} credits left.`;
 
 function buy(p: MarketPlayer | TeamPlayerView) {
-  message.value = team.buy(p.id) ?? `${shortName(p)} bought. ${bankText()}`;
+  const error = team.buy(p.id);
+  if (error) return refuseBuy(p, error);
+  hideToast();
+  tell(null, `${shortName(p)} bought. ${bankText()}`);
 }
+/** A refused buy (not enough credits, no free slot) and a save pop up for 3 seconds; screen readers hear them from the live region. */
+const TOAST_MS = 3000;
+const toast = ref<{ kind: 'refused' | 'saved'; title: string; text: string } | null>(null);
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+function hideToast() {
+  clearTimeout(toastTimer);
+  toast.value = null;
+}
+function showToast(next: NonNullable<typeof toast.value>) {
+  clearTimeout(toastTimer);
+  toast.value = next;
+  toastTimer = setTimeout(hideToast, TOAST_MS);
+}
+function refuseBuy(p: TeamPlayerView, reason: string) {
+  const title = `You can't buy ${shortName(p)}`;
+  tell(null, `${title}. ${reason}`);
+  showToast({ kind: 'refused', title, text: reason });
+}
+onBeforeUnmount(() => clearTimeout(toastTimer));
 function sell(p: TeamPlayerView) {
   const error = team.sell(p.id);
-  message.value = error ?? '';
-  quietText.value = error ? '' : `${shortName(p)} sold. ${bankText()}`;
+  tell(error, `${shortName(p)} sold. ${bankText()}`);
 }
 /** The starting five for the CAP menu (guards first); empty slots are left out. */
 const starters = computed(() =>
   (['G', 'F', 'C'] as const).flatMap((pos) => ofRole('STARTER').filter((s) => s.position === pos)).flatMap((s) => playerOf(s) ?? []),
 );
-const captainItems = computed(() => starters.value.map((p) => ({ value: String(p.id), label: shortName(p), prefix: p.position })));
+/** Starters who can't be captain now (they have already played) can't be chosen. */
+const captainItems = computed(() =>
+  starters.value.map((p) => ({ value: String(p.id), label: shortName(p), prefix: p.position, disabled: p.id !== draft.value?.captainPlayerId && !team.canSetCaptain(p.id) })),
+);
 function makeCaptain(p: TeamPlayerView) {
-  message.value = team.setCaptain(p.id) ?? `${shortName(p)} is your captain.`;
+  tell(team.setCaptain(p.id), `${shortName(p)} is your captain.`);
 }
 function pickCaptain(id: string) {
   const p = starters.value.find((s) => String(s.id) === id);
   if (p) makeCaptain(p);
 }
+/** Formations the team can't take now (they need a player who has already played) can't be chosen. */
+const formationItems = computed(() =>
+  (state.value?.formations ?? []).map((f) => ({ value: f, label: f, disabled: f !== evaluation.value?.formation && !team.canSetFormation(f) })),
+);
 function changeFormation(formation: string) {
-  message.value = team.setFormation(formation) ?? `Formation ${formation}.`;
+  tell(team.setFormation(formation), `Formation ${formation}.`);
 }
 function findPlayer(pos: Position) {
   position.value = pos;
   marketPanel.value?.focusSearch();
 }
 function randomTeam() {
-  const error = team.random();
-  message.value = error ?? '';
-  quietText.value = error ? '' : 'Random team picked. Save it to keep it.';
+  tell(team.random(), 'Random team picked. Save it to keep it.');
 }
 /** What Reset does now: empties the team (its first Round), undoes the Round's trades, or drops unsaved changes. */
 const resetMode = computed(() => {
@@ -187,35 +257,38 @@ const RESET_TEXT = {
 function reset() {
   const { done } = RESET_TEXT[resetMode.value];
   team.reset();
-  // An emptied team shows by itself: only told to screen readers.
-  const emptied = done === RESET_TEXT.empty.done;
-  message.value = emptied ? '' : done;
-  quietText.value = emptied ? done : '';
+  tell(null, done);
 }
 async function save() {
   const error = await team.save();
-  message.value = error ?? '';
-  quietText.value = error ? '' : 'Team saved.';
+  tell(error, 'Team saved.');
+  if (error) hideToast();
+  else showToast({ kind: 'saved', title: 'Team saved', text: `${state.value?.team.name ?? 'Your team'} is ready for Round ${state.value?.round?.number ?? '–'}.` });
   if (!error) void store.load(true);
 }
 
 // --- Drag and drop, and the card's "Move to" (the same swap) ------------------------------------------
 const slotOf = (no: number) => draft.value?.slots.find((s) => s.slot === no);
-/** A player who can be moved: on my team, not the coach, not played this Round, while I can edit. */
-const movable = (s: Slot | undefined) => !!s && s.playerId !== null && s.role !== 'COACH' && !isPlayed(s) && team.canEdit.value;
+/**
+ * The slots a player can swap with. One who has played this Round only makes room for a player who hasn't (or takes
+ * his place back): two of the same role trading places would change nothing for him.
+ */
+const targetsOf = (from: Slot) =>
+  (draft.value?.slots ?? []).filter((s) => s.slot !== from.slot && !(s.role === from.role && (isPlayed(s) || isPlayed(from))) && team.canSwap(from.slot, s.slot));
+/** A player who can be moved: on my team, not the coach, while I can edit; once he has played, only with somewhere to go. */
+const movable = (s: Slot | undefined) =>
+  !!s && s.playerId !== null && s.role !== 'COACH' && team.canEdit.value && (!isPlayed(s) || targetsOf(s).length > 0);
 const drag = useDragSlots(
   (from, to) => {
     // A drop anywhere but a lit-up slot does nothing.
     if (!validTargets.value.has(to)) return;
-    message.value = team.swap(from, to) ?? 'Players swapped.';
+    tell(team.swap(from, to), 'Players swapped.');
   },
   (slot) => movable(slotOf(slot)),
 );
 const validTargets = computed(() => {
-  const from = drag.dragging.value;
-  if (from === null || !draft.value) return new Set<number>();
-  // A player who has played this Round stays where he is: never a drop target either.
-  return new Set(draft.value.slots.filter((s) => s.slot !== from && !isPlayed(s) && team.canSwap(from, s.slot)).map((s) => s.slot));
+  const from = drag.dragging.value === null ? undefined : slotOf(drag.dragging.value);
+  return new Set(from ? targetsOf(from).map((s) => s.slot) : []);
 });
 const isTarget = (s: Slot) => validTargets.value.has(s.slot);
 const isOver = (s: Slot) => drag.over.value === s.slot && validTargets.value.has(s.slot);
@@ -229,22 +302,20 @@ const ROLE_WORD: Record<Role, string> = { STARTER: 'Starter', SIXTH: '6th man', 
 const cardMoves = computed(() => {
   const player = cardPlayer.value;
   const from = player && draft.value?.slots.find((s) => s.playerId === player.id);
-  if (!from || !movable(from) || !draft.value) return [];
-  return draft.value.slots
-    .filter((s) => s.slot !== from.slot && !isPlayed(s) && team.canSwap(from.slot, s.slot))
-    .map((s) => {
-      const other = playerOf(s);
-      return { slot: s.slot, label: `${ROLE_WORD[s.role]} ${s.position}: ${other ? `swap with ${shortName(other)}` : 'empty'}` };
-    });
+  if (!from || !movable(from)) return [];
+  return targetsOf(from).map((s) => {
+    const other = playerOf(s);
+    return { slot: s.slot, label: `${ROLE_WORD[s.role]} ${s.position}: ${other ? `swap with ${shortName(other)}` : 'empty'}` };
+  });
 });
 /** What the pop-up offers: my player can be made captain or sold, anyone else bought. */
 const cardActions = computed(() => {
   const player = cardPlayer.value;
   if (!player || !draft.value) return undefined;
   const slot = draft.value.slots.find((s) => s.playerId === player.id);
-  if (!slot) return { buy: team.canTrade.value ? ('open' as const) : ('closed' as const) };
+  if (!slot) return { buy: team.canTrade.value };
   return {
-    captain: team.canEdit.value && slot.role === 'STARTER' && !isPlayed(slot) && draft.value.captainPlayerId !== player.id,
+    captain: team.canEdit.value && draft.value.captainPlayerId !== player.id && team.canSetCaptain(player.id),
     sell: team.canTrade.value,
   };
 });
@@ -257,7 +328,7 @@ function moveFromCard(to: number) {
   const player = cardPlayer.value;
   const from = player && draft.value?.slots.find((s) => s.playerId === player.id);
   if (!from) return;
-  message.value = team.swap(from.slot, to) ?? 'Players swapped.';
+  tell(team.swap(from.slot, to), 'Players swapped.');
   cardPlayer.value = null;
 }
 </script>
@@ -303,9 +374,6 @@ function moveFromCard(to: number) {
             <p v-if="status === 'CHECK_LIVE_SCORES' && !neverSaved" class="bg-[#3a2a0e] border-l-4 border-[#f2b53c] px-4 py-3">
               <strong>Final scores being checked.</strong> Your team stays read-only until Turn {{ state.turn?.number }} is completed; then points and rankings are updated.
             </p>
-            <p v-if="status === 'SUBS_OPEN' && !neverSaved" class="bg-(--panel-2) border-l-4 border-(--orange) px-4 py-3">
-              <strong>Substitutions open.</strong> Drag players to swap them, pick your captain and formation as often as you like. Players who have played this Round stay where they are. No trades until the next Round.
-            </p>
             <p v-if="!state.draftsKept && team.canEdit.value" class="text-sm text-(--muted)">Unsaved changes are lost if you leave this page.</p>
             <FormAlert v-if="team.syncError.value" :message="team.syncError.value" />
             <div v-if="evaluation.errors.length" role="alert" class="bg-[#3a1712] border-l-4 border-(--bad) px-3 py-2 text-sm font-semibold">
@@ -315,13 +383,14 @@ function moveFromCard(to: number) {
 
           <p class="sr-only" aria-live="polite">{{ message || quietText }}</p>
           <!-- pl-16: from the left edge of the court (past the toolbar and its gap). -->
-          <TeamStatusCards :state="state" :status="status" :evaluation="evaluation" :value="value" class="mb-4 sm:pl-16" />
+          <TeamStatusCards :state="state" :status="status" :evaluation="evaluation" :value="value" :filled="inTeam.size" :round-score="roundScore" class="mb-4 sm:pl-16" />
 
           <section aria-labelledby="squad-h" class="min-w-0">
             <h2 id="squad-h" class="sr-only">Starting five</h2>
             <div class="drag-zone" :class="{ dragging: drag.dragging.value !== null }" @pointerdown="drag.down" @click.capture="drag.click">
               <div class="flex flex-col sm:flex-row gap-2">
-                <div class="flex sm:flex-col gap-1 shrink-0" role="toolbar" aria-label="Court tools">
+                <!-- Gone while the team is read-only (Game locked, Check live scores); the court keeps its place (ml-16). -->
+                <div v-if="!readOnly" class="flex sm:flex-col gap-1 shrink-0" role="toolbar" aria-label="Court tools">
                   <ToolbarMenu
                     label="Captain"
                     title="Choose your captain from the starting five"
@@ -335,7 +404,7 @@ function moveFromCard(to: number) {
                   <ToolbarMenu
                     label="Formation"
                     title="Formation (guards-forwards-centers)"
-                    :items="state.formations.map((f) => ({ value: f, label: f }))"
+                    :items="formationItems"
                     :value="evaluation.formation ?? ''"
                     :disabled="!team.canEdit.value"
                     @change="changeFormation"
@@ -351,7 +420,7 @@ function moveFromCard(to: number) {
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4v6h6M4.5 15a8 8 0 1 0 1.9-8.3L4 10" /></svg>
                   </button>
                 </div>
-                <div class="court court-warm border border-(--line) sm:flex-1 min-w-0 h-[440px] sm:h-[520px]">
+                <div class="court court-warm border border-(--line) sm:flex-1 min-w-0 h-[440px] sm:h-[520px]" :class="{ 'sm:ml-16': readOnly }">
                   <CourtLines />
                   <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" class="absolute -translate-x-1/2 -translate-y-1/2" :class="spot">
                     <PlayerToken
@@ -359,11 +428,11 @@ function moveFromCard(to: number) {
                       :player="playerOf(slot)"
                       :captain="slot.playerId !== null && slot.playerId === draft.captainPlayerId"
                       :played="isPlayed(slot)"
+                      :movable="movable(slot)"
                       :picked="drag.dragging.value === slot.slot"
                       :target="isTarget(slot)"
                       :over="isOver(slot)"
                       :can-trade="team.canTrade.value"
-                      :can-edit="team.canEdit.value"
                       :fixtures="fixturesOf(slot)"
                       :score="scoreOf(slot)"
                       compact
@@ -387,11 +456,11 @@ function moveFromCard(to: number) {
                         :player="playerOf(s)"
                         :captain="false"
                         :played="isPlayed(s)"
+                        :movable="movable(s)"
                         :picked="drag.dragging.value === s.slot"
                         :target="isTarget(s)"
                         :over="isOver(s)"
                         :can-trade="team.canTrade.value"
-                        :can-edit="team.canEdit.value"
                         :fixtures="fixturesOf(s)"
                         :score="scoreOf(s)"
                         compact
@@ -407,10 +476,10 @@ function moveFromCard(to: number) {
                         :player="playerOf(s)"
                         :captain="false"
                         :played="false"
+                        :movable="false"
                         :picked="false"
                         :target="false"
                         :can-trade="team.canTrade.value"
-                        :can-edit="team.canEdit.value"
                         :fixtures="fixturesOf(s)"
                         :score="scoreOf(s)"
                         compact
@@ -424,18 +493,18 @@ function moveFromCard(to: number) {
                 <div>
                   <h3 class="display font-bold text-lg leading-tight mb-5 uppercase text-center">Bench <span class="text-sm font-semibold text-(--muted)">(50% FPT)</span></h3>
                   <ul class="reserve-grid grid-cols-2 pale-slot">
-                    <li v-for="s in ofRole('BENCH')" :key="s.slot">
+                    <li v-for="s in benchSlots" :key="s.slot">
                       <span class="sr-only">Bench</span>
                       <PlayerToken
                         :place="s"
                         :player="playerOf(s)"
                         :captain="false"
                         :played="isPlayed(s)"
+                        :movable="movable(s)"
                         :picked="drag.dragging.value === s.slot"
                         :target="isTarget(s)"
                         :over="isOver(s)"
                         :can-trade="team.canTrade.value"
-                        :can-edit="team.canEdit.value"
                         :fixtures="fixturesOf(s)"
                         :score="scoreOf(s)"
                         compact
@@ -448,7 +517,6 @@ function moveFromCard(to: number) {
                 </div>
               </div>
             </div>
-            <LiveScores v-if="scores?.current && !neverSaved" class="mt-6" :scores="scores" :status="status" />
           </section>
         </div>
 
@@ -460,12 +528,14 @@ function moveFromCard(to: number) {
           :in-team="inTeam"
           :can-trade="team.canTrade.value"
           :closed-text="closedText"
+          :bank="evaluation.bank"
           @buy="buy"
           @sell="sell"
           @open="cardPlayer = $event"
         />
       </div>
 
+      <TeamToast :toast="toast" />
       <ResetDialog ref="resetDialog" :mode="resetMode" :round-number="state.round?.number ?? null" @confirm="reset" />
       <PlayerCardDialog
         :player="cardPlayer"

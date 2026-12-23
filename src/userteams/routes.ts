@@ -190,6 +190,8 @@ async function loadTeamState(userId: number, team: UserteamRow): Promise<Usertea
     maxPerClub: ctx.maxPerClub,
     formations: [...ctx.formations],
     playedPlayerIds: [...ctx.played],
+    lockedRoles: [...(ctx.lockedRoles ?? [])].map(([playerId, role]) => ({ playerId, role })),
+    lockedCaptainId: ctx.lockedCaptainId ?? null,
     draft,
     evaluation,
     players: views,
@@ -245,7 +247,7 @@ userteamsRouter.get('/:id/scores', async (req, res) => {
     const [scores, { views }, earlier] = await Promise.all([
       turnScores(latest.id),
       loadPlayers(team.seasonCode, lineup.slots.map((s) => s.playerId)),
-      earlierTurnPoints(team.id, roundId, latest.number),
+      earlierTurnPoints(team.id, roundId, latest.number, lineup),
     ]);
     const byId = new Map(views.map((v) => [v.id, v]));
     const scored = lineupScores(lineup, scores);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Rankings: the Global League (season) and each Round (provisional after each completed Turn, final once the Round is
-// completed). Public; 50 teams a page, search by team or manager name; your own teams are pinned at the top.
+// completed). Public; 50 teams a page (teams without a rank yet come last), search by team or manager name; your own teams are pinned at the top.
 // Ranks change only when a Turn is completed, never during the games.
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { Rankings } from '@shared/userteams';
@@ -63,7 +63,7 @@ const subtitle = computed(() => {
   const d = data.value;
   if (!d) return '';
   const teams = `${formatRank(d.total)} ${d.total === 1 ? 'team' : 'teams'}`;
-  return d.scope === 'season' ? `Season ranking · ${teams}` : `${roundLabel.value} · ${teams}`;
+  return d.scope === 'season' ? `Season ranking · ${teams}` : [roundLabel.value || 'No Round ranked yet', teams].join(' · ');
 });
 const pageText = computed(() => {
   const d = data.value;
@@ -169,7 +169,7 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
         <p v-else-if="loading && !data" class="px-4 py-6 text-(--muted)" role="status">Loading the ranking…</p>
         <table v-else-if="data" class="w-full text-sm table-fixed sm:table-auto">
           <caption class="sr-only">
-            {{ data.scope === 'season' ? 'Global League, season ranking' : `${roundLabel} ranking` }}. Ties: higher team value, then more credits left, then the older team.
+            {{ data.scope === 'season' ? 'Global League, season ranking' : `${roundLabel || 'Round'} ranking` }}. Ties: higher team value, then more credits left, then the older team.
           </caption>
           <thead>
             <tr class="text-left text-(--muted) text-xs uppercase tracking-wider">
@@ -181,12 +181,15 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
           <tbody>
             <tr v-if="!data.items.length">
               <td colspan="3" class="px-4 py-8 text-(--muted)">
-                {{ search ? 'No team matches this search. Try another name.' : 'No ranks yet: they appear when the first Turn is completed.' }}
+                {{ search ? 'No team matches this search. Try another name.' : 'No teams yet.' }}
               </td>
             </tr>
             <tr v-for="r in data.items" :key="r.teamId" class="border-t border-(--line) hover:bg-(--panel-2)/60">
               <td class="pl-3 sm:pl-4 pr-1 sm:pr-2 py-2">
-                <span class="num text-xl sm:text-2xl" :class="medal(r.rank) || 'text-(--muted)'">{{ formatRank(r.rank) }}</span>
+                <span class="num text-xl sm:text-2xl" :class="(r.rank !== null && medal(r.rank)) || 'text-(--muted)'">
+                  <template v-if="r.rank !== null">{{ formatRank(r.rank) }}</template>
+                  <template v-else><span aria-hidden="true">–</span><span class="sr-only">Not ranked yet</span></template>
+                </span>
               </td>
               <td class="px-2 py-1 min-w-0">
                 <NuxtLink :to="`/teams/${r.teamId}`" class="flex items-center gap-2 sm:gap-3 min-w-0 group min-h-11">
@@ -197,7 +200,7 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
                   </span>
                 </NuxtLink>
               </td>
-              <td class="pl-1 sm:pl-2 pr-3 sm:pr-4 py-2 text-right num text-xl sm:text-2xl">{{ formatScore(r.score) }}</td>
+              <td class="pl-1 sm:pl-2 pr-3 sm:pr-4 py-2 text-right num text-xl sm:text-2xl">{{ r.score === null ? '–' : formatScore(r.score) }}</td>
             </tr>
           </tbody>
         </table>

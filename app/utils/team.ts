@@ -32,3 +32,23 @@ export function signed(v: number | null | undefined): string {
 
 /** Seconds as "20:41". */
 export const minutesText = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+// Court spots, the same on the own team page and on other teams: guards at the bottom, forwards in the middle, centers
+// at the top, spread by count.
+const SPOT_X: Record<number, string[]> = { 1: ['left-[50%]'], 3: ['left-[16%]', 'left-[50%]', 'left-[84%]'] };
+/** A pair: guards stand further apart than forwards, centers closer (a little less on a narrow court, so they never overlap). */
+const PAIR_X = {
+  G: ['left-[20%]', 'left-[80%]'],
+  F: ['left-[28%]', 'left-[72%]'],
+  C: ['left-[32%] 2xl:left-[36%]', 'left-[68%] 2xl:left-[64%]'],
+} as const;
+const SPOT_Y: Record<'G' | 'F' | 'C', string> = { G: 'top-[83%]', F: 'top-[50%]', C: 'top-[17%]' };
+
+/** Where the starters stand: each with the classes that place him on the court. */
+export function courtSpotsOf<T extends { position: string }>(starters: readonly T[]): { slot: T; spot: string }[] {
+  return (['G', 'F', 'C'] as const).flatMap((pos) => {
+    const list = starters.filter((s) => s.position === pos);
+    const x = list.length === 2 ? PAIR_X[pos] : SPOT_X[list.length];
+    return list.map((s, i) => ({ slot: s, spot: `${x?.[i] ?? 'left-[50%]'} ${SPOT_Y[pos]}` }));
+  });
+}

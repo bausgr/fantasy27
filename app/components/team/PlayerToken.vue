@@ -20,6 +20,8 @@ defineProps<{
   player: TeamPlayerView | undefined;
   captain: boolean;
   played: boolean;
+  /** He can be picked up and dragged to another slot. */
+  movable?: boolean;
   /** This player is being dragged. */
   picked: boolean;
   /** A dragged player can be dropped here. */
@@ -27,7 +29,6 @@ defineProps<{
   /** A dragged player is over this slot, and can be dropped here. */
   over?: boolean;
   canTrade: boolean;
-  canEdit: boolean;
   fixtures: MarketFixture[] | undefined;
   /** His Round points so far (null: none yet, the price shows instead); undefined: no points shown. */
   score?: { points: number | null; dnp: boolean };
@@ -52,7 +53,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
     </button>
     <span class="text-xs text-(--muted) bg-(--ink)/80 px-2">Empty</span>
   </div>
-  <div v-else class="flex flex-col items-center" :class="[compact ? 'w-[112px] sm:w-[142px]' : 'w-[112px] sm:w-[150px]', { 'token-picked': picked, 'token-target': target, 'token-over': over, 'token-grab': canEdit && !played && place.role !== 'COACH' }]" :data-slot="place.slot">
+  <div v-else class="flex flex-col items-center" :class="[compact ? 'w-[112px] sm:w-[142px]' : 'w-[112px] sm:w-[150px]', { 'token-picked': picked, 'token-target': target, 'token-over': over, 'token-grab': movable }]" :data-slot="place.slot">
     <div class="relative">
       <button
         type="button"
@@ -78,18 +79,18 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
         <span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></span>
       </button>
     </div>
-    <!-- The plate opens the card too, for the pointer only: the photo is the button for the keyboard and screen readers. -->
-    <div class="token-plate mt-1 w-full bg-(--ink) tag cursor-pointer" data-testid="token-plate" @click="emit('open', player)">
-      <p class="display font-bold text-sm leading-tight px-2 py-0.5 sm:text-base truncate"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
-      <!-- The player's status as a colour (green: Ready); a coach has none, so his line stays orange. Not Ready: the injury badge already says it. -->
-      <span v-if="place.position === 'HC'" class="block h-0.5 bg-(--orange)/70"></span>
-      <AvailabilityLine v-else class="!h-0.5" :aria-hidden="player.availabilityStatus !== 'READY' || undefined" :status="player.availabilityStatus" :label="player.availability" />
-      <p v-if="hasPoints(score)" class="flex items-baseline justify-center gap-1 px-2 py-0.5" data-testid="token-points">
+    <!-- Name above, details below: two areas of the same width and height. The plate opens the card too, for the pointer only: the photo is the button for the keyboard and screen readers. -->
+    <div class="token-plate mt-1 w-full rounded-md overflow-hidden bg-(--ink) cursor-pointer grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]" data-testid="token-plate" @click="emit('open', player)">
+      <p class="display font-bold text-sm leading-tight px-2 sm:text-base truncate text-center self-center"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
+      <!-- The player's status as a colour (green: Ready); a coach is always available. Not Ready: the injury badge already says it. -->
+      <AvailabilityLine v-if="place.position === 'HC'" class="!h-[3px]" status="READY" label="Ready" />
+      <AvailabilityLine v-else class="!h-[3px]" :aria-hidden="player.availabilityStatus !== 'READY' || undefined" :status="player.availabilityStatus" :label="player.availability" />
+      <p v-if="hasPoints(score)" class="token-details flex items-center justify-center gap-1 px-2 py-0.5" data-testid="token-points">
         <span class="sr-only">Round points: </span>
-        <span class="num text-xl leading-none" :class="{ 'sm:text-2xl': !compact }">{{ score!.dnp ? 'DNP' : formatScore(score!.points!) }}</span>
-        <span v-if="!score!.dnp" class="text-[10px] font-bold tracking-wider text-(--muted)" aria-hidden="true">FPT</span>
+        <span class="num token-score text-3xl leading-none" :class="{ 'sm:text-4xl': !compact }">{{ score!.dnp ? '0' : formatScore(score!.points!) }}</span>
+        <span class="text-sm font-bold tracking-wider text-(--muted)" aria-hidden="true">FPT</span>
       </p>
-      <div v-else class="grid grid-cols-2 text-center leading-tight py-0.5">
+      <div v-else class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
         <span class="flex flex-col items-center">
           <span class="num text-sm sm:text-base">{{ player.price?.toFixed(1) ?? '–' }}</span>
           <span class="text-[10px] font-bold tracking-wider text-(--muted)"><span aria-hidden="true">CR</span><span class="sr-only">credits</span></span>

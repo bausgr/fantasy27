@@ -101,6 +101,8 @@ export function useTeamDraft(teamId: () => number) {
       formations: s.formations,
       players: rules,
       played: new Set(s.playedPlayerIds),
+      lockedRoles: new Map(s.lockedRoles.map((x) => [x.playerId, x.role])),
+      lockedCaptainId: s.lockedCaptainId,
     };
   });
 
@@ -203,7 +205,11 @@ export function useTeamDraft(teamId: () => number) {
   /** Whether a swap would be accepted (drop targets while dragging, the card's "Move to" list). Changes nothing. */
   const canSwap = (slotA: number, slotB: number) => !!draft.value && !!ctx.value && applySwap(draft.value, slotA, slotB, ctx.value).ok;
   const setFormation = (formation: string) => apply((d, c) => applyFormation(d, formation, c));
+  /** Whether the team can take this formation now (the menu dims the others). Changes nothing. */
+  const canSetFormation = (formation: string) => !!draft.value && !!ctx.value && applyFormation(draft.value, formation, ctx.value).ok;
   const setCaptain = (playerId: number) => apply((d, c) => applyCaptain(d, playerId, c));
+  /** Whether he can be made captain now (the menu dims the others). Changes nothing. */
+  const canSetCaptain = (playerId: number) => !!draft.value && !!ctx.value && applyCaptain(draft.value, playerId, ctx.value).ok;
   /** Fills the empty slots; a full squad is replaced by a new random one. */
   const random = () =>
     apply((d, c) => {
@@ -279,7 +285,9 @@ export function useTeamDraft(teamId: () => number) {
     swap,
     canSwap,
     setFormation,
+    canSetFormation,
     setCaptain,
+    canSetCaptain,
     random,
     reset,
     save,

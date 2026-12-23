@@ -10,6 +10,8 @@ export interface ToolbarMenuItem {
   label: string;
   /** Shown in orange before the label (a player's position). */
   prefix?: string;
+  /** Can't be chosen now: dimmed, and the keys pass over it. */
+  disabled?: boolean;
 }
 const props = defineProps<{
   label: string;
@@ -37,9 +39,19 @@ function show() {
   // Safari doesn't focus a clicked button; the keys and closing on blur need it.
   button.value?.focus();
 }
-function choose(value: string | undefined) {
+function choose(item: ToolbarMenuItem | undefined) {
+  if (item?.disabled) return;
   open.value = false;
-  if (value && value !== props.value) emit('change', value);
+  if (item && item.value !== props.value) emit('change', item.value);
+}
+/** The first item that can be chosen from `start` on, going `step` at a time; none: stays where it is. */
+function go(start: number, step: 1 | -1) {
+  for (let i = start; i >= 0 && i < props.items.length; i += step) {
+    if (!props.items[i]!.disabled) {
+      active.value = i;
+      return;
+    }
+  }
 }
 function onKey(e: KeyboardEvent) {
   const last = props.items.length - 1;
@@ -49,11 +61,11 @@ function onKey(e: KeyboardEvent) {
     show();
     return;
   }
-  if (e.key === 'ArrowDown') active.value = Math.min(last, active.value + 1);
-  else if (e.key === 'ArrowUp') active.value = Math.max(0, active.value - 1);
-  else if (e.key === 'Home') active.value = 0;
-  else if (e.key === 'End') active.value = last;
-  else if (e.key === 'Enter' || e.key === ' ') choose(props.items[active.value]?.value);
+  if (e.key === 'ArrowDown') go(active.value + 1, 1);
+  else if (e.key === 'ArrowUp') go(active.value - 1, -1);
+  else if (e.key === 'Home') go(0, 1);
+  else if (e.key === 'End') go(last, -1);
+  else if (e.key === 'Enter' || e.key === ' ') choose(props.items[active.value]);
   else if (e.key === 'Escape') open.value = false;
   else return;
   e.preventDefault();
@@ -97,10 +109,11 @@ function onKey(e: KeyboardEvent) {
         :key="item.value"
         role="option"
         :aria-selected="item.value === value"
+        :aria-disabled="item.disabled || undefined"
         class="chip !min-h-11 px-3 flex items-center gap-2"
-        :class="i === active && (item.value === value ? 'outline-2 -outline-offset-4 outline-(--on-orange)' : '!bg-[#4a2f1b]')"
-        @mousemove="active = i"
-        @click="choose(item.value)"
+        :class="[{ 'opacity-40 cursor-not-allowed': item.disabled }, i === active && !item.disabled && (item.value === value ? 'outline-2 -outline-offset-4 outline-(--on-orange)' : '!bg-[#4a2f1b]')]"
+        @mousemove="item.disabled || (active = i)"
+        @click="choose(item)"
       >
         <span v-if="item.prefix" :class="{ 'text-(--orange)': item.value !== value }">{{ item.prefix }}</span>
         <span class="truncate">{{ item.label }}</span>

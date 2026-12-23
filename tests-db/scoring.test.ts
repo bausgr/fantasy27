@@ -163,6 +163,41 @@ describe('Turn points', () => {
     expect(t1Lineup.role).toBe('BENCH');
   });
 
+  it('halves a benched starter\'s earlier points when the next Turn locks, and leaves other teams alone', async () => {
+    const r1 = await w.round(1);
+    const t1 = await w.turn(r1, 1, -2);
+    const t2 = await w.turn(r1, 2, 24);
+    await w.round(2).then((r2) => w.turn(r2, 1, 24 * 7));
+    const g1 = await w.game(t1, 'AAA', 'BBB', { home: 80, away: 70 });
+    const g2 = await w.game(t2, 'CCC', 'DDD', { home: 90, away: 60 });
+    const poor = await w.player('poor', 'AAA', 'G');
+    const late = await w.player('late', 'CCC', 'G');
+    await w.line(g1, 'poor', 'AAA', true, pirLine(3)); // 3.3
+    await w.line(g2, 'late', 'CCC', true, pirLine(10)); // 11.0
+    const idle = await w.players('z', 'ZZZ', 'G', 9);
+    const squad = [idle[0]!, poor, idle[1]!, late, ...idle.slice(2)];
+    const swaps = await w.userteam({ squad, captain: idle[0]! });
+    const keeps = await w.userteam({ squad, captain: idle[0]! });
+    await w.settings(r1, t1, 'TRADES_OPEN');
+    await w.lockAndComplete(t1);
+    expect(await turnScore(swaps, t1)).toBe(3.3);
+
+    await c.query(`UPDATE userteam_slots SET role = 'BENCH' WHERE userteam_id = $1 AND slot = 2`, [swaps]);
+    await c.query(`UPDATE userteam_slots SET role = 'STARTER' WHERE userteam_id = $1 AND slot = 4`, [swaps]);
+    await c.query(`SELECT f27_lock_turn($1)`, [t2]);
+    expect(await turnScore(swaps, t1)).toBe(1.7); // 1.65, halves away from zero
+    expect(await turnScore(keeps, t1)).toBe(3.3);
+    const round = async (team: number) =>
+      one<{ score: string; rank: number }>(c, `SELECT score, rank FROM userteam_rounds WHERE userteam_id = $1 AND round_id = $2`, [team, r1]);
+    expect(await round(swaps)).toEqual({ score: '1.7', rank: 2 });
+
+    await w.lockAndComplete(t2);
+    expect(await turnScore(swaps, t2)).toBe(11);
+    expect(await turnScore(keeps, t2)).toBe(5.5);
+    expect(await round(swaps)).toEqual({ score: '12.7', rank: 1 });
+    expect(await round(keeps)).toEqual({ score: '8.8', rank: 2 });
+  });
+
   it('awards the season average for postponed and cancelled games; the captain is ×1 when postponed, ×2 when cancelled', async () => {
     const r1 = await w.round(1);
     const t1 = await w.turn(r1, 1, -4);

@@ -228,24 +228,24 @@ describe('another team, read-only', () => {
     final: false,
   };
 
-  it('shows the team at the latest lock with its owner, Round points, DNP and the price of players still to play', async () => {
+  it('shows the team at the latest lock with its owner, Round points (0 for one who did not play) and the price of players still to play', async () => {
     server.use(
       http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'GAME_LOCKED' }))),
       http.get(url('/api/userteam-views/42'), () => HttpResponse.json(VIEW)),
       http.get(url('/api/public/market'), () =>
-        HttpResponse.json({ season: 'E2026', round: null, fixtures: { OLY: [{ turn: 1, opponentTag: 'PAO', home: true }] }, players: [] }),
+        HttpResponse.json({ season: 'E2026', round: null, fixtures: { PAN: [{ turn: 1, opponentTag: 'OLY', home: true }] }, players: [] }),
       ),
     );
     render(TeamViewPage, { global: { plugins: [signedIn()] } });
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Downtown Kings' })).toBeTruthy();
     expect(screen.getByText('Maria Georgiou')).toBeTruthy();
-    expect(screen.getByText('Read-only')).toBeTruthy();
-    expect(screen.getByTestId('view-when').textContent).toBe('Lineup at the Turn 1 lock of Round 16. Points are live.');
+    expect(screen.queryByText('Read-only')).toBeNull();
+    expect(screen.queryByText(/^Lineup at the Turn/)).toBeNull();
     expect(screen.getByText('2,048.6')).toBeTruthy();
     const points = screen.getAllByTestId('token-points').map((t) => t.textContent?.replace(/\s+/g, ' ').trim());
     // Points sit in the name plate; a player who hasn't played yet shows his price and Turn instead.
-    expect(points).toEqual(['Round points: 30.0FPT', 'Round points: DNP']);
+    expect(points).toEqual(['Round points: 30.0FPT', 'Round points: 0FPT', 'Round points: 8.0FPT', 'Round points: 10.0FPT', 'Round points: 2.0FPT']);
     const milutinov = screen.getByRole('button', { name: 'Open Test Milutinov player card' }).closest('[data-slot]')!;
     expect(milutinov.textContent).toContain('10.0');
     expect(screen.getByRole('button', { name: 'Open Test Walkup player card' }).closest('[data-slot]')!.querySelector('[title^="Hot"]')).toBeTruthy();
