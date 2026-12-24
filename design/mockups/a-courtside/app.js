@@ -66,7 +66,7 @@
       <div class="flex items-stretch text-sm display font-bold uppercase tracking-wide min-w-0" aria-label="Game status">
         <span class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5" title="Round ${S.round}">R${S.round}</span>
         <span class="bg-(--panel) px-2.5 sm:px-3 py-1.5" title="Turn ${S.turn} of ${S.turns}">T${S.turn}/${S.turns}</span>
-        <span class="${tone} px-2.5 sm:px-3 py-1.5 whitespace-nowrap ${S.readOnly ? 'hidden sm:inline' : ''}">${S.label}</span>
+        <span class="${tone} ${page === 'overview' ? '!hidden' : ''} px-2.5 sm:px-3 py-1.5 whitespace-nowrap ${S.readOnly ? 'hidden sm:inline' : ''}">${S.label}</span>
         ${S.live
           ? `<span class="banner-live px-3 py-1.5 tag whitespace-nowrap" role="status"><span class="live-dot lg pulse" aria-hidden="true"></span><span class="live !text-[#ffd2c9]">Live</span><span class="hidden md:inline font-semibold normal-case tracking-normal font-[Barlow] text-[#ffb8aa]">${gamesOn()} games on</span></span>`
           : S.check
@@ -96,7 +96,7 @@
       </ul>
       <p class="px-4 mt-6 mb-1 text-xs font-bold uppercase tracking-wider text-(--muted)">Classic fantasy</p>
       <ul class="grid gap-0.5">
-        <li><a href="${href('team.html')}" ${page === 'team' ? 'aria-current="page"' : ''} class="nav-link flex items-center gap-3 px-4 min-h-11 font-semibold ${page === 'team' ? '' : 'text-(--muted) hover:text-(--text) hover:bg-(--panel)'}">${svg(ICON.team, 20)}<span class="truncate">${esc(teamName)}</span></a></li>
+        <li><a href="${href('team-overview.html')}" ${['team', 'overview'].includes(page) ? 'aria-current="page"' : ''} class="nav-link flex items-center gap-3 px-4 min-h-11 font-semibold ${['team', 'overview'].includes(page) ? '' : 'text-(--muted) hover:text-(--text) hover:bg-(--panel)'}">${svg(ICON.team, 20)}<span class="truncate">${esc(teamName)}</span></a></li>
         <li><a href="${href('rankings.html')}" ${page === 'rankings' ? 'aria-current="page"' : ''} class="nav-link flex items-center gap-3 px-4 min-h-11 font-semibold ${page === 'rankings' ? '' : 'text-(--muted) hover:text-(--text) hover:bg-(--panel)'}">${svg(ICON.rankings, 20)}Rankings</a></li>
         <li><a href="${href('create-team.html')}" ${S.key === 'trades' ? '' : 'data-create-closed'} ${page === 'create' ? 'aria-current="page"' : ''} class="nav-link flex items-center gap-3 px-4 min-h-11 font-semibold ${page === 'create' ? '' : 'text-(--muted) hover:text-(--text) hover:bg-(--panel)'}">${svg('M12 5v14M5 12h14', 20)}Create team <span class="ml-auto text-xs font-normal">1 of 2</span></a></li>
       </ul>
@@ -130,8 +130,8 @@
         </div>
       </header>
       <nav aria-label="Main" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-(--panel) border-t border-(--line) grid grid-cols-5">
-        ${[['index.html', 'home', 'Home'], ['team.html', 'team', 'My team'], ['lineups.html', 'lineups', 'Lineups'], ['stats.html', 'stats', 'Stats']].map(([h, key, label]) => `
-          <a href="${href(h)}" ${key === page ? 'aria-current="page"' : ''} class="flex flex-col items-center justify-center gap-0.5 h-16 text-xs font-semibold ${key === page ? 'text-(--orange)' : 'text-(--muted)'}">${svg(ICON[key])}${label}</a>`).join('')}
+        ${[['index.html', 'home', 'Home'], ['team-overview.html', 'team', 'My team'], ['lineups.html', 'lineups', 'Lineups'], ['stats.html', 'stats', 'Stats']].map(([h, key, label]) => `
+          <a href="${href(h)}" ${key === page || (key === 'team' && page === 'overview') ? 'aria-current="page"' : ''} class="flex flex-col items-center justify-center gap-0.5 h-16 text-xs font-semibold ${key === page || (key === 'team' && page === 'overview') ? 'text-(--orange)' : 'text-(--muted)'}">${svg(ICON[key])}${label}</a>`).join('')}
         <button id="more" class="flex flex-col items-center justify-center gap-0.5 h-16 text-xs font-semibold text-(--muted) cursor-pointer" aria-haspopup="dialog">${svg(ICON.more)}More</button>
       </nav>
       <dialog id="menu" aria-label="Menu" class="!m-0 !ml-auto !h-dvh !max-h-dvh !w-[min(20rem,100vw)] !max-w-none">
@@ -289,7 +289,7 @@
         </dl>
         ${live ? `<p class="px-5 pb-3 text-xs text-(--muted)">Captain doubled. The +10% win bonus goes to the team leading now and can still change. Ranks move only when the Turn is completed.</p>` : S.check ? '<p class="px-5 pb-3 text-xs text-(--muted)">All games are over. Points and ranks are confirmed when the Turn is completed.</p>' : ''}
         <div class="flex gap-3 px-5 pb-5">
-          <a href="${href('team.html')}" class="btn btn-orange tag flex-1">${S.readOnly ? 'View team' : S.key === 'subs' ? 'Make substitutions' : 'Edit team'}</a>
+          <a href="${href('team-overview.html')}" class="btn btn-orange tag flex-1">Open team</a>
         </div>
       </article>`;
   };
@@ -334,7 +334,7 @@
               <p class="sr-only">Turn ${S.turn} locks at the first tip-off.</p>
               <p class="mt-4 text-lg">First tip-off: <strong>${esc(team(first.home)?.name)}</strong> against <strong>${esc(team(first.away)?.name)}</strong>, ${F.fmtDate(first.date)} at ${esc(first.time)}. ${S.key === 'subs' ? 'Make your substitutions before then.' : 'Make your trades before then.'}</p>`}
             <div class="mt-6 flex flex-wrap gap-3">
-              <a href="${href('team.html')}" class="btn btn-orange tag">${S.key === 'trades' ? 'Trade players' : 'My team'}</a>
+              <a href="${href('team-overview.html')}" class="btn btn-orange tag">My team</a>
               <a href="${href('lineups.html')}" class="btn btn-ghost">Round ${S.round} lineups</a>
             </div>
           </div>
@@ -424,6 +424,7 @@
     const isNew = F.isNew();
     $('#main').innerHTML = `
       <div class="mx-auto max-w-[1360px] px-4 md:px-6 py-6">
+        <a href="${href('team-overview.html')}" class="inline-flex items-center gap-1 text-sm text-(--muted) hover:text-(--text) min-h-11">${svg('M15 6l-6 6 6 6', 16)}Team overview</a>
         <div class="flex flex-wrap items-center gap-3 mb-4">
           <h1 class="display font-bold text-4xl leading-none mr-auto">${esc(F.state().name)}</h1>
           <span id="dirty" class="text-sm font-semibold text-[#f2d16b]" hidden>Unsaved changes</span>

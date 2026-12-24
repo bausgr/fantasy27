@@ -6,22 +6,23 @@ import { prisma } from '../db.js';
 import { requireAuth } from '../auth/middleware.js';
 import { isSeasonTeam } from '../auth/season.js';
 import { deleteDraft, draftsEnabled, draftTtl, getDraft, setDraft, windowKey } from '../game/drafts.js';
-import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { loadGameSettings } from '../game/settings-routes.js';
+import { invalidate } from '../lib/cache.js';
 import { Conflict, NotFound, Validation, parseOrThrow } from '../lib/errors.js';
 import { idParam, isUniqueError } from '../lib/http.js';
 import { effectiveStatus } from '../engine/status.js';
 import { evaluate, isLockedStatus, type Draft, type Evaluation } from '../shared/team-rules.js';
-import { createTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, type SaveResult, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
+import { createTeamSchema, deleteTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, type SaveResult, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
 import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
-import { buildContext, draftPlayerIds, findOwnTeam, isSaved, lateJoin, loadPlayers, teamSetup, type RoundBase, type UserteamRow } from './state.js';
-import { closedFor, createTeam, LOCKED, RuleError, saveTeam } from './save.js';
+import { buildContext, draftPlayerIds, findOwnTeam, lateJoin, loadPlayers, teamSetup, type RoundBase, type UserteamRow } from './state.js';
+import { LATEST_ROUND, latestWithLive, liveTurnTotals, loadOverview, roundWithLive } from './overview.js';
+import { closedFor, createTeam, deactivateTeam, LOCKED, RuleError, saveTeam } from './save.js';
 
 export const userteamsRouter = Router();
 userteamsRouter.use(requireAuth);
 
 const tenth = (n: number) => Math.round(n * 10) / 10;
-const roundWithLive = (stored: number | null, live: number | undefined) => (live === undefined ? stored : tenth((stored ?? 0) + live));
 
 function teamId(raw: unknown): number {
   const id = idParam.safeParse(raw);
@@ -29,35 +30,14 @@ function teamId(raw: unknown): number {
   return id.data;
 }
 
-/**
- * The live points of the current Turn per team, while it is locked and not yet completed (its stored score comes
- * only at completion). Empty otherwise. Uses the same 60 s live cache as the team page.
- */
-async function liveTurnTotals(teamIds: number[], turnId: number | null): Promise<Map<number, number>> {
-  const totals = new Map<number, number>();
-  if (turnId === null || teamIds.length === 0) return totals;
-  const turn = await prisma.turn.findUnique({ where: { id: turnId }, select: { status: true } });
-  if (turn?.status !== 'LOCKED') return totals;
-  const [scores, snapshots] = await Promise.all([
-    turnScores(turnId),
-    prisma.userteamTurn.findMany({ where: { turnId, userteamId: { in: teamIds } }, select: { userteamId: true, lineup: true } }),
-  ]);
-  for (const snap of snapshots ?? []) {
-    const { total } = lineupScores(snap.lineup as unknown as Lineup, scores);
-    if (total !== null) totals.set(snap.userteamId, total);
-  }
-  return totals;
-}
-
 /** A team never saved shows today's late-join budget (`newBudget`), the one it would join with. */
 async function summaries(userId: number, newBudget?: number): Promise<UserteamSummary[]> {
   const settings = await loadGameSettings();
   const teams = await prisma.userteam.findMany({
-    where: { userId, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode },
+    where: { ...ACTIVE_TEAM, userId, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode },
     include: {
       slots: { select: { player: { select: { price: true } } } },
-      // The current Round's points and (provisional) rank, once a Turn of it is completed.
-      rounds: settings.currentRoundId ? { where: { roundId: settings.currentRoundId }, select: { score: true, rank: true } } : false,
+      rounds: { ...LATEST_ROUND, take: 1 },
     },
     orderBy: { teamNumber: 'asc' },
   });
@@ -68,7 +48,9 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
   return teams.map((t) => {
     const bank = t.firstSavedAt === null && newBudget !== undefined ? newBudget : Number(t.bank);
     const squad = t.slots.reduce((sum, s) => sum + Number(s.player.price ?? 0), 0);
-    const round = t.rounds?.[0];
+    const latest = t.rounds?.[0];
+    // The current Round's points and (provisional) rank, once a Turn of it is completed.
+    const round = latest && latest.roundId === settings.currentRoundId ? latest : undefined;
     return {
       id: t.id,
       teamNumber: t.teamNumber,
@@ -82,6 +64,7 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
       // The stored Round score covers completed Turns; a live Turn adds its live points (as on the team page).
       roundScore: roundWithLive(round?.score === null || round?.score === undefined ? null : Number(round.score), live.get(t.id)),
       roundRank: round?.rank ?? null,
+      latestRound: latestWithLive(latest, live.get(t.id), settings),
     };
   });
 }
@@ -135,19 +118,22 @@ userteamsRouter.patch('/:id', async (req, res) => {
     if (isUniqueError(err)) throw new Validation({ name: ['This name is taken. Try another one.'] });
     throw err;
   }
+  await invalidate('rank:'); // the rankings show the name and the club
   res.json({ items: await summaries(req.user!.id) });
 });
 
-/** Only a team that has never been saved can be deleted; saved teams keep their history for the rankings. */
+/** "Delete team": deactivates it (save.ts), with the team's name typed to confirm. */
 userteamsRouter.delete('/:id', async (req, res) => {
-  const team = await findOwnTeam(req.user!.id, teamId(req.params.id));
-  if (isSaved(team)) throw new Conflict('A saved team can\'t be deleted.');
-  await refuseWhenLocked();
-  // Conditional, so a save from another device in between keeps the team.
-  const { count } = await prisma.userteam.deleteMany({ where: { id: team.id, userId: req.user!.id, firstSavedAt: null } });
-  if (count === 0) throw new Conflict('A saved team can\'t be deleted.');
-  await deleteDraft(team.id);
+  const id = teamId(req.params.id);
+  const { confirm } = parseOrThrow(deleteTeamSchema, req.body ?? {});
+  await deactivateTeam(req.user!.id, id, confirm);
   res.status(204).end();
+});
+
+/** The overview page: the latest Round's points and rank, the season's points, the ranks in the main leagues. */
+userteamsRouter.get('/:id/overview', async (req, res) => {
+  const team = await findOwnTeam(req.user!.id, teamId(req.params.id));
+  res.json(await loadOverview(req.user!.id, team));
 });
 
 // ---------------------------------------------------------------------------

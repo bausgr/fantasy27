@@ -2,6 +2,7 @@
 // Home: the countdown to the next lock (or "Games on"), Classic fantasy, Leaders, the Round's games and news.
 // The frame and headings render on the server; the data loads in the browser.
 import { computed, watch } from 'vue';
+import type { UserteamSummary } from '@shared/userteams';
 import CourtLines from '~/components/CourtLines.vue';
 import CreateTeamLink from '~/components/CreateTeamLink.vue';
 import NewsCardLink from '~/components/NewsCardLink.vue';
@@ -14,6 +15,7 @@ import { useSessionStore } from '~/stores/session';
 import { useUserteamsStore } from '~/stores/userteams';
 import type { HomeData } from '~/types/api';
 import { formatDay, formatRank, formatScore, formatTime, isHttpUrl, isReadOnlyStatus } from '~/utils/game';
+import { teamPath } from '~/utils/team';
 
 definePageMeta({ layout: 'app' });
 useHead({ title: 'EuroLeague fantasy basketball' });
@@ -43,6 +45,11 @@ const lockAtText = computed(() => {
   return at ? `${formatDay(at, { weekday: 'long', day: 'numeric', month: 'long' })} at ${formatTime(at)}` : '';
 });
 const firstGame = computed(() => state.value?.firstGame ?? null);
+/** The Round the points are from ("Round R19"), else the current one. */
+const roundLabel = (t: UserteamSummary) => {
+  const number = t.latestRound?.number ?? state.value?.round?.number;
+  return number === undefined ? 'Round' : `Round R${number}`;
+};
 const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make your substitutions before then.' : 'Make your trades before then.'));
 </script>
 
@@ -52,20 +59,20 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
     <div class="relative mx-auto max-w-[1360px] px-4 md:px-6 py-10 md:py-14 grid gap-10 xl:grid-cols-[1.25fr_1fr] items-end">
       <div class="min-w-0 min-h-[15rem]">
         <template v-if="current && checking">
-          <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
-          <p class="display font-extrabold text-6xl md:text-8xl leading-[0.9] mt-2">Final scores<br /><span class="text-[#f2b53c]">being checked</span></p>
+          <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl uppercase text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
+          <p class="display font-extrabold text-6xl md:text-8xl uppercase leading-[0.9] mt-2">Final scores<br /><span class="text-[#f2b53c]">being checked</span></p>
           <p class="mt-4 text-lg max-w-[60ch]">
             All of this Turn's games are over. Teams stay read-only while the final stats are checked; then points and rankings are updated and {{ nextStep }}.
           </p>
         </template>
         <template v-else-if="current && locked">
-          <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
-          <p class="display font-extrabold text-6xl md:text-8xl leading-[0.9] mt-2">
+          <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl uppercase text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
+          <p class="display font-extrabold text-6xl md:text-8xl uppercase leading-[0.9] mt-2">
             <span class="live text-[0.5em] align-middle mr-3"><span class="live-dot !w-4 !h-4" aria-hidden="true"></span>Live</span>Games on
           </p>
         </template>
         <template v-else-if="current">
-          <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }} locks in</h1>
+          <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl uppercase text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }} locks in</h1>
           <template v-if="confirmed && parts">
             <p class="num text-[3.4rem] sm:text-[5.5rem] 2xl:text-[7rem] leading-[0.9] whitespace-nowrap tick" aria-hidden="true">
               {{ parts.days * 24 + parts.hours }}<span class="text-(--orange)">h</span> {{ pad(parts.minutes) }}<span class="text-(--orange)">m</span> {{ pad(parts.seconds) }}<span class="text-(--orange)">s</span>
@@ -78,7 +85,7 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
           </p>
         </template>
         <template v-else-if="loaded">
-          <h1 id="hero-title" class="display font-extrabold text-6xl md:text-8xl leading-[0.9]">Your team.<br />Every game <span class="text-(--orange)">counts.</span></h1>
+          <h1 id="hero-title" class="display font-extrabold text-6xl md:text-8xl uppercase leading-[0.9]">Your team.<br />Every game <span class="text-(--orange)">counts.</span></h1>
           <p class="mt-5 text-lg max-w-[48ch]">Pick five EuroLeague players, a 6th man, a bench and a coach. Every point they score in a real game counts for your team.</p>
         </template>
         <h1 v-else id="hero-title" class="sr-only">EuroLeague fantasy basketball</h1>
@@ -96,27 +103,27 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
             <NuxtLink
               v-for="t in userteams.teams"
               :key="t.id"
-              :to="`/team/${t.id}`"
-              class="slab bg-(--ink)/85 hover:border-(--orange) px-5 py-4 flex items-center justify-between gap-3"
+              :to="teamPath(t)"
+              class="slab rounded-md team-box px-5 py-4 flex items-center justify-between gap-3"
             >
               <span class="min-w-0">
                 <span class="block display font-bold text-2xl truncate">{{ t.name }}</span>
-                <span class="block text-sm text-(--muted)">{{ t.saved ? `Team value ${t.value.toFixed(1)}` : 'Pick your players' }}</span>
-                <span v-if="t.saved" class="mt-2 grid grid-cols-3 gap-3 text-xs text-(--muted)" data-testid="team-scores">
-                  <span>{{ locked ? 'Round so far' : 'Round' }}<span class="block num text-2xl text-(--orange)">{{ t.roundScore === null ? '–' : formatScore(t.roundScore) }}</span></span>
+                <span v-if="!t.saved" class="block text-sm text-(--muted)">Pick your players</span>
+                <span v-else class="mt-2 grid grid-cols-[repeat(3,auto)] justify-start gap-x-6 sm:gap-x-12 text-xs uppercase tracking-wide text-(--muted)" data-testid="team-scores">
+                  <span>{{ roundLabel(t) }}<span v-if="t.latestRound && !t.latestRound.final" class="normal-case tracking-normal"> so far</span><span class="block num text-2xl text-(--orange)">{{ t.latestRound ? formatScore(t.latestRound.points) : '–' }}</span></span>
                   <span>Season total<span class="block num text-2xl text-(--text)">{{ formatScore(t.seasonScore) }}</span></span>
                   <span>Global rank<span class="block num text-2xl text-(--text)">{{ t.globalRank === null ? '–' : formatRank(t.globalRank) }}</span></span>
                 </span>
               </span>
-              <span class="num text-2xl text-(--orange)" aria-hidden="true">→</span>
+              <span class="team-box-arrow num text-2xl text-(--orange)" aria-hidden="true">→</span>
             </NuxtLink>
-            <CreateTeamLink v-if="userteams.list ? userteams.canCreate : userteams.error" class="slab !bg-(--text) text-(--ink) border-dashed hover:!border-(--orange) px-5 py-2.5 flex flex-col gap-1">
-              <span class="display font-bold text-2xl">+ Create team</span>
+            <CreateTeamLink v-if="userteams.list ? userteams.canCreate : userteams.error" class="slab rounded-md !bg-(--text) text-(--ink) border-dashed hover:!border-(--orange) px-5 py-2.5 flex flex-col gap-1">
+              <span class="display font-bold text-2xl uppercase">+ Create team</span>
               <span v-if="userteams.list" class="text-sm text-[#5c4a3d]">{{ userteams.teams.length }} of {{ userteams.maxTeams }} teams used.</span>
             </CreateTeamLink>
           </div>
-          <div v-else-if="session.checked" class="slab bg-(--ink)/85 px-5 py-5">
-            <p class="display font-bold text-2xl">Play Classic fantasy</p>
+          <div v-else-if="session.checked" class="slab rounded-md bg-(--ink)/85 px-5 py-5">
+            <p class="display font-bold text-2xl uppercase">Play Classic fantasy</p>
             <p class="text-sm text-(--muted) mt-1">Build up to 2 teams of EuroLeague players and compete in the Global League.</p>
             <div class="mt-4 flex flex-wrap gap-3">
               <NuxtLink to="/signup" class="btn btn-orange tag">Create account</NuxtLink>
@@ -124,8 +131,8 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
             </div>
           </div>
         </div>
-        <div class="slab bg-(--ink)/85 px-4 py-4 flex flex-col gap-1">
-          <span class="display font-bold text-xl text-(--muted)">Draft leagues</span>
+        <div class="slab rounded-md bg-(--ink)/85 px-5 py-4 flex flex-col gap-1">
+          <span class="display font-bold text-xl uppercase text-(--muted)">Draft leagues</span>
           <span class="text-sm text-(--muted)">Create or join: coming later</span>
         </div>
       </section>
@@ -136,7 +143,7 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
     <div class="grid gap-10 min-w-0 content-start">
       <p v-if="homeError" class="slab px-4 py-3" role="alert">{{ homeError }}</p>
       <section aria-labelledby="leaders">
-        <h2 id="leaders" class="display font-bold text-3xl mb-4">Leaders</h2>
+        <h2 id="leaders" class="display font-bold text-3xl uppercase mb-4">Leaders</h2>
         <div v-if="home" class="grid gap-4 md:grid-cols-2">
           <LeadersTable title="Of the night" :subtitle="home.leaders.night ? formatDay(home.leaders.night.date) : undefined" :items="home.leaders.night?.items ?? []" />
           <LeadersTable :title="home.leaders.round ? `Round ${home.leaders.round.number}` : 'Last Round'" :items="home.leaders.round?.items ?? []" />
@@ -146,10 +153,10 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
       </section>
 
       <section v-if="home?.round" id="round-games" aria-labelledby="round-games-h" class="scroll-mt-20">
-        <h2 id="round-games-h" class="display font-bold text-3xl mb-4">Round {{ home.round.number }} games</h2>
+        <h2 id="round-games-h" class="display font-bold text-3xl uppercase mb-4">Round {{ home.round.number }} games</h2>
         <template v-for="turn in home.round.turns" :key="turn.number">
           <h3 class="flex items-baseline gap-3 mb-2 mt-4">
-            <span class="display font-bold text-xl">Turn {{ turn.number }}</span>
+            <span class="display font-bold text-xl uppercase">Turn {{ turn.number }}</span>
             <span class="text-sm text-(--muted)">{{ formatDay(turn.gameDate, { weekday: 'long', day: 'numeric', month: 'long' }) }}</span>
           </h3>
           <ul class="grid gap-2">
@@ -162,7 +169,7 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
 
     <section aria-labelledby="news-h" class="min-w-0">
       <div class="flex items-baseline justify-between mb-4">
-        <h2 id="news-h" class="display font-bold text-3xl">Latest news</h2>
+        <h2 id="news-h" class="display font-bold text-3xl uppercase">Latest news</h2>
         <NuxtLink to="/news" class="text-sm font-semibold underline underline-offset-4 hover:text-(--orange)">All news</NuxtLink>
       </div>
       <ul v-if="home?.news.length" class="grid gap-3">

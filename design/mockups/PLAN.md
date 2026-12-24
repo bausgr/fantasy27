@@ -2,6 +2,16 @@
 
 Approved plan from 2026-12-08, updated with what was built. Status: **Courtside chosen; Phase 1 of the Classic-mode plan built (2026-12-09), waiting for Chris's approval.** The overall plan is `Project_plan_by_claude_upd_09.12.26.md` in the project root.
 
+## Team overview, approved by Chris 2026-12-24 and built
+
+The page between Home and the roster (court + market). `team-overview.html` + `pages-overview.js`; every team link opens it and "Manage team" opens `team.html`.
+
+- **Card:** team name with a pencil, rank and FPT of the latest Round with points ("so far" while the Round runs), FPT total, Round | Turn | status | countdown, "Manage team" ("View team" in Live games and Check results).
+- **Main leagues:** Global, country, favourite club: rank "over" number of teams; each opens `rankings.html` (`?country=GR`, `?club=PAN`). Trophy Cup and Personal leagues: coming later.
+- **Pencil dialog:** change the name (trades or substitutions open), delete the team (trades open only, after typing the name). While locked it opens with the reason and disabled buttons.
+- States: `?status=trades|locked|check|subs`, `?new=1` (never saved), `?nocountry=1`.
+- Previews: `previews/a-team-overview{,-live,-check,-subs,-new,-nocountry,-edit,-delete,-edit-locked}-{desktop,phone}.png`, `a-rankings-{country,club}-{desktop,phone}.png`.
+
 ## Phase 6: Turn/Round engine mockups (2026-12-12), waiting for Chris's approval
 
 The player-app side of Phase 6 (plan section "Phase 6 detail"). Mock data only.

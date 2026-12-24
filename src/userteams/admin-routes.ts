@@ -6,7 +6,7 @@ import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { defaultSeason } from '../game/fields.js';
-import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { NotFound, parseOrThrow } from '../lib/errors.js';
 import { idParam, listQuery, pageInfo, queryBool, seasonCode } from '../lib/http.js';
@@ -24,6 +24,7 @@ adminUserteamsRouter.get('/', async (req, res) => {
   const settings = await loadGameSettings();
   const roundId = settings.currentRoundId;
   const where: Prisma.UserteamWhereInput = {
+    ...ACTIVE_TEAM,
     competition: DEFAULT_COMPETITION,
     seasonCode: q.season ?? defaultSeason(),
     ...(q.complete !== undefined && { firstSavedAt: q.complete ? { not: null } : null }),
@@ -74,8 +75,8 @@ adminUserteamsRouter.get('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   if (!id.success) throw new NotFound('Userteam not found.');
   const settings = await loadGameSettings();
-  const team = await prisma.userteam.findUnique({
-    where: { id: id.data },
+  const team = await prisma.userteam.findFirst({
+    where: { id: id.data, ...ACTIVE_TEAM },
     include: {
       user: { select: { id: true, name: true, email: true } },
       favouriteTeam: { select: { name: true } },

@@ -460,6 +460,48 @@ describe('GET /api/public/rankings', () => {
   });
 });
 
+describe('GET /api/public/rankings for one league', () => {
+  const galis = { id: 4, name: 'Team 4', user: { firstName: 'Nikos', lastName: 'Galis', name: 'ng' }, favouriteTeam: { code: 'AAA', tvCode: 'TVA', crestUrl: null } };
+  beforeEach(() => {
+    m('round').findMany.mockResolvedValue([{ id: 3, number: 16, name: 'Round 16', status: 'IN_PROGRESS' }]);
+    m('elgTeam').findMany.mockResolvedValue([{ code: 'AAA', name: 'AAA Club' }]);
+    m('elgTeam').findUnique.mockResolvedValue({ name: 'AAA Basketball Club', abbreviatedName: 'AAA Club' });
+    m('userteam').count.mockResolvedValue(1);
+    m('userteam').findMany.mockResolvedValue([{ ...galis, globalRank: 812, seasonScore: D(410.5) }]);
+    m('userteamRound').count.mockResolvedValue(1);
+    m('userteamRound').findMany.mockResolvedValue([{ rank: 640, score: D(88.1), userteam: galis }]);
+    db.$queryRaw = vi.fn(async () => [{ id: 4, league_rank: 7 }]);
+  });
+
+  it('lists a country\'s managers with the ranks inside the league, also in a search', async () => {
+    const body = await json<Record<string, unknown>>(await call('GET', '/api/public/rankings?country=GR&q=galis'));
+    expect(body).toMatchObject({ league: { kind: 'country', code: 'GR', name: 'Greece' }, items: [{ teamId: 4, rank: 7, score: 410.5 }] });
+    const where = m('userteam').findMany.mock.calls[0]![0].where;
+    expect(where).toMatchObject({ seasonCode: 'E2026', deactivatedAt: null, user: { countryCode: 'GR' } });
+    expect(where.OR).toHaveLength(3);
+  });
+
+  it('lists a club\'s teams, by season and by Round', async () => {
+    const season = await json<Record<string, unknown>>(await call('GET', '/api/public/rankings?club=AAA'));
+    expect(season).toMatchObject({ league: { kind: 'club', code: 'AAA', name: 'AAA Club' }, items: [{ rank: 7 }] });
+    const round = await json<Record<string, unknown>>(await call('GET', '/api/public/rankings?club=AAA&scope=round'));
+    expect(round).toMatchObject({ round: { number: 16 }, items: [{ rank: 7, score: 88.1 }] });
+    expect(m('userteamRound').findMany.mock.calls[0]![0].where).toMatchObject({ roundId: 3, userteam: { deactivatedAt: null, favouriteTeamCode: 'AAA' } });
+  });
+
+  it('caches each league on its own', async () => {
+    for (const league of ['', 'country=GR', 'club=AAA', 'country=GR', '']) await call('GET', `/api/public/rankings?${league}`);
+    expect(m('userteam').findMany).toHaveBeenCalledTimes(3);
+  });
+
+  it('refuses both at once and unknown leagues, before anything is cached', async () => {
+    expect((await call('GET', '/api/public/rankings?country=GR&club=AAA')).status).toBe(400);
+    expect((await call('GET', '/api/public/rankings?country=XX')).status).toBe(400);
+    expect((await call('GET', '/api/public/rankings?club=ZZZ')).status).toBe(404);
+    expect(m('userteam').findMany).not.toHaveBeenCalled();
+  });
+});
+
 describe('account: Round reminders switch', () => {
   it('shows it and turns it on', async () => {
     expect(await json(await call('GET', '/api/account', undefined, 'me'))).toMatchObject({ roundReminders: false });
@@ -560,7 +602,7 @@ describe('/api/engine/reset (testing only)', () => {
     expect(flat.some((q) => q.startsWith('DELETE FROM userteam_slots'))).toBe(true);
     expect(flat.some((q) => q.startsWith('UPDATE userteams SET budget ='))).toBe(true);
     expect(flat.some((q) => q.includes('DELETE FROM userteams '))).toBe(false);
-    expect(m('job').update.mock.calls.map((c) => c[0].data.message).filter(Boolean).at(-1)).toMatch(/3 team\(s\) emptied\.$/);
+    expect(m('job').update.mock.calls.map((c) => c[0].data.message).filter(Boolean).at(-1)).toMatch(/ 9 team\(s\) emptied\.$/); // the active teams
   });
 
   it('refuses an unknown teams mode', async () => {

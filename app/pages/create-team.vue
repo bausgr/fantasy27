@@ -48,7 +48,7 @@ async function submit() {
   busy.value = true;
   try {
     const id = await store.create(parsed.data.name, parsed.data.favouriteTeamCode);
-    await navigateTo(`/team/${id}`);
+    await navigateTo(`/team/${id}/roster`);
   } catch (err) {
     if (err instanceof ApiError && Object.keys(err.fields).length) {
       errors.value = { name: err.fields.name?.[0], favouriteTeamCode: err.fields.favouriteTeamCode?.[0] };

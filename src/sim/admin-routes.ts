@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import { engineApi } from '../engine/ticker.js';
-import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { startJob } from '../jobs/runner.js';
 import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
 import { MAX_TEAMS } from '../shared/userteams.js';
@@ -33,7 +33,7 @@ const runSchema = z.object({
 /** The admin's own teams this season. */
 async function ownTeams(userId: number, seasonCode: string): Promise<{ id: number; name: string }[]> {
   return prisma.userteam.findMany({
-    where: { userId, competition: DEFAULT_COMPETITION, seasonCode },
+    where: { ...ACTIVE_TEAM, userId, competition: DEFAULT_COMPETITION, seasonCode },
     orderBy: { teamNumber: 'asc' },
     select: { id: true, name: true },
   });
@@ -57,7 +57,7 @@ simulationRouter.get('/', async (req, res) => {
     select: { seasonCode: true, status: true, currentRound: { select: { number: true } }, currentTurn: { select: { number: true } } },
   });
   const [teams, myTeams, lastJob, progress] = await Promise.all([
-    settings ? prisma.userteam.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode } }) : 0,
+    settings ? prisma.userteam.count({ where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode } }) : 0,
     settings ? ownTeams(req.user!.id, settings.seasonCode) : [],
     prisma.job.findFirst({ where: { type: 'season-sim' }, orderBy: { createdAt: 'desc' } }),
     readProgress(prisma),

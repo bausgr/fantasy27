@@ -2,7 +2,7 @@
 // the Round base, today's prices and which players have already played this Round.
 import { prisma } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { AVAILABILITY_LABEL, DEFAULT_COMPETITION, EUROLEAGUE } from '../game/rules.js';
+import { ACTIVE_TEAM, AVAILABILITY_LABEL, DEFAULT_COMPETITION, EUROLEAGUE } from '../game/rules.js';
 import { num } from '../game/fields.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { loadSimView, type SimView } from '../game/sim-view.js';
@@ -29,9 +29,9 @@ export interface RoundBase {
   bank: number;
 }
 
-/** The user's own team, or 404 (another player's team is never revealed). */
+/** The user's own team, or 404 (another player's team is never revealed, a deactivated one is gone). */
 export async function findOwnTeam(userId: number, teamId: number): Promise<UserteamRow> {
-  const team = await prisma.userteam.findFirst({ where: { id: teamId, userId }, include: userteamInclude });
+  const team = await prisma.userteam.findFirst({ where: { id: teamId, userId, ...ACTIVE_TEAM }, include: userteamInclude });
   if (!team) throw new NotFound('Team not found.');
   return team;
 }

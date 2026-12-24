@@ -3,17 +3,21 @@
 // Round view until a first Round has ranks. Ranks change only at Turn and Round completion (the SQL engine), never live. Rows carry
 // the team name, the owner's full name (Chris, 2026-12-12), the favourite club's crest and the score; no account
 // data beyond that. Own teams are pinned by the player app from GET /api/userteams (score and rank fields).
+// ?country=GR or ?club=PAN: the same lists for one league, with the ranks inside it.
 import { Router } from 'express';
 import { z } from 'zod';
+import { isSeasonTeam } from '../auth/season.js';
 import { prisma } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { cached } from '../lib/cache.js';
-import { parseOrThrow } from '../lib/errors.js';
+import { NotFound, parseOrThrow } from '../lib/errors.js';
 import { pageInfo } from '../lib/http.js';
+import { COUNTRY_CODES } from '../shared/countries.js';
 import { isAllowedImageUrl } from '../shared/images.js';
 import { teamTag, type RankingRow, type Rankings } from '../shared/userteams.js';
+import { leagueInfo, leagueRanks, leagueWhere, type LeagueKey } from '../userteams/leagues.js';
 import { ownerName } from '../userteams/view-routes.js';
 
 export const rankingsRouter = Router();
@@ -21,17 +25,25 @@ export const rankingsRouter = Router();
 export const RANKINGS_PAGE_SIZE = 50;
 const TTL = 60;
 
-const query = z.object({
-  scope: z.enum(['season', 'round']).default('season'),
-  round: z.coerce.number().int().min(1).max(99).optional(),
-  page: z.coerce.number().int().min(1).max(10_000).default(1),
-  // LIKE wildcards and the escape character are dropped: names can't contain them, and they would match anything.
-  q: z
-    .string()
-    .max(24)
-    .optional()
-    .transform((v) => v?.replace(/[%_\\]/g, '').trim() || undefined),
-});
+const query = z
+  .object({
+    // One league: a country's managers, or the teams of one favourite club (src/userteams/leagues.ts).
+    country: z.enum(COUNTRY_CODES).optional(),
+    club: z
+      .string()
+      .regex(/^[A-Z0-9]{2,5}$/)
+      .optional(),
+    scope: z.enum(['season', 'round']).default('season'),
+    round: z.coerce.number().int().min(1).max(99).optional(),
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+    // LIKE wildcards and the escape character are dropped: names can't contain them, and they would match anything.
+    q: z
+      .string()
+      .max(24)
+      .optional()
+      .transform((v) => v?.replace(/[%_\\]/g, '').trim() || undefined),
+  })
+  .refine((v) => v.country === undefined || v.club === undefined, 'Pick a country or a club, not both.');
 
 const teamSelect = {
   id: true,
@@ -64,9 +76,12 @@ const search = (q: string | undefined): Prisma.UserteamWhereInput =>
       }
     : {};
 
-async function load(scope: 'season' | 'round', roundNumber: number | undefined, page: number, q: string | undefined): Promise<Rankings> {
+async function load(key: LeagueKey | null, scope: 'season' | 'round', roundNumber: number | undefined, page: number, q: string | undefined): Promise<Rankings> {
   const settings = await loadGameSettings();
   const season = settings.seasonCode;
+  const league = key ? await leagueInfo(key) : null;
+  // Inside a league the rank shown is the team's place in it, also in a search.
+  const ranksIn = (roundId: number | null, ids: number[]) => (key ? leagueRanks(season, key, roundId, ids) : null);
   const rounds = await prisma.round.findMany({
     where: { competition: DEFAULT_COMPETITION, seasonCode: season, userteamRounds: { some: { rank: { not: null } } } },
     orderBy: { number: 'asc' },
@@ -79,34 +94,41 @@ async function load(scope: 'season' | 'round', roundNumber: number | undefined, 
   const round = roundNumber !== undefined ? rounds.find((r) => r.number === roundNumber) : rounds.at(-1);
 
   if (scope === 'season' || (!round && roundNumber === undefined)) {
-    const where: Prisma.UserteamWhereInput = { competition: DEFAULT_COMPETITION, seasonCode: season, ...search(q) };
+    const where: Prisma.UserteamWhereInput = { ...leagueWhere(season, key), ...search(q) };
     const [total, teams] = await prisma.$transaction([
       prisma.userteam.count({ where }),
       prisma.userteam.findMany({ where, orderBy: [{ globalRank: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }], skip, take: RANKINGS_PAGE_SIZE, select: { ...teamSelect, globalRank: true, seasonScore: true } }),
     ]);
-    return { scope, round: null, rounds: ranked, items: teams.map((t) => (scope === 'season' && t.globalRank !== null ? row(t, t.globalRank, Number(t.seasonScore)) : row(t, null, null))), ...pageInfo(total, page, RANKINGS_PAGE_SIZE) };
+    const ranks = scope === 'season' ? await ranksIn(null, teams.filter((t) => t.globalRank !== null).map((t) => t.id)) : null;
+    const items = teams.map((t) => (scope === 'season' && t.globalRank !== null ? row(t, ranks ? (ranks.get(t.id) ?? null) : t.globalRank, Number(t.seasonScore)) : row(t, null, null)));
+    return { scope, league, round: null, rounds: ranked, items, ...pageInfo(total, page, RANKINGS_PAGE_SIZE) };
   }
 
-  if (!round) return { scope, round: null, rounds: ranked, items: [], ...pageInfo(0, page, RANKINGS_PAGE_SIZE) };
-  const where: Prisma.UserteamRoundWhereInput = { roundId: round.id, rank: { not: null }, userteam: search(q) };
+  if (!round) return { scope, league, round: null, rounds: ranked, items: [], ...pageInfo(0, page, RANKINGS_PAGE_SIZE) };
+  const where: Prisma.UserteamRoundWhereInput = { roundId: round.id, rank: { not: null }, userteam: { ...leagueWhere(season, key), ...search(q) } };
   const [total, rows] = await prisma.$transaction([
     prisma.userteamRound.count({ where }),
     prisma.userteamRound.findMany({ where, orderBy: { rank: 'asc' }, skip, take: RANKINGS_PAGE_SIZE, select: { rank: true, score: true, userteam: { select: teamSelect } } }),
   ]);
+  const ranks = await ranksIn(round.id, rows.map((r) => r.userteam.id));
   return {
     scope,
+    league,
     round: { number: round.number, name: round.name, provisional: round.status !== 'COMPLETED' },
     rounds: ranked,
-    items: rows.map((r) => row(r.userteam, r.rank!, Number(r.score ?? 0))),
+    items: rows.map((r) => row(r.userteam, ranks ? (ranks.get(r.userteam.id) ?? null) : r.rank!, Number(r.score ?? 0))),
     ...pageInfo(total, page, RANKINGS_PAGE_SIZE),
   };
 }
 
 rankingsRouter.get('/rankings', async (req, res) => {
-  const { scope, round, page, q } = parseOrThrow(query, req.query, 'Invalid rankings query.');
+  const { country, club, scope, round, page, q } = parseOrThrow(query, req.query, 'Invalid rankings query.');
+  // Only real leagues, so made-up codes can't fill the cache.
+  if (club && !(await isSeasonTeam(club))) throw new NotFound('League not found.');
+  const league: LeagueKey | null = country ? { kind: 'country', code: country } : club ? { kind: 'club', code: club } : null;
   if (q) {
-    res.json(await load(scope, round, page, q));
+    res.json(await load(league, scope, round, page, q));
     return;
   }
-  res.json(await cached(`rank:${scope}:${round ?? 'latest'}:${page}`, TTL, () => load(scope, round, page, undefined)));
+  res.json(await cached(`rank:${league ? `${league.kind}:${league.code}` : 'global'}:${scope}:${round ?? 'latest'}:${page}`, TTL, () => load(league, scope, round, page, undefined)));
 });

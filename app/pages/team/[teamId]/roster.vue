@@ -334,7 +334,10 @@ function moveFromCard(to: number) {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1360px] px-4 md:px-6 py-6">
+  <div class="mx-auto max-w-[1360px] px-4 md:px-6 pt-2 pb-6">
+    <NuxtLink :to="`/team/${route.params.teamId}`" class="inline-flex items-center gap-1 text-sm text-(--muted) hover:text-(--text) min-h-11">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Team overview
+    </NuxtLink>
     <FormAlert v-if="team.loadError.value" :message="team.loadError.value" />
     <p v-else-if="!state || !draft || !evaluation" class="text-(--muted)" role="status">Loading your team…</p>
     <template v-else>

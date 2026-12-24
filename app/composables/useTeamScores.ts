@@ -3,16 +3,14 @@
 // `locked` (the page is read-only) keeps the re-reads going before the answer is live: at the lock second the page
 // asks at once, but the server marks the Turn locked (and stores the lineup) only at its next tick, up to 15 s later,
 // so that first answer has no live Turn yet.
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { ref, shallowRef } from 'vue';
 import type { TeamScores } from '@shared/userteams';
 import { apiRequest } from '~/composables/useApi';
-
-export const SCORES_REFRESH_MS = 60_000;
+import { useLiveReload } from '~/composables/useLiveReload';
 
 export function useTeamScores(teamId: () => number, locked: () => boolean = () => false) {
   const scores = shallowRef<TeamScores | null>(null);
   const error = ref('');
-  let timer: ReturnType<typeof setInterval> | undefined;
 
   async function load() {
     try {
@@ -23,23 +21,7 @@ export function useTeamScores(teamId: () => number, locked: () => boolean = () =
     }
   }
 
-  const visible = () => document.visibilityState === 'visible';
-  const live = () => scores.value?.current?.live === true;
-  const due = () => visible() && (live() || locked());
-  function onVisibility() {
-    if (due()) void load();
-  }
-
-  onMounted(() => {
-    timer = setInterval(() => {
-      if (due()) void load();
-    }, SCORES_REFRESH_MS);
-    document.addEventListener('visibilitychange', onVisibility);
-  });
-  onBeforeUnmount(() => {
-    clearInterval(timer);
-    document.removeEventListener('visibilitychange', onVisibility);
-  });
+  useLiveReload(load, () => scores.value?.current?.live === true || locked());
 
   return { scores, error, load };
 }

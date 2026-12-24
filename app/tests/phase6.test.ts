@@ -34,7 +34,7 @@ function gameState(over: Partial<GameState> = {}): GameState {
 
 const USER = { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' as const };
 const LIST: UserteamList = {
-  items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 103.4, saved: true, seasonScore: 1284.5, globalRank: 61594, roundScore: 96.4, roundRank: 4212 }],
+  items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 103.4, saved: true, seasonScore: 1284.5, globalRank: 61594, roundScore: 96.4, roundRank: 4212, latestRound: { number: 16, points: 96.4, rank: 4212, live: false, final: false } }],
   maxTeams: 2,
   newTeamBudget: 100,
   roundsPlayed: 0,
@@ -44,11 +44,13 @@ const LIST: UserteamList = {
   maxPerClub: 4,
 };
 
+/** The address's ?query, as the pages read it. */
+let query: Record<string, string> = {};
 beforeAll(() => {
   vi.stubGlobal('definePageMeta', () => {});
   vi.stubGlobal('useHead', () => {});
   vi.stubGlobal('navigateTo', vi.fn(async () => {}));
-  vi.stubGlobal('useRoute', () => ({ params: { teamId: '42' } }));
+  vi.stubGlobal('useRoute', () => ({ params: { teamId: '42' }, query }));
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
@@ -116,6 +118,7 @@ describe('Create team outside trades', () => {
 describe('rankings', () => {
   const rankings = (over: Partial<Rankings> = {}): Rankings => ({
     scope: 'season',
+    league: null,
     round: null,
     rounds: [
       { number: 16, name: 'Round 16' },
@@ -124,6 +127,7 @@ describe('rankings', () => {
     items: [
       { rank: 1, teamId: 42, name: 'Downtown Kings', ownerName: 'Maria Georgiou', favouriteTeamTag: 'OLY', crestUrl: null, score: 2048.6 },
       { rank: 2, teamId: 43, name: 'Paint Wolves', ownerName: 'Luka Petrovic', favouriteTeamTag: null, crestUrl: null, score: 2040.1 },
+      { rank: 3, teamId: 7, name: 'Galis Fans', ownerName: 'Nikos Galis', favouriteTeamTag: 'OLY', crestUrl: null, score: 1284.5 },
     ],
     total: 128431,
     page: 1,
@@ -132,7 +136,7 @@ describe('rankings', () => {
     ...over,
   });
 
-  it('lists the Global League with full names, pins your team, switches to a Round and searches', async () => {
+  it('lists the Global League with full names, marks your team, switches to a Round and searches', async () => {
     const queries: URLSearchParams[] = [];
     server.use(
       http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'SUBS_OPEN', turn: { number: 2, lockAt: null, confirmed: false } }))),
@@ -154,14 +158,15 @@ describe('rankings', () => {
     expect(screen.getByText('2,048.6')).toBeTruthy();
     expect(screen.getByText('Season ranking · 128,431 teams')).toBeTruthy();
     expect(screen.getByText('1–50 of 128,431')).toBeTruthy();
-    const mine = await screen.findByRole('region', { name: 'Your teams' });
-    expect(within(mine).getByText('61,594')).toBeTruthy();
-    expect(within(mine).getByText('1,284.5')).toBeTruthy();
+    // Your own row is marked, the others aren't, and nothing is pinned above the table.
+    const row = (name: RegExp) => screen.getByRole('row', { name });
+    await waitFor(() => expect(row(/Galis Fans/).classList.contains('rank-me')).toBe(true));
+    expect(row(/Downtown Kings/).classList.contains('rank-me')).toBe(false);
+    expect(screen.getAllByText('Galis Fans')).toHaveLength(1);
 
     await user.click(screen.getByRole('tab', { name: 'Round' }));
     expect(await screen.findByText(/Round 16 · provisional · 128,431 teams/)).toBeTruthy();
     expect(queries.at(-1)?.get('scope')).toBe('round');
-    expect(within(screen.getByRole('region', { name: 'Your teams' })).getByText('4,212')).toBeTruthy();
     expect(screen.getByRole('option', { name: 'Round 16 (provisional)' })).toBeTruthy();
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Round' }), '15');
@@ -170,6 +175,27 @@ describe('rankings', () => {
     await user.type(screen.getByLabelText('Search teams or managers'), 'maria');
     await waitFor(() => expect(queries.at(-1)?.get('q')).toBe('maria'));
     expect(queries.at(-1)?.get('page')).toBe('1');
+  });
+
+  it('shows one league from the address: its name, your team marked, and the way back', async () => {
+    query = { country: 'GR' };
+    const queries: URLSearchParams[] = [];
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState())),
+      http.get(url('/api/userteams'), () => HttpResponse.json(LIST)),
+      http.get(url('/api/public/rankings'), ({ request }) => {
+        queries.push(new URL(request.url).searchParams);
+        return HttpResponse.json(rankings({ league: { kind: 'country', code: 'GR', name: 'Greece' }, total: 31870 }));
+      }),
+    );
+    render(RankingsPage, { global: { plugins: [signedIn()] } });
+    query = {};
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Greece' })).toBeTruthy();
+    expect(screen.getByText('Country league · Season ranking · 31,870 teams')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Global League' }).getAttribute('href')).toBe('/rankings');
+    expect(queries[0]?.get('country')).toBe('GR');
+    await waitFor(() => expect(screen.getByRole('row', { name: /Galis Fans/ }).classList.contains('rank-me')).toBe(true));
   });
 
   it('pages through 50 teams at a time and says ranks wait for the Turn while games are on', async () => {
@@ -185,7 +211,8 @@ describe('rankings', () => {
     const user = userEvent.setup();
 
     expect(await screen.findByText('Games are on. Ranks update when Turn 1 is completed.')).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Your teams' })).toBeNull();
+    // Signed out: no row is yours.
+    expect((await screen.findByRole('row', { name: /Galis Fans/ })).classList.contains('rank-me')).toBe(false);
     await user.click(await screen.findByRole('button', { name: 'Next 50 teams' }));
     await waitFor(() => expect(pages.at(-1)).toBe('2'));
     expect(await screen.findByText('51–100 of 128,431')).toBeTruthy();
@@ -280,7 +307,7 @@ describe('home while the final scores are checked', () => {
     expect(await screen.findByText('being checked')).toBeTruthy();
     expect(screen.getByText(/then points and rankings are updated and substitutions open/)).toBeTruthy();
     const scores = await screen.findByTestId('team-scores');
-    expect(scores.textContent).toContain('Round so far');
+    expect(scores.textContent).toContain('Round R16 so far');
     expect(scores.textContent).toContain('96.4');
     expect(scores.textContent).toContain('1,284.5');
     expect(scores.textContent).toContain('61,594');
@@ -293,10 +320,10 @@ describe('home while the final scores are checked', () => {
 describe('a page left open while a Turn is completed', () => {
   let state: GameState;
   let list: UserteamList;
-  const scored = (seasonScore: number, globalRank: number): UserteamList => ({ ...LIST, items: [{ ...LIST.items[0]!, seasonScore, globalRank, roundScore: null, roundRank: null }] });
+  const scored = (seasonScore: number, globalRank: number): UserteamList => ({ ...LIST, items: [{ ...LIST.items[0]!, seasonScore, globalRank, roundScore: null, roundRank: null, latestRound: null }] });
 
   beforeEach(() => {
-    vi.stubGlobal('useRoute', () => ({ params: {}, path: '/', fullPath: '/' }));
+    vi.stubGlobal('useRoute', () => ({ params: {}, query, path: '/', fullPath: '/' }));
     state = gameState({ status: 'CHECK_LIVE_SCORES', turn: { number: 2, lockAt: null, confirmed: false } });
     list = scored(42.9, 11);
     server.use(
@@ -305,7 +332,7 @@ describe('a page left open while a Turn is completed', () => {
       http.get(url('/api/auth/me'), () => HttpResponse.json({ user: USER })),
     );
   });
-  afterEach(() => vi.stubGlobal('useRoute', () => ({ params: { teamId: '42' } })));
+  afterEach(() => vi.stubGlobal('useRoute', () => ({ params: { teamId: '42' }, query })));
 
   /** The next Round opens; the tab coming back makes the page read the game state at once. */
   function complete() {
@@ -313,6 +340,18 @@ describe('a page left open while a Turn is completed', () => {
     list = scored(80.2, 5);
     document.dispatchEvent(new Event('visibilitychange'));
   }
+
+  it('keeps the last Round played on the Home card once the next one opens', async () => {
+    list = { ...LIST, items: [{ ...LIST.items[0]!, roundScore: null, roundRank: null, latestRound: { number: 16, points: 88.1, rank: 3, live: false, final: true } }] };
+    state = gameState({ round: { number: 17, name: 'Round 17', turnCount: 2 } });
+    server.use(http.get(url('/api/public/home'), () => HttpResponse.json({ round: null, leaders: { night: null, round: null }, news: [] })));
+    render(HomePage, { global: { plugins: [signedIn()] } });
+
+    const card = await screen.findByTestId('team-scores');
+    expect(card.textContent).toContain('Round R1688.1');
+    expect(card.textContent).not.toContain('so far');
+    expect(screen.queryByText(/Team value/)).toBeNull();
+  });
 
   it('shows the new season total, rank and Leaders on Home without a reload', async () => {
     let night = 'DORSEY';
@@ -338,7 +377,7 @@ describe('a page left open while a Turn is completed', () => {
     expect(await screen.findByText(/BROOKS/i)).toBeTruthy();
   });
 
-  it('shows the new ranking and your new rank on Rankings without a reload', async () => {
+  it('shows the new ranking on Rankings without a reload', async () => {
     let score = 90.1;
     server.use(
       http.get(url('/api/public/rankings'), () =>
@@ -357,12 +396,10 @@ describe('a page left open while a Turn is completed', () => {
     render(AppLayout, { slots: { default: RankingsPage }, global: { plugins: [signedIn()] } });
 
     expect(await screen.findByText('90.1')).toBeTruthy();
-    expect(within(await screen.findByRole('region', { name: 'Your teams' })).getByText('42.9')).toBeTruthy();
 
     score = 98.1;
     complete();
     expect(await screen.findByText('98.1')).toBeTruthy();
-    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Your teams' })).getByText('80.2')).toBeTruthy());
   });
 });
 

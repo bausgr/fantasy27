@@ -7,7 +7,7 @@
 // batch), and reminders pause for a few minutes before a later tick tries those users again (until the lock). An
 // address Brevo refuses keeps its row and is skipped, so it can't hold up the users after it.
 import type { Db, DbClient } from '../db.js';
-import { DEFAULT_COMPETITION, TURN_TIME_ZONE } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION, TURN_TIME_ZONE } from '../game/rules.js';
 import { baseUrl } from '../lib/app-url.js';
 import { sendEmail } from '../lib/email/index.js';
 
@@ -71,7 +71,7 @@ export async function claimRoundReminders(db: DbClient, now: Date = new Date(), 
       status: 'ACTIVE',
       emailVerifiedAt: { not: null },
       roundReminders: true,
-      userteams: { some: { competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, firstSavedAt: { not: null } } },
+      userteams: { some: { competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, firstSavedAt: { not: null }, ...ACTIVE_TEAM } },
       roundReminderLogs: { none: { roundId: round.id } },
     },
     select: { id: true, email: true, firstName: true },

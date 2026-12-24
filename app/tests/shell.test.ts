@@ -100,7 +100,7 @@ describe('navigation', () => {
 
   it('lists a signed-in player\'s teams and the team count', () => {
     useUserteamsStore().list = {
-      items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null }],
+      items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, latestRound: null }],
       maxTeams: 2,
       newTeamBudget: 104.5,
       roundsPlayed: 0,
@@ -114,6 +114,22 @@ describe('navigation', () => {
     expect(screen.getByRole('link', { name: 'Galis Fans' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Galis Fans' }).getAttribute('href')).toBe('/team/7');
     expect(screen.getByRole('link', { name: /Create team/ }).textContent).toContain('1 of 2');
+  });
+
+  it('opens the roster directly for a team that was never saved', () => {
+    useUserteamsStore().list = {
+      items: [{ id: 8, teamNumber: 1, name: 'New Fans', favouriteTeamCode: 'OLY', bank: 100, value: 100, saved: false, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, latestRound: null }],
+      maxTeams: 2,
+      newTeamBudget: 100,
+      roundsPlayed: 0,
+      joiningRound: null,
+      budget: 100,
+      lateJoinPerRound: 0.3,
+      maxPerClub: 4,
+    };
+    render(MainNav, { props: { current: '/', signedIn: true } });
+
+    expect(screen.getByRole('link', { name: 'New Fans' }).getAttribute('href')).toBe('/team/8/roster');
   });
 
   it('marks the current page in the phone bar and asks to open the menu', async () => {

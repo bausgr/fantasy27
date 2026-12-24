@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { hash } from '@node-rs/argon2';
 import type { Db } from '../db.js';
 import { seasonTeams } from '../auth/season.js';
-import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { AppError } from '../lib/errors.js';
 import { MAX_TEAMS, teamNameKey } from '../shared/userteams.js';
 import { createTeam } from '../userteams/save.js';
@@ -81,7 +81,7 @@ export async function ensureManagers(db: Db, season: string, rand: Random): Prom
 
   let teamsCreated = 0;
   for (const user of managers) {
-    const have = await db.userteam.count({ where: { userId: user.id, competition: DEFAULT_COMPETITION, seasonCode: season } });
+    const have = await db.userteam.count({ where: { ...ACTIVE_TEAM, userId: user.id, competition: DEFAULT_COMPETITION, seasonCode: season } });
     for (let n = have; n < MAX_TEAMS; n++) {
       await createWithFreeName(user.id, clubs, rand);
       teamsCreated += 1;
@@ -97,7 +97,7 @@ export async function findTeamsByName(db: Db, names: string[]): Promise<number[]
   const ids: number[] = [];
   for (const name of names) {
     const team = await db.userteam.findFirst({
-      where: { competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, nameKey: teamNameKey(name) },
+      where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, nameKey: teamNameKey(name) },
       select: { id: true },
     });
     if (!team) throw new Error(`There is no team called "${name}".`);

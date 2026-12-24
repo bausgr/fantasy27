@@ -44,6 +44,9 @@ export const renameTeamSchema = z
   .object({ name: teamNameField.optional(), favouriteTeamCode: favouriteTeamField.optional() })
   .refine((v) => v.name !== undefined || v.favouriteTeamCode !== undefined, 'Nothing to change.');
 
+/** DELETE /api/userteams/:id: the team's name, typed to confirm. */
+export const deleteTeamSchema = z.object({ confirm: z.string({ error: 'Type the team name.' }).trim().min(1, 'Type the team name.').max(TEAM_NAME_MAX, 'The name does not match.') });
+
 const playerId = z.number().int().positive().max(2_147_483_647);
 const role = z.enum(['STARTER', 'SIXTH', 'BENCH', 'COACH'] satisfies Role[]);
 
@@ -88,6 +91,15 @@ export interface TeamPlayerView {
   hot?: boolean;
 }
 
+/** The latest Round a team has points in; while games are on, the points so far and no rank. */
+export interface LatestRound {
+  number: number;
+  points: number;
+  rank: number | null;
+  live: boolean;
+  final: boolean;
+}
+
 export interface UserteamSummary {
   id: number;
   teamNumber: number;
@@ -103,6 +115,8 @@ export interface UserteamSummary {
   /** The current Round's points and rank (provisional until the Round is completed). */
   roundScore: number | null;
   roundRank: number | null;
+  /** What the home card shows: the last Round played while trades are open, else the current one so far. */
+  latestRound: LatestRound | null;
 }
 
 export interface UserteamList {
@@ -302,6 +316,33 @@ export interface TeamScores {
   globalRank: number | null;
 }
 
+/** A league that is a part of the Global League: the managers of one country, or the teams of one favourite club. */
+export interface RankingLeague {
+  kind: 'country' | 'club';
+  /** The key for links and filters: the country's ISO code or the club's `code`. */
+  code: string;
+  name: string;
+}
+
+/** One of the team's Main leagues, with its rank in it (null until the first completed Turn) over the league's teams. */
+export interface OverviewLeague {
+  kind: 'global' | RankingLeague['kind'];
+  code: string | null;
+  name: string;
+  rank: number | null;
+  total: number;
+}
+
+/** GET /api/userteams/:id/overview: the own team's overview page. */
+export interface TeamOverview {
+  team: { id: number; name: string; saved: boolean; favouriteTeamTag: string | null; crestUrl: string | null };
+  round: LatestRound | null;
+  /** Points of the season's completed Turns. */
+  seasonScore: number;
+  /** Global, then the manager's country (left out when unknown), then the favourite club. */
+  leagues: OverviewLeague[];
+}
+
 /** GET /api/userteam-views/:id: another team at its latest lock. */
 export interface TeamView {
   team: { id: number; name: string; ownerName: string; favouriteTeamTag: string | null; crestUrl: string | null; seasonScore: number; globalRank: number | null };
@@ -329,6 +370,8 @@ export interface RankingRow {
 /** GET /api/public/rankings. */
 export interface Rankings {
   scope: 'season' | 'round';
+  /** The league asked for (ranks are inside it); null: the Global League. */
+  league: RankingLeague | null;
   round: { number: number; name: string; provisional: boolean } | null;
   /** Rounds that have ranks (the Round picker). */
   rounds: { number: number; name: string }[];

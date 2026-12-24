@@ -5,9 +5,10 @@ import { prisma } from '../db.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { isSeasonTeam } from '../auth/season.js';
 import { deleteDraft } from '../game/drafts.js';
-import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { loadGameSettings } from '../game/settings-routes.js';
-import { AppError, Conflict, Validation } from '../lib/errors.js';
+import { invalidate } from '../lib/cache.js';
+import { AppError, Conflict, NotFound, Validation } from '../lib/errors.js';
 import { isUniqueError } from '../lib/http.js';
 import { effectiveStatus } from '../engine/status.js';
 import { evaluate, formationOf, isLockedStatus, type Draft, type Evaluation, type TeamError } from '../shared/team-rules.js';
@@ -18,6 +19,12 @@ import { buildContext, findOwnTeam, isSaved, lateJoin, teamSetup, type RoundBase
 export const CREATE_CLOSED = 'You can create a team when trades open.';
 /** No team changes of any kind while games are on or their scores are being checked. */
 export const LOCKED = 'The game is locked: no changes until this Turn\'s scores are verified.';
+
+/** A team can be deleted only while trades are open: no Turn of the Round is locked then. */
+export const DELETE_CLOSED = 'You can delete a team when trades are open.';
+
+/** Deletes wait for each other: each one moves the Global League ranks below it up by one (src/engine/tick.ts has key 1). */
+const DELETE_LOCK_KEY = 4_627_002;
 
 /** 400 with the rule codes, so the page can show the sentence and mark the slot. */
 export class RuleError extends AppError {
@@ -42,7 +49,7 @@ export async function createTeam(userId: number, body: { name: string; favourite
   if (effectiveStatus(settings) !== 'TRADES_OPEN') throw new Conflict(CREATE_CLOSED);
   if (!(await isSeasonTeam(body.favouriteTeamCode))) throw new Validation({ favouriteTeamCode: ['Pick your favourite team.'] });
   const mine = await prisma.userteam.findMany({
-    where: { userId, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode },
+    where: { ...ACTIVE_TEAM, userId, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode },
     select: { teamNumber: true },
   });
   const free = [1, 2].find((n) => !mine.some((t) => t.teamNumber === n));
@@ -50,7 +57,7 @@ export async function createTeam(userId: number, body: { name: string; favourite
   const { budget } = await lateJoin(settings);
   const nameKey = teamNameKey(body.name);
   const nameTaken = async () =>
-    (await prisma.userteam.findFirst({ where: { competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, nameKey }, select: { id: true } })) !== null;
+    (await prisma.userteam.findFirst({ where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, nameKey }, select: { id: true } })) !== null;
   if (await nameTaken()) throw new Validation({ name: ['This name is taken. Try another one.'] });
   try {
     const team = await prisma.userteam.create({
@@ -77,6 +84,46 @@ export async function createTeam(userId: number, body: { name: string; favourite
   }
 }
 
+/**
+ * The game's status and current Turn inside a transaction. The row is read FOR SHARE, so a status change waits for the
+ * transaction; `lock_reached` is the exact-second lock, which may come before the ticker has written it.
+ */
+async function currentWindow(tx: Prisma.TransactionClient) {
+  const [current] = await tx.$queryRaw<{ status: string; current_round_id: number | null; current_turn_id: number | null; lock_reached: boolean }[]>`
+    SELECT s.status, s.current_round_id, s.current_turn_id, coalesce(t.lock_at <= now(), false) AS lock_reached
+      FROM game_settings s LEFT JOIN turns t ON t.id = s.current_turn_id
+     WHERE s.competition = ${DEFAULT_COMPETITION}
+       FOR SHARE OF s`;
+  return current;
+}
+
+/**
+ * "Delete team": the team is deactivated (Chris, 2026-12-24). Its row and history stay, no page shows it, its name and
+ * place are free, and the teams ranked below it in the Global League move up. `confirm` is the name as typed.
+ */
+export async function deactivateTeam(userId: number, teamId: number, confirm: string): Promise<void> {
+  const team = await findOwnTeam(userId, teamId);
+  if (effectiveStatus(await loadGameSettings()) !== 'TRADES_OPEN') throw new Conflict(DELETE_CLOSED);
+  if (confirm !== team.name) throw new Validation({ confirm: ['The name does not match.'] });
+
+  await prisma.$transaction(async (tx) => {
+    const current = await currentWindow(tx);
+    if (!current || current.status !== 'TRADES_OPEN' || current.lock_reached) throw new Conflict(DELETE_CLOSED);
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DELETE_LOCK_KEY}::bigint)`;
+    // Read again under the lock: another delete may have moved this team up.
+    const now = await tx.userteam.findFirst({ where: { id: team.id, userId, ...ACTIVE_TEAM }, select: { globalRank: true } });
+    if (!now) throw new NotFound('Team not found.');
+    await tx.userteam.update({ where: { id: team.id }, data: { deactivatedAt: new Date(), globalRank: null } });
+    if (now.globalRank !== null) {
+      await tx.userteam.updateMany({
+        where: { ...ACTIVE_TEAM, competition: team.competition, seasonCode: team.seasonCode, globalRank: { gt: now.globalRank } },
+        data: { globalRank: { decrement: 1 } },
+      });
+    }
+  });
+  await Promise.all([deleteDraft(team.id), invalidate('rank:'), invalidate('market:')]);
+}
+
 /** Saves a complete, valid team: checked again here, then written in one transaction. */
 export async function saveTeam(userId: number, teamId: number, draft: Draft): Promise<{ version: number; evaluation: Evaluation }> {
   const team = await findOwnTeam(userId, teamId);
@@ -97,13 +144,8 @@ export async function saveTeam(userId: number, teamId: number, draft: Draft): Pr
   const now = new Date();
 
   await prisma.$transaction(async (tx) => {
-    // The status checked above still holds: the row is read FOR SHARE, so a status change waits for this save,
-    // and the current Turn's lock time hasn't been reached in the meantime (the exact-second lock).
-    const [current] = await tx.$queryRaw<{ status: string; current_round_id: number | null; current_turn_id: number | null; lock_reached: boolean }[]>`
-      SELECT s.status, s.current_round_id, s.current_turn_id, coalesce(t.lock_at <= now(), false) AS lock_reached
-        FROM game_settings s LEFT JOIN turns t ON t.id = s.current_turn_id
-       WHERE s.competition = ${DEFAULT_COMPETITION}
-         FOR SHARE OF s`;
+    // The status checked above still holds.
+    const current = await currentWindow(tx);
     if (
       !current ||
       current.lock_reached ||
@@ -114,9 +156,9 @@ export async function saveTeam(userId: number, teamId: number, draft: Draft): Pr
       throw new Conflict('The game status changed while you were saving. Check your team and save again.');
     }
 
-    // Optimistic lock: a save from another device in between bumps the version first.
+    // Optimistic lock: a save from another device in between bumps the version first (or the team was deleted there).
     const { count } = await tx.userteam.updateMany({
-      where: { id: team.id, version: team.version },
+      where: { id: team.id, version: team.version, ...ACTIVE_TEAM },
       data: {
         version: { increment: 1 },
         bank: new Prisma.Decimal(evaluation.bank.toFixed(1)),

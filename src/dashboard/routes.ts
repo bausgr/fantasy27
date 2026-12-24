@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
-import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { seasonCode } from '../lib/http.js';
 
 /** GET /api/seasons and GET /api/dashboard. */
@@ -75,8 +75,8 @@ dashboardRouter.get('/dashboard', async (req, res) => {
     gameState(season),
     scoreMismatches(season),
     prisma.contactMessage.count({ where: { status: 'NEW' } }),
-    prisma.userteam.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: season } }),
-    prisma.userteam.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null } } }),
+    prisma.userteam.count({ where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: season } }),
+    prisma.userteam.count({ where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null } } }),
   ]);
 
   res.json({
