@@ -229,24 +229,29 @@ const gameCodeParam = z.string().trim().min(1).max(30);
 
 /**
  * Moves a game to this Turn (e.g. a postponed game). The assignment is locked, so the Build job keeps it.
- * The game must be in the same season as the Turn's Round.
+ * The game must be in the same season as the Turn's Round. Never into or out of a completed Turn: its scores,
+ * statistics and prices were computed from its games.
  */
 turnsRouter.put('/:id/games/:gameCode', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   const gameCode = gameCodeParam.safeParse(req.params.gameCode);
   if (!id.success || !gameCode.success) throw new NotFound('Turn or game not found.');
-  const [turn, game] = await Promise.all([
-    prisma.turn.findUnique({ where: { id: id.data }, select: { id: true, competition: true, round: { select: { seasonCode: true } } } }),
+  const [turn, game, current] = await Promise.all([
+    prisma.turn.findUnique({ where: { id: id.data }, select: { id: true, competition: true, status: true, round: { select: { seasonCode: true } } } }),
     prisma.elgGame.findUnique({ where: { gameCode: gameCode.data }, select: { seasonCode: true } }),
+    prisma.turnGame.findUnique({ where: { gameCode: gameCode.data }, select: { turn: { select: { status: true } } } }),
   ]);
   if (!turn) throw new NotFound('Turn not found.');
   if (!game) throw new NotFound('Game not found.');
   if (game.seasonCode !== turn.round.seasonCode) throw new Validation({ turnId: ['Choose a Turn of the game’s season.'] });
+  if (current?.turn.status === 'COMPLETED') throw new Conflict('This game\'s Turn is completed: the game can\'t move any more.');
+  if (turn.status === 'COMPLETED') throw new Conflict('This Turn is completed: no game can be added to it.');
   await prisma.turnGame.upsert({
     where: { gameCode: gameCode.data },
     create: { gameCode: gameCode.data, turnId: turn.id, competition: turn.competition, locked: true },
     update: { turnId: turn.id, locked: true },
   });
+  await invalidate('live:');
   res.json(await prisma.turn.findUnique({ where: { id: turn.id }, include: turnInclude }));
 });
 

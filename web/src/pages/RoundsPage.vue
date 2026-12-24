@@ -245,7 +245,7 @@ async function setOutcome(row: TurnGameRow, event: Event) {
                   <option v-for="o in OUTCOMES" :key="o" :value="o">{{ OUTCOME_LABEL[o] }}</option>
                 </select>
                 <button v-if="row.locked" type="button" class="text-sm font-medium text-slate-700 hover:underline" @click="unlock(`/api/turns/games/${encodeURIComponent(row.gameCode)}/unlock`, gameLabel(row))">Unlock</button>
-                <button type="button" class="text-sm font-medium text-brand-700 hover:underline" @click="askMove(row.gameCode, gameLabel(row), turn.id)">Move</button>
+                <button v-if="turn.status !== 'COMPLETED'" type="button" class="text-sm font-medium text-brand-700 hover:underline" @click="askMove(row.gameCode, gameLabel(row), turn.id)">Move</button>
               </span>
             </li>
             <li v-if="!turn.games.length" class="px-4 py-3 text-slate-600">No games.</li>
@@ -310,8 +310,8 @@ async function setOutcome(row: TurnGameRow, event: Event) {
       <template #default="{ id, invalid, describedBy }">
         <select :id="id" v-model="targetTurnId" class="field" :aria-invalid="invalid || undefined" :aria-describedby="describedBy">
           <option value="" disabled>Choose a Turn</option>
-          <option v-for="{ round, turn } in allTurns" :key="turn.id" :value="String(turn.id)" :disabled="turn.id === moving?.fromTurnId">
-            {{ round.name }} · T{{ turn.number }} · {{ formatDate(turn.gameDate) }}
+          <option v-for="{ round, turn } in allTurns" :key="turn.id" :value="String(turn.id)" :disabled="turn.id === moving?.fromTurnId || turn.status === 'COMPLETED'">
+            {{ round.name }} · T{{ turn.number }} · {{ formatDate(turn.gameDate) }}{{ turn.status === 'COMPLETED' ? ' · completed' : '' }}
           </option>
         </select>
       </template>

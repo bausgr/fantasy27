@@ -403,6 +403,24 @@ describe('game settings', () => {
     expect((await errorBody(res)).fields?.currentTurnId).toEqual(['Choose a Turn of the current Round.']);
   });
 
+  it('refuses a completed Turn as the new current one, but not one that is already current', async () => {
+    mocked('gameSettings').findUnique.mockResolvedValue({ seasonCode: 'E2026', currentRoundId: 2, currentTurnId: 6, status: 'TRADES_OPEN' });
+    mocked('gameSettings').upsert.mockResolvedValue({});
+    mocked('round').findUnique.mockResolvedValue({ seasonCode: 'E2026' });
+    mocked('turn').findUnique.mockResolvedValue({ roundId: 2, status: 'COMPLETED', round: { seasonCode: 'E2026' } });
+    const back = await call('PATCH', '/api/game-settings', { currentTurnId: 5 });
+    expect(back.status).toBe(400);
+    expect((await errorBody(back)).fields?.currentTurnId).toEqual(['This Turn is completed. Choose another one.']);
+    expect(mocked('gameSettings').upsert).not.toHaveBeenCalled();
+
+    // After the season's last Turn the completed Turn stays the current one: other fields can still be saved.
+    // The route reads the stored row once, then answers with the settings read again (none here: the defaults).
+    mocked('gameSettings').findUnique
+      .mockResolvedValueOnce({ seasonCode: 'E2026', currentRoundId: 2, currentTurnId: 6, status: 'TRADES_OPEN' })
+      .mockResolvedValue(null);
+    expect((await call('PATCH', '/api/game-settings', { sponsorText: 'Sponsor' })).status).toBe(200);
+  });
+
   it("refuses a current Round outside the game's season, also when only the season changes", async () => {
     mocked('gameSettings').findUnique.mockResolvedValue(null);
     mocked('round').findUnique.mockResolvedValue({ seasonCode: 'E2025' });
@@ -466,6 +484,27 @@ describe('rounds, turns and jobs', () => {
     mocked('turnGame').upsert.mockResolvedValue({});
     expect((await call('PUT', '/api/turns/4/games/E2026_1')).status).toBe(200);
     expect(mocked('turnGame').upsert.mock.calls[0]![0]).toMatchObject({ update: { turnId: 4, locked: true } });
+  });
+
+  it.each([
+    ['into', { target: 'COMPLETED', source: 'UPCOMING' }, /no game can be added/],
+    ['out of', { target: 'UPCOMING', source: 'COMPLETED' }, /can't move any more/],
+  ])('refuses to move a game %s a completed Turn', async (_way, { target, source }, message) => {
+    mocked('turn').findUnique.mockResolvedValue({ id: 4, competition: 'E', status: target, round: { seasonCode: 'E2026' } });
+    mocked('elgGame').findUnique.mockResolvedValue({ seasonCode: 'E2026' });
+    mocked('turnGame').findUnique.mockResolvedValue({ turn: { status: source } });
+    const res = await call('PUT', '/api/turns/4/games/E2026_1');
+    expect(res.status).toBe(409);
+    expect((await errorBody(res)).error).toMatch(message);
+    expect(mocked('turnGame').upsert).not.toHaveBeenCalled();
+  });
+
+  it('still moves a postponed game out of a live Turn', async () => {
+    mocked('turn').findUnique.mockResolvedValue({ id: 4, competition: 'E', status: 'UPCOMING', round: { seasonCode: 'E2026' } });
+    mocked('elgGame').findUnique.mockResolvedValue({ seasonCode: 'E2026' });
+    mocked('turnGame').findUnique.mockResolvedValue({ turn: { status: 'LOCKED' } });
+    mocked('turnGame').upsert.mockResolvedValue({});
+    expect((await call('PUT', '/api/turns/4/games/E2026_1')).status).toBe(200);
   });
 
   it('reads a missing job as 404', async () => {

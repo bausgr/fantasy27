@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { GamePlayer, GameSettings, ImportPreview, Job } from '@/api/types';
+import type { GamePlayer, GameSettings, ImportPreview, Job, RoundsResponse } from '@/api/types';
 import { server } from './setup';
 import { renderApp, signedIn, url } from './helpers';
 
@@ -60,6 +60,69 @@ describe('game settings page', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(patches).toEqual([{ status: 'GAME_LOCKED', seasonCode: 'E2026' }]);
     expect(screen.getByRole('status').textContent).toContain('Status changed to Live games.');
+  });
+
+  it('sends only the changed fields, so a page left open never puts the Round and Turn back', async () => {
+    signedIn();
+    const patches: unknown[] = [];
+    const saved = { exists: true, id: 1, currentRoundId: 3, currentTurnId: 7 };
+    server.use(
+      http.get(url('/api/game-settings'), () => HttpResponse.json(settings(saved))),
+      http.get(url('/api/rounds'), () => HttpResponse.json(rounds)),
+      http.patch(url('/api/game-settings'), async ({ request }) => {
+        patches.push(await request.json());
+        // The game moved on to Turn 2 while the page was open.
+        return HttpResponse.json(settings({ ...saved, currentTurnId: 8, sponsorText: patches.length > 1 ? 'Sponsor' : null }));
+      }),
+    );
+    await renderApp('/settings');
+    const user = userEvent.setup();
+    const save = await screen.findByRole('button', { name: 'Save settings' });
+
+    await user.click(save);
+    expect(screen.getByRole('status').textContent).toContain('Nothing changed.');
+    expect(patches).toEqual([]);
+
+    // A status change while the form holds an edit: the edit stays, the untouched Turn takes its new value.
+    await user.type(screen.getByLabelText(/Sponsor text/), 'Sponsor');
+    await user.click(screen.getByRole('button', { name: 'Set live games' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Change status' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((screen.getByLabelText(/Current Turn/) as HTMLSelectElement).value).toBe('8');
+
+    await user.click(save);
+    await waitFor(() => expect(patches).toEqual([{ status: 'GAME_LOCKED' }, { sponsorText: 'Sponsor' }]));
+  });
+});
+
+const turnOf = (id: number, number: number, status: 'UPCOMING' | 'LOCKED' | 'COMPLETED', gameCode: string) => ({
+  id, roundId: 3, number, gameDate: `2026-12-1${number}`, lockAt: null, status, completedAt: null, locked: false,
+  games: [{ gameCode, locked: false, outcome: 'PLAYED' as const, game: { homeCode: 'OLY', awayCode: 'PAN', tipOffAt: null, played: false, date: `2026-12-1${number}`, confirmedTime: true } }],
+});
+const rounds: RoundsResponse = {
+  season: 'E2026',
+  items: [{
+    id: 3, seasonCode: 'E2026', number: 16, name: 'Round 16', phase: 'RS', unlimitedTrades: false, status: 'IN_PROGRESS', completedAt: null, locked: false,
+    turns: [turnOf(7, 1, 'COMPLETED', 'E2026_1'), turnOf(8, 2, 'UPCOMING', 'E2026_2')],
+  }],
+  unassigned: [],
+};
+
+describe('rounds page', () => {
+  it('moves no game out of a completed Turn or into one', async () => {
+    signedIn();
+    server.use(
+      http.get(url('/api/teams'), () => HttpResponse.json(emptyPage)),
+      http.get(url('/api/rounds'), () => HttpResponse.json(rounds)),
+    );
+    await renderApp('/rounds');
+    const user = userEvent.setup();
+    // Only the game of the open Turn has the button.
+    const move = await screen.findByRole('button', { name: 'Move' });
+    await user.click(move);
+    const dialog = await screen.findByRole('dialog');
+    const completed = within(dialog).getByRole('option', { name: /T1 .* completed/ }) as HTMLOptionElement;
+    expect(completed.disabled).toBe(true);
   });
 });
 
