@@ -526,7 +526,7 @@ describe('Stats page', () => {
     // The name only (the photo fallback shows the position, hidden from screen readers).
     const names = () => within(table).getAllByRole('rowheader').map((th) => th.querySelector('.font-semibold')?.textContent);
     expect(names().slice(0, 3)).toEqual(['A. Coach', 'D. Šarić', 'A. Diallo']); // 15, 15, 14.3
-    expect(screen.getByText('EuroLeague 2026–27, after Round 2.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Stats' })).toBeTruthy();
     expect(screen.getByText('8 players')).toBeTruthy(); // active and priced, the coach too
 
     await user.click(within(table).getByRole('button', { name: /^PTS/ }));
@@ -543,12 +543,54 @@ describe('Stats page', () => {
     // Minutes as mm:ss (1800 and 1700 seconds), the averages after it in whole numbers.
     const heads = within(table).getAllByRole('columnheader').map((th) => th.textContent?.replace(/[↓↑]/, '').trim());
     const cells = [...within(table).getAllByRole('row')[1]!.children].map((td) => td.textContent?.trim());
-    expect(['MIN', 'PTS', 'FG miss', 'FT miss'].map((h) => cells[heads.indexOf(h)])).toEqual(['29:10', '16', '4', '0']);
-    expect(heads.at(-1)).toBe('FT miss');
+    expect(['MIN', 'PTS', 'FGM', 'FTM'].map((h) => cells[heads.indexOf(h)])).toEqual(['29:10', '16', '4', '0']);
+    expect(heads.at(-1)).toBe('FTM');
+
+    // Each title says what it means on hover and on keyboard focus; Esc closes it.
+    await user.hover(within(table).getByRole('button', { name: 'BLKA' }));
+    expect(screen.getByRole('tooltip').textContent?.trim()).toBe('Blocks against');
+    await user.hover(within(table).getByText('RNK'));
+    expect(screen.getByRole('tooltip').textContent?.trim()).toBe('Rank');
+    await user.unhover(within(table).getByText('RNK'));
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    within(table).getByRole('button', { name: 'FGM' }).focus();
+    expect((await screen.findByRole('tooltip')).textContent?.trim()).toBe('Missed shots');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).toBeNull();
 
     await user.click(within(table).getByRole('button', { name: 'D. Šarić' }));
     expect(await screen.findByRole('heading', { name: 'Dario Šarić' })).toBeTruthy();
     await waitFor(() => expect(cards).toBe(1));
+  });
+
+  it('pages through the players, 50 at a time', async () => {
+    const data = season();
+    const extra = Array.from({ length: 112 }, (_, i) => player(1000 + i, `EXTRA${i}`, 'TEST', 'G', 'AAA', 5));
+    serveStats({ ...data, players: [...data.players, ...extra] }); // 8 listed before, 120 now
+    render(StatsPage, { global: { plugins: [createPinia()] } });
+    const user = userEvent.setup();
+    const table = await screen.findByRole('table', { name: /Player stats/ });
+    const pager = screen.getByRole('navigation', { name: 'Table pages' });
+    const at = () => within(pager).getByText(/Page/).parentElement?.textContent;
+    const ranks = () => within(table).getAllByRole('row').slice(1).map((r) => r.firstElementChild?.textContent);
+    const press = (name: string) => user.click(within(pager).getByRole('button', { name }));
+    expect(at()).toBe('Page 1/ of 3');
+    expect(within(pager).getByRole('button', { name: 'Previous page' }).getAttribute('aria-disabled')).toBe('true');
+
+    await press('Next page');
+    expect(at()).toBe('Page 2/ of 3');
+    expect([ranks()[0], ranks().at(-1)]).toEqual(['51', '100']);
+    await press('Last page');
+    expect([ranks()[0], ranks().at(-1)]).toEqual(['101', '120']);
+    await press('Next page'); // nothing after the last one
+    expect(at()).toBe('Page 3/ of 3');
+
+    await user.click(within(table).getByRole('button', { name: /^PTS/ })); // sorting starts at the top
+    expect(at()).toBe('Page 1/ of 3');
+    await press('Next page');
+    await user.type(screen.getByRole('searchbox', { name: 'Search players' }), 'saric'); // so does a filter
+    expect(ranks()).toEqual(['1']);
+    expect(screen.queryByRole('navigation', { name: 'Table pages' })).toBeNull();
   });
 
   it('shows the Teams charts with table views, and arrow keys switch tabs', async () => {

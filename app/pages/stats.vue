@@ -52,38 +52,27 @@ function onTabKey(e: KeyboardEvent) {
 function open(p: StatsPlayer) {
   card.value = cardPlayer(p, stats.value?.clubs.get(p.club));
 }
-const season = computed(() => {
-  const code = stats.value?.data.season;
-  return code ? `${code.slice(1)}–${String(Number(code.slice(1)) + 1).slice(2)}` : '';
-});
 </script>
 
 <template>
   <div class="mx-auto max-w-[1400px] px-4 md:px-6 py-8">
-    <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
-      <div>
-        <h1 class="display font-bold text-4xl md:text-5xl leading-none">Stats</h1>
-        <p class="text-(--muted) mt-2 min-h-6">
-          <template v-if="stats?.lastRound">EuroLeague {{ season }}, after Round {{ stats.lastRound }}.</template>
-          <template v-else-if="stats">EuroLeague {{ season }}. No games played yet.</template>
-        </p>
-      </div>
-      <div role="tablist" aria-label="Stats views" class="flex gap-1" @keydown="onTabKey">
-        <button
-          v-for="t in TABS"
-          :id="`tab-${t.key}`"
-          :key="t.key"
-          type="button"
-          role="tab"
-          aria-controls="stats-panel"
-          :aria-selected="tab === t.key"
-          :tabindex="tab === t.key ? 0 : -1"
-          class="chip tag px-5 !min-h-11 display text-lg"
-          @click="select(t.key)"
-        >
-          {{ t.label }}
-        </button>
-      </div>
+    <!-- For screen readers only: the menu already shows where you are. -->
+    <h1 class="sr-only">Stats</h1>
+    <div role="tablist" aria-label="Stats views" class="flex gap-1 mb-5" @keydown="onTabKey">
+      <button
+        v-for="t in TABS"
+        :id="`tab-${t.key}`"
+        :key="t.key"
+        type="button"
+        role="tab"
+        aria-controls="stats-panel"
+        :aria-selected="tab === t.key"
+        :tabindex="tab === t.key ? 0 : -1"
+        class="chip tag px-5 !min-h-11 display text-lg"
+        @click="select(t.key)"
+      >
+        {{ t.label }}
+      </button>
     </div>
 
     <div id="stats-panel" role="tabpanel" :aria-labelledby="`tab-${tab}`">
