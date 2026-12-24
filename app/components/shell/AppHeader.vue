@@ -8,7 +8,8 @@ import { isHttpUrl } from '~/utils/game';
 
 const { state, refresh } = useGameState();
 const route = useRoute();
-const onTeamPage = computed(() => /^\/team\/[^/]+\/?$/.test(route.path));
+/** The overview and the roster show the game status themselves. */
+const onTeamPage = computed(() => /^\/team\/[^/]+(\/roster)?\/?$/.test(route.path));
 </script>
 
 <template>

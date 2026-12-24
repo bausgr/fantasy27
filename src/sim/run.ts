@@ -10,7 +10,7 @@ import { clearEngineCaches, completeTurn, lockTurn, type CompletionResult } from
 import { resetSeason } from '../engine/reset.js';
 import { seasonClubs } from '../engine/sync-routes.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
-import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import type { JobReport, JobRun } from '../jobs/runner.js';
 import { emptyDraft, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
@@ -219,7 +219,7 @@ export async function runSimulation(db: Db, api: EuroleagueApi, options: SimOpti
   if (paused && !options.restart) throw new Error(pausedMessage(paused));
   const manualIds = [...new Set(options.manual ?? [])];
   const manual = await db.userteam.findMany({
-    where: { id: { in: manualIds }, competition: DEFAULT_COMPETITION, seasonCode: season },
+    where: { ...ACTIVE_TEAM, id: { in: manualIds }, competition: DEFAULT_COMPETITION, seasonCode: season },
     orderBy: { id: 'asc' },
     select: { id: true, name: true },
   });
@@ -560,7 +560,7 @@ async function makeMoves(play: Play, status: TeamStatus, turn: TurnRow, managers
   const form = await loadForm(db, season, market);
   const soFar = status === 'TRADES_OPEN' ? new Map<number, number>() : await loadRoundPoints(db, turn.roundId);
   const teams = await db.userteam.findMany({
-    where: { competition: DEFAULT_COMPETITION, seasonCode: season, userId: { in: managers.users }, id: { notIn: play.manual.map((t) => t.id) } },
+    where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: season, userId: { in: managers.users }, id: { notIn: play.manual.map((t) => t.id) } },
     orderBy: { id: 'asc' },
     select: { id: true, userId: true, name: true },
   });
@@ -616,7 +616,7 @@ async function teamsOverClubLimit(db: Db, season: string, maxPerClub: number): P
     SELECT count(DISTINCT x.userteam_id)::int AS n FROM (
       SELECT us.userteam_id
         FROM userteam_slots us JOIN players p ON p.id = us.player_id JOIN userteams u ON u.id = us.userteam_id
-       WHERE p.position <> 'HC' AND u.competition = ${DEFAULT_COMPETITION} AND u.season_code = ${season}
+       WHERE p.position <> 'HC' AND u.competition = ${DEFAULT_COMPETITION} AND u.season_code = ${season} AND u.deactivated_at IS NULL
        GROUP BY us.userteam_id, p.team_code
       HAVING count(*) > ${maxPerClub}) x`;
   return row?.n ?? 0;

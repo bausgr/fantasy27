@@ -147,3 +147,13 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 /* Phase 6: rankings. */
 .rank-me { background: linear-gradient(90deg, rgba(255, 122, 26, 0.16), rgba(255, 122, 26, 0) 60%); box-shadow: inset 3px 0 0 var(--orange); }
 .medal-1 { color: #f2c14e; } .medal-2 { color: #d9d4cc; } .medal-3 { color: #e0915a; }
+
+/* 2026-12-24, from the app (app/assets/css/main.css): brighter court and sidebar. */
+.court-warm {
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 178, 102, 0.16), transparent 65%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 48px),
+    linear-gradient(180deg, #6b4526, #4a2f1b);
+}
+.sidebar { --muted: #dccbbb; --line: #6b4930; background: linear-gradient(180deg, #543620, #3f2818 55%, #2d1c0e); }
+.field[aria-invalid='true'] { border-color: var(--bad); }

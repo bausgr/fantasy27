@@ -10,12 +10,14 @@ import LockBadge from '@/components/LockBadge.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useSubmit } from '@/composables/useSubmit';
+import { useClubTag } from '@/composables/useTeams';
 import { formatDate, seasonLabel, toDateInput } from '@/lib/format';
 import { browserTimeZone, formatTipOff, fromDateTimeLocal, OUTCOME_LABEL, PHASE_LABEL, ROUND_STATUS_LABEL, toDateTimeLocal, TURN_STATUS_LABEL } from '@/lib/game';
 import { useSeasonStore } from '@/stores/season';
 import { useToastStore } from '@/stores/toast';
 
 const toast = useToastStore();
+const clubTag = useClubTag();
 const season = useSeasonStore();
 const data = ref<RoundsResponse | null>(null);
 const loadError = ref<string | null>(null);
@@ -32,7 +34,7 @@ async function load() {
 onMounted(load);
 
 const allTurns = computed(() => (data.value?.items ?? []).flatMap((round) => round.turns.map((turn) => ({ round, turn }))));
-const teamsOf = (game: { homeCode: string; awayCode: string }) => `${game.homeCode} – ${game.awayCode}`;
+const teamsOf = (game: { homeCode: string; awayCode: string }) => `${clubTag(game.homeCode)} – ${clubTag(game.awayCode)}`;
 
 // Build job
 const build = useSubmit();

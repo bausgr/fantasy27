@@ -96,6 +96,7 @@ describe('home hero', () => {
       globalRank: null,
       roundScore: null,
       roundRank: null,
+      latestRound: null,
     });
     server.use(
       http.get(url('/api/userteams'), async () => {
@@ -116,7 +117,7 @@ describe('home hero', () => {
     server.use(
       http.get(url('/api/userteams'), () =>
         HttpResponse.json({
-          items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null }],
+          items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, latestRound: null }],
           maxTeams: 2,
           newTeamBudget: 104.5,
           roundsPlayed: 0,

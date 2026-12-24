@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { api } from '@/api/client';
 import type { ImportPreview } from '@/api/types';
 import { useSubmit } from '@/composables/useSubmit';
+import { useClubTag } from '@/composables/useTeams';
 import { credits } from '@/lib/game';
 import FormField from './FormField.vue';
 import FormMessage from './FormMessage.vue';
@@ -18,6 +19,7 @@ const csv = ref('');
 const preview = ref<ImportPreview | null>(null);
 const onlyChanges = ref(true);
 const request = useSubmit();
+const clubTag = useClubTag();
 
 watch(open, (value) => {
   if (!value) return;
@@ -104,7 +106,7 @@ async function run(confirm: boolean) {
             <tr v-for="row in rows" :key="row.playerId">
               <td class="td text-slate-500">{{ row.line }}</td>
               <td class="td font-medium text-slate-900">{{ row.name }} <span class="font-mono text-xs text-slate-500">{{ row.playerCode }}</span></td>
-              <td class="td">{{ row.teamCode }}</td>
+              <td class="td">{{ clubTag(row.teamCode) }}</td>
               <td class="td text-right">{{ credits(row.current) }}</td>
               <td class="td text-right font-semibold" :class="row.changed ? 'text-brand-700' : 'text-slate-600'">{{ credits(row.next) }}</td>
             </tr>

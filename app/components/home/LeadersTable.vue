@@ -9,8 +9,8 @@ const id = useId();
 
 <template>
   <section :aria-labelledby="id" class="slab min-w-0">
-    <h3 :id="id" class="display font-bold text-xl px-4 pt-3 pb-2">
-      {{ title }} <span v-if="subtitle" class="text-sm font-normal text-(--muted) font-[Barlow]">{{ subtitle }}</span>
+    <h3 :id="id" class="display font-bold text-xl uppercase px-4 pt-3 pb-2">
+      {{ title }} <span v-if="subtitle" class="text-sm font-normal normal-case text-(--muted) font-[Barlow]">{{ subtitle }}</span>
     </h3>
     <table v-if="items.length" class="w-full text-sm table-fixed">
       <colgroup><col /><col class="w-20" /></colgroup>

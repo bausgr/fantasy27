@@ -42,6 +42,13 @@ body {
   padding-right: 18px;
 }
 .slab { background: var(--panel); border: 1px solid var(--line); }
+/* Home's team boxes: dark on cream while pointed at or focused. The variables carry the colours to everything inside;
+   the darker orange keeps its contrast on cream, the focus ring stays bright on the court. Touch screens have no hover. */
+.team-box { transition: background-color 150ms ease-out, border-color 150ms ease-out; }
+.team-box:focus-visible { --text: #140e0a; --muted: #5c4a3d; --orange: #b34700; background: #e6d8c9; border-color: #e6d8c9; color: #140e0a; outline-color: #ff7a1a; }
+@media (hover: hover) {
+  .team-box:hover { --text: #140e0a; --muted: #5c4a3d; --orange: #b34700; background: #e6d8c9; border-color: #e6d8c9; color: #140e0a; }
+}
 
 /* Parquet court. */
 .court {
@@ -155,6 +162,10 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
     0%, 100% { transform: none; }
     50% { transform: translateY(-6px); }
   }
+  /* The arrow of a pointed-at or focused team box glides right and back without end. */
+  .team-box:focus-visible .team-box-arrow { animation: arrow-glide 700ms ease-in-out infinite alternate; }
+  @media (hover: hover) { .team-box:hover .team-box-arrow { animation: arrow-glide 700ms ease-in-out infinite alternate; } }
+  @keyframes arrow-glide { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
   /* Phase 6: only the status-strip dot pulses (one animated element per view): it grows and brightens, then shrinks and fades. */
   .live-dot.pulse { animation: live-pulse 1.8s cubic-bezier(.45,0,.55,1) infinite; }
   @keyframes live-pulse {
@@ -177,7 +188,9 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 /* Fire icon #8a1308 on the gold #e6a623: about 4.5:1 (WCAG 1.4.11 needs 3:1 for a meaningful graphic). */
 .hot.sm { width: 18px; height: 18px; box-shadow: none; }
 .venue { display: inline-flex; align-items: center; gap: 0.2rem; }
-.rank-me { background: linear-gradient(90deg, rgba(255, 122, 26, 0.16), rgba(255, 122, 26, 0) 60%); box-shadow: inset 3px 0 0 var(--orange); }
+/* The player's own teams: a brighter brown than the other rows, with lighter muted text to match. */
+.rank-me { --muted: #cdbba9; background: #4a2f1c; box-shadow: inset 3px 0 0 var(--orange); }
+tr.rank-me:hover { background: #523420; }
 .medal-1 { color: #f2c14e; } .medal-2 { color: #d9d4cc; } .medal-3 { color: #e0915a; }
 dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(20rem, 100vw); max-width: none; }
 

@@ -47,6 +47,11 @@ export default defineNuxtConfig({
     },
   },
 
+  // Country flags (/flags/gr.svg) from the flag-icons package, on our own origin.
+  nitro: {
+    publicAssets: [{ baseURL: 'flags', dir: fileURLToPath(new URL('./node_modules/flag-icons/flags/4x3', import.meta.url)), maxAge: 60 * 60 * 24 * 7 }],
+  },
+
   routeRules: {
     // Signed-in pages: the refresh cookie (path /api/auth) never reaches a page request, so they render in the browser.
     '/account': { ssr: false },

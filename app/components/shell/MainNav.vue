@@ -5,6 +5,7 @@ import NavIcon from './NavIcon.vue';
 import CreateTeamLink from '~/components/CreateTeamLink.vue';
 import { useUserteamsStore } from '~/stores/userteams';
 import { isCurrent, MAIN_NAV } from '~/utils/nav';
+import { teamPath } from '~/utils/team';
 
 defineProps<{ current: string; signedIn: boolean }>();
 // The nav renders twice (sidebar and phone drawer), so the heading id must be unique per copy.
@@ -26,7 +27,7 @@ const linkClass = (active: boolean) =>
   <p :id="classicId" class="px-4 mt-6 mb-1 text-xs font-bold uppercase tracking-wider text-(--muted)">Classic fantasy</p>
   <ul class="grid gap-0.5" :aria-labelledby="classicId">
     <li v-for="t in signedIn ? userteams.teams : []" :key="t.id">
-      <NuxtLink :to="`/team/${t.id}`" :class="linkClass(isCurrent(current, `/team/${t.id}`))" :aria-current="isCurrent(current, `/team/${t.id}`) ? 'page' : undefined">
+      <NuxtLink :to="teamPath(t)" :class="linkClass(isCurrent(current, `/team/${t.id}`))" :aria-current="isCurrent(current, `/team/${t.id}`) ? 'page' : undefined">
         <NavIcon name="team" :size="20" />{{ t.name }}
       </NuxtLink>
     </li>

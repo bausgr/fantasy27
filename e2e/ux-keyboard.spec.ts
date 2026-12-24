@@ -55,6 +55,19 @@ test('team builder: player card dialog by keyboard @desktop-only', async ({ page
   // team.spec runs first and saves this team (running this file alone fails here).
   await page.getByRole('link', { name: /E2E Fast Break/ }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'E2E Fast Break' })).toBeVisible();
+
+  // The overview: the pencil's dialog opens and closes by keyboard and gives the focus back.
+  const pencil = page.getByRole('button', { name: 'Edit team: name, delete' });
+  await pencil.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Edit team' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(pencil).toBeFocused();
+  expect.soft(await invisibleFocus(page), 'team overview stops without a visible focus').toEqual([]);
+
+  await page.getByRole('link', { name: 'Manage team' }).click();
+  await expect(page).toHaveURL(/\/roster$/);
   const open = page.getByRole('button', { name: /^Open .+ player card$/ }).first();
   await expect(open).toBeVisible();
   await open.focus();

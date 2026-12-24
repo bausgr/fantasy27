@@ -91,7 +91,7 @@ const cards = computed(() => {
       </dl>
       <p v-if="!view.turn" class="text-(--muted)">This team has no locked lineup yet. It shows here once the next Turn locks.</p>
 
-      <!-- The own team page's court and reserves (pages/team/[teamId].vue): keep the two alike. -->
+      <!-- The own team page's court and reserves (pages/team/[teamId]/roster.vue): keep the two alike. -->
       <section v-if="view.slots.length" aria-labelledby="tv-court" class="min-w-0">
         <h2 id="tv-court" class="sr-only">Starting five</h2>
         <div class="court court-warm border border-(--line) h-[440px] sm:h-[520px]">

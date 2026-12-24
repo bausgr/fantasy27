@@ -19,6 +19,9 @@ export const COUNTRY_CODES = [
 
 export type CountryCode = (typeof COUNTRY_CODES)[number];
 
+/** "GR" → "Greece". */
+export const countryName = (code: string, locale = 'en'): string => new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code;
+
 /** [code, English name] pairs sorted by name, for a select. */
 export function countryOptions(locale = 'en'): Array<[CountryCode, string]> {
   const names = new Intl.DisplayNames([locale], { type: 'region' });

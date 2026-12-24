@@ -1,10 +1,13 @@
 // Create a team, Random team, Save, reload: the saved team comes back. Then the public views. Desktop only.
-import { expect, test } from '@playwright/test';
+import { expect, test, type BrowserContext } from '@playwright/test';
 import { E2E_PLAYER } from './accounts.js';
 import { checkA11y, hydrated, signInPlayer, watchErrors } from './helpers.js';
 
 // The look-alike test needs the team the first test saves: run them in order, and skip the second if the first fails.
 test.describe.configure({ mode: 'serial' });
+
+// The first test's session, reused by the second: the whole run shares one address and its sign-in limit.
+let session: Awaited<ReturnType<BrowserContext['cookies']>> = [];
 
 test('create, fill and save a team; it survives a reload @desktop-only', async ({ page }, testInfo) => {
   const noErrors = watchErrors(page);
@@ -18,7 +21,7 @@ test('create, fill and save a team; it survives a reload @desktop-only', async (
   await page.getByLabel('Team name').fill('E2E Fast Break');
   await page.getByRole('combobox', { name: 'Favourite team' }).selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Next: pick your players' }).click();
-  await expect(page).toHaveURL(/\/team\/\d+/);
+  await expect(page).toHaveURL(/\/team\/\d+\/roster$/);
   await expect(page.getByRole('heading', { level: 1, name: 'E2E Fast Break' })).toBeVisible();
 
   const save = page.getByRole('button', { name: 'Save team' });
@@ -51,7 +54,58 @@ test('create, fill and save a team; it survives a reload @desktop-only', async (
   await page.goto('/team');
   await expect(page.getByRole('link', { name: /E2E Fast Break/ }).first()).toBeVisible();
   await checkA11y(page, testInfo, 'my-teams');
+
+  // The team link opens the overview; Manage team goes on to the roster, and back.
+  await page.getByRole('link', { name: /E2E Fast Break/ }).first().click();
+  await expect(page).toHaveURL(/\/team\/\d+$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'E2E Fast Break' })).toBeVisible();
+  const leagues = page.getByRole('region', { name: 'Main leagues' });
+  await expect(leagues.getByRole('link')).toHaveCount(3);
+  await checkA11y(page, testInfo, 'team-overview');
+  await page.getByRole('link', { name: 'Manage team' }).click();
+  await expect(page).toHaveURL(/\/roster$/);
+  await page.getByRole('link', { name: 'Team overview' }).click();
+  await expect(page).toHaveURL(/\/team\/\d+$/);
+
+  await leagues.getByRole('link', { name: /Greece/ }).click();
+  await expect(page).toHaveURL(/\/rankings\?country=GR$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Greece' })).toBeVisible();
+  await checkA11y(page, testInfo, 'rankings-country');
   noErrors();
+  session = await page.context().cookies();
+});
+
+test('a second team can be renamed and deleted; its place is free again @desktop-only', async ({ page }, testInfo) => {
+  await page.context().addCookies(session);
+  await page.goto('/create-team');
+  await hydrated(page);
+  await page.getByLabel('Team name').fill('E2E Second');
+  await page.getByRole('combobox', { name: 'Favourite team' }).selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Next: pick your players' }).click();
+  await expect(page).toHaveURL(/\/roster$/);
+  await page.getByRole('link', { name: 'Team overview' }).click();
+  await expect(page.getByText('Pick your players')).toBeVisible();
+
+  const edit = page.getByRole('button', { name: 'Edit team: name, delete' });
+  await edit.click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Team name').fill('E2E Renamed');
+  await dialog.getByRole('button', { name: 'Save name' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'E2E Renamed' })).toBeVisible();
+
+  await edit.click();
+  await checkA11y(page, testInfo, 'edit-team-dialog');
+  await dialog.getByRole('button', { name: 'Delete team' }).click();
+  await checkA11y(page, testInfo, 'delete-team-dialog');
+  await dialog.getByRole('button', { name: 'Delete team' }).click();
+  await expect(dialog.getByText('The name does not match.')).toBeVisible();
+  await dialog.getByLabel('Type E2E Renamed to confirm').fill('E2E Renamed');
+  await dialog.getByRole('button', { name: 'Delete team' }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.goto('/team');
+  await expect(page.getByRole('link', { name: /E2E Fast Break/ }).first()).toBeVisible();
+  await expect(page.getByText('E2E Renamed')).toHaveCount(0);
 });
 
 test('a team name that only looks like a taken one is refused @desktop-only', async ({ page }) => {

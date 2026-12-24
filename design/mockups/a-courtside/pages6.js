@@ -5,8 +5,11 @@
   const LAST = ['Papadopoulos', 'Georgiou', 'Nikolaidis', 'Petrovic', 'Jovanovic', 'Garcia', 'Fernandez', 'Yilmaz', 'Kaya', 'Kazlauskas', 'Levi', 'Rossi', 'Bianchi', 'Muller', 'Schmidt', 'Dimitriou', 'Antoniou', 'Ivanovic', 'Lopez', 'Demir', 'Cohen', 'Romano', 'Becker', 'Vlachos'];
   const A1 = ['Downtown', 'Fast Break', 'Paint', 'Triple', 'Baseline', 'Corner', 'Full Court', 'Alley', 'Pick and', 'Midrange', 'Hardwood', 'Buzzer', 'Glass', 'Zone', 'Rim', 'Night'];
   const A2 = ['Kings', 'Wolves', 'Snipers', 'Bigs', 'Ballers', 'Hoopers', 'Raiders', 'Eagles', 'Roll', 'Masters', 'Legends', 'Beaters', 'Cleaners', 'Breakers', 'Runners', 'Owls'];
-  const TOTAL = 128431;
-  const ME = { id: 1, rank: 61594, roundRank: 4212 };
+  // ?country=GR or ?club=PAN: the same page for one league, opened from the team overview (2026-12-24).
+  const LQ = new URLSearchParams(location.search);
+  const LEAGUE = LQ.get('country') ? { name: 'Greece', kind: 'Country league' } : LQ.get('club') ? { name: 'Panathinaikos', kind: 'Club league', club: LQ.get('club') } : null;
+  const TOTAL = LEAGUE?.club ? 19204 : LEAGUE ? 31870 : 128431;
+  const ME = { id: 1, rank: LEAGUE?.club ? 9386 : LEAGUE ? 14210 : 61594, roundRank: LEAGUE?.club ? 644 : LEAGUE ? 1031 : 4212 };
   const hash = (n) => { let x = Math.imul(n, 2654435761) >>> 0; x = (x ^ (x >>> 15)) >>> 0; return x; };
 
   /** Deterministic mock team for a given overall position (1-based). */
@@ -19,7 +22,7 @@
       id: 1000 + pos, pos,
       name: `${A1[(h >>> 11) % A1.length]} ${A2[(h >>> 19) % A2.length]}${pos % 3 === 0 ? ` ${(h % 90) + 10}` : ''}`,
       manager: `${first} ${last}`,
-      club: clubs[(h >>> 3) % clubs.length],
+      club: LEAGUE?.club || clubs[(h >>> 3) % clubs.length],
       score: Math.round(total * 10) / 10,
       last: Math.round((150 + (h % 900) / 10) * 10) / 10,
       move: pos <= 3 ? (h % 3) - 1 : (h % 9) - 4,
@@ -67,7 +70,7 @@
           ${tab === 'season' ? `<td class="px-3 py-2 text-right tabular-nums text-(--muted) hidden md:table-cell md:w-28">${fmt1(r.last)}</td>` : ''}
           <td class="pl-1 sm:pl-2 pr-3 sm:pr-4 py-2 text-right num text-xl sm:text-2xl w-[5.4rem] sm:w-28">${r.score.toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</td>
         </tr>`;
-      const me = () => ({ ...mockTeam(F, ME.rank, tab), id: ME.id, name: myName, manager: 'Chris Vasdaris', pos: tab === 'season' ? ME.rank : ME.roundRank, club: 'PAN', score: tab === 'season' ? 1284.5 : 96.4, last: 88.7, move: 212 });
+      const me = () => ({ ...mockTeam(F, ME.rank, tab), id: ME.id, name: myName, manager: 'Chris Vasdaris', pos: tab === 'season' ? ME.rank : ME.roundRank, club: 'PAN', score: tab === 'season' ? 1284.5 : 96.4, last: 96.4, move: 212 });
 
       function draw() {
         const list = rowsFor();
@@ -91,7 +94,7 @@
           <span class="hidden md:block tabular-nums text-(--muted) w-24 text-right">${fmt1(m.last)}</span>
           <span class="num text-xl sm:text-2xl text-right shrink-0">${m.score.toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
         </div>`;
-        $('#rk-sub').textContent = tab === 'season' ? `After Round ${F.lastRound} · ${TOTAL.toLocaleString('en-GB')} teams` : `${roundLabel} · ${(TOTAL - 2310).toLocaleString('en-GB')} teams`;
+        $('#rk-sub').textContent = tab === 'season' ? `${LEAGUE ? `${LEAGUE.kind} · ` : ''}After Round ${F.lastRound} · ${TOTAL.toLocaleString('en-GB')} teams` : `${roundLabel} · ${(TOTAL - 2310).toLocaleString('en-GB')} teams`;
         $('#rk-page').textContent = `${((page - 1) * 50 + 1).toLocaleString('en-GB')}–${(page * 50).toLocaleString('en-GB')} of ${TOTAL.toLocaleString('en-GB')}`;
         $('#rk-prev').disabled = page === 1;
         $('#round-pick').hidden = tab !== 'round';
@@ -102,7 +105,7 @@
       $('#main').innerHTML = `
         <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-8">
           <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
-            <div><h1 class="display font-bold text-4xl md:text-5xl leading-none">Global League</h1>
+            <div>${LEAGUE ? `<a href="${href('rankings.html')}" class="inline-flex items-center gap-1 text-sm text-(--muted) hover:text-(--text) min-h-11">${H.svg('M15 6l-6 6 6 6', 16)}Global League</a>` : ''}<h1 class="display font-bold text-4xl md:text-5xl leading-none">${LEAGUE ? esc(LEAGUE.name) : 'Global League'}</h1>
               <p id="rk-sub" class="text-(--muted) mt-2"></p></div>
             ${S.readOnly ? `<p class="text-sm bg-(--panel-2) px-3 py-2 border-l-4 ${S.live ? 'border-[#ff5c5c]' : 'border-[#f2b53c]'}">${S.live ? 'Games are on. Ranks update when Turn ' + S.turn + ' is completed.' : 'Final scores are being checked. Ranks update when the Turn is completed.'}</p>` : ''}
           </div>

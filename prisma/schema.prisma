@@ -834,10 +834,10 @@ model Userteam {
   competition       String    @default("E")
   seasonCode        String    @map("season_code")
   userId            Int       @map("user_id")
-  /// 1 or 2: at most 2 teams per user and season.
+  /// 1 or 2: at most 2 active teams per user and season.
   teamNumber        Int       @map("team_number")
   name              String
-  /// Lower-case name, unique per season (names are shown in the Global League).
+  /// Lower-case name, unique per season among active teams (names are shown in the Global League).
   nameKey           String    @map("name_key")
   favouriteTeamCode String?   @map("favourite_team_code")
   /// Starting budget including the late-join credits, fixed at creation.
@@ -854,6 +854,8 @@ model Userteam {
   seasonScore       Decimal   @default(0) @map("season_score") @db.Decimal(7, 1)
   /// Global League rank, updated when a Turn is completed; null until the team's first completed Turn.
   globalRank        Int?      @map("global_rank")
+  /// Set when the player deletes the team: the row stays, the app shows it nowhere (ACTIVE_TEAM in src/game/rules.ts).
+  deactivatedAt     DateTime? @map("deactivated_at")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
@@ -864,8 +866,8 @@ model Userteam {
   rounds        UserteamRound[]
   turns         UserteamTurn[]
 
-  @@unique([userId, competition, seasonCode, teamNumber])
-  @@unique([competition, seasonCode, nameKey])
+  @@unique([userId, competition, seasonCode, teamNumber], where: raw("deactivated_at IS NULL"))
+  @@unique([competition, seasonCode, nameKey], where: raw("deactivated_at IS NULL"))
   @@index([competition, seasonCode, globalRank])
   @@map("userteams")
 }

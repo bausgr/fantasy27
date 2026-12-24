@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// My team: opens the first team, or Create team when there is none yet.
+// My team: opens the first team (its overview, or the roster while it was never saved), or Create team when there is none yet.
 import { onMounted } from 'vue';
 import FormAlert from '~/components/FormAlert.vue';
 import { useUserteamsStore } from '~/stores/userteams';
+import { teamPath } from '~/utils/team';
 
 definePageMeta({ layout: 'app', middleware: 'signed-in' });
 useHead({ title: 'My team' });
@@ -12,7 +13,7 @@ onMounted(async () => {
   const list = await store.load(true);
   if (!list) return;
   const first = list.items[0];
-  await navigateTo(first ? `/team/${first.id}` : '/create-team', { replace: true });
+  await navigateTo(first ? teamPath(first) : '/create-team', { replace: true });
 });
 </script>
 

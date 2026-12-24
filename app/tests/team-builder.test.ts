@@ -7,7 +7,7 @@ import { defineComponent, h } from 'vue';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Evaluation, type Position, type Role } from '@shared/team-rules';
 import type { Market, MarketPlayer, TeamScores, UserteamState } from '@shared/userteams';
 import { resetGameState, useGameState } from '~/composables/useGameState';
-import TeamPage from '~/pages/team/[teamId].vue';
+import TeamPage from '~/pages/team/[teamId]/roster.vue';
 import { server, url } from './setup';
 
 const navigateTo = vi.fn(async () => {});
@@ -75,7 +75,7 @@ const evaluation = (over: Partial<Evaluation> = {}): Evaluation => ({ bank: 100,
 
 function state(over: Partial<UserteamState> = {}): UserteamState {
   return {
-    team: { id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 100, value: 100, saved: false, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, budget: 100, version: 0, joinedRoundNumber: null },
+    team: { id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 100, value: 100, saved: false, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, latestRound: null, budget: 100, version: 0, joinedRoundNumber: null },
     saved: emptyDraft(0),
     roundBase: null,
     status: 'TRADES_OPEN',
@@ -98,7 +98,7 @@ function state(over: Partial<UserteamState> = {}): UserteamState {
 function savedState(over: Partial<UserteamState> = {}): UserteamState {
   const saved = fullDraft(3);
   return state({
-    team: { id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 12, value: 100, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, budget: 100, version: 3, joinedRoundNumber: 4 },
+    team: { id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 12, value: 100, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, latestRound: null, budget: 100, version: 3, joinedRoundNumber: 4 },
     saved,
     roundBase: saved,
     tradesLimit: 4,

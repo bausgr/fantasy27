@@ -65,6 +65,21 @@ describe('matchInitialValues', () => {
     expect(byName.unmatched[0]!.reason).toMatch(/No game player with this name/);
   });
 
+  it('takes the TV code as the team too, unless it is another club\'s code', () => {
+    const tagged: MatchCandidate[] = [
+      { ...candidates[0]!, teamTag: 'RMB' },
+      { ...candidates[1]!, teamTag: 'PAN' },
+      { ...candidates[2]!, teamTag: 'PAO' },
+    ];
+    const csv = 'name,team_code,initial_value\nSergio Llull,RMB,9\nKostas Sloukas,PAN,11\nAleksandar Vezenkov,PAN,12';
+    const preview = matchInitialValues(parseInitialValues(csv), tagged);
+    expect(preview.matched.map((m) => [m.playerId, m.teamCode])).toEqual([
+      [1, 'MAD'],
+      [3, 'PAN'],
+    ]);
+    expect(preview.unmatched.map((u) => u.line)).toEqual([4]);
+  });
+
   it('keeps the first row when a player is listed twice', () => {
     const preview = matchInitialValues(parseInitialValues('player_code,initial_value\nP1,9.5\nP1,8'), candidates);
     expect(preview.matched).toHaveLength(1);

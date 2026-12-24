@@ -14,7 +14,7 @@
 // Round 1's is in the past, so the engine locks it at the next tick. EuroLeague data (elg_*) stays, except the
 // live snapshots.
 import type { PrismaClient } from '../generated/prisma/client.js';
-import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 
 export function resetAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.ALLOW_GAME_RESET !== 'true' || env.VERCEL_ENV === 'production') return false;
@@ -71,16 +71,16 @@ export async function resetSeason(db: Db, options: { teams: TeamsMode }): Promis
         UPDATE players SET price = initial_value
          WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season} AND initial_value IS NOT NULL AND price IS DISTINCT FROM initial_value`;
 
+      // Every row, deactivated teams too (they stay deactivated); the counts are the active ones, except for deletes.
       // Teams: deleted (slots, Rounds and Turns cascade), emptied, or kept from Round 1 with no score.
       let teamsDeleted = 0;
-      let teamsEmptied = 0;
       if (options.teams === 'delete') {
         teamsDeleted = await tx.$executeRaw`DELETE FROM userteams WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season}`;
       } else if (options.teams === 'empty') {
         await tx.$executeRaw`
           DELETE FROM userteam_slots
            WHERE userteam_id IN (SELECT id FROM userteams WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season})`;
-        teamsEmptied = await tx.$executeRaw`
+        await tx.$executeRaw`
           UPDATE userteams SET budget = ${settings.budget}, bank = ${settings.budget}, captain_player_id = NULL, formation = '2-2-1',
                  first_saved_at = NULL, joined_round_id = NULL, season_score = 0, global_rank = NULL, version = version + 1,
                  updated_at = now()
@@ -91,7 +91,7 @@ export async function resetSeason(db: Db, options: { teams: TeamsMode }): Promis
                  joined_round_id = CASE WHEN first_saved_at IS NULL THEN NULL ELSE ${first.id}::int END
            WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season}`;
       }
-      const teamsKept = await tx.userteam.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: season } });
+      const teamsKept = await tx.userteam.count({ where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: season } });
 
       await tx.gameSettings.update({
         where: { id: settings.id },
@@ -104,7 +104,7 @@ export async function resetSeason(db: Db, options: { teams: TeamsMode }): Promis
           liveError: null,
         },
       });
-      return { seasonCode: season, roundNumber: first.number, turnNumber: firstTurn.number, teamsDeleted, teamsKept, teamsEmptied, pricesReset };
+      return { seasonCode: season, roundNumber: first.number, turnNumber: firstTurn.number, teamsDeleted, teamsKept, teamsEmptied: options.teams === 'empty' ? teamsKept : 0, pricesReset };
     },
     { timeout: 60_000 },
   );

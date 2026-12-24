@@ -67,7 +67,7 @@ describe('create team', () => {
     await user.type(screen.getByLabelText('Team name'), 'Reds');
     await user.selectOptions(await screen.findByLabelText('Favourite team'), 'OLY');
     await user.click(screen.getByRole('button', { name: 'Next: pick your players' }));
-    await vi.waitFor(() => expect(navigateTo).toHaveBeenCalledWith('/team/12'));
+    await vi.waitFor(() => expect(navigateTo).toHaveBeenCalledWith('/team/12/roster'));
     expect(sent).toEqual({ name: 'Reds', favouriteTeamCode: 'OLY' });
   });
 

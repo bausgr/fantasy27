@@ -33,8 +33,14 @@ export const useUserteamsStore = defineStore('userteams', () => {
     return id;
   }
 
-  async function remove(id: number): Promise<void> {
-    await apiRequest<void>(`/api/userteams/${id}`, { method: 'DELETE' });
+  async function rename(id: number, name: string): Promise<void> {
+    await apiRequest(`/api/userteams/${id}`, { method: 'PATCH', body: { name } });
+    await load(true);
+  }
+
+  /** Deletes the team for good; `confirm` is its name as typed. */
+  async function remove(id: number, confirm: string): Promise<void> {
+    await apiRequest<void>(`/api/userteams/${id}`, { method: 'DELETE', body: { confirm } });
     await load(true);
   }
 
@@ -48,5 +54,5 @@ export const useUserteamsStore = defineStore('userteams', () => {
   const maxTeams = computed(() => list.value?.maxTeams ?? 2);
   const canCreate = computed(() => list.value !== null && teams.value.length < maxTeams.value);
 
-  return { list, error, teams, maxTeams, canCreate, load, create, remove, clear };
+  return { list, error, teams, maxTeams, canCreate, load, create, rename, remove, clear };
 });

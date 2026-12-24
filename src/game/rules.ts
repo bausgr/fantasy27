@@ -37,6 +37,12 @@ const RULES: Readonly<Record<string, CompetitionRules>> = { E: EUROLEAGUE };
 /** The default (and for now only) competition. */
 export const DEFAULT_COMPETITION = 'E';
 
+/**
+ * Userteams that take part in the game. "Delete team" only sets `deactivated_at`: every query that reads or counts
+ * userteams spreads this filter, so a deactivated team shows nowhere.
+ */
+export const ACTIVE_TEAM = { deactivatedAt: null } as const;
+
 export function rulesFor(competition: string = DEFAULT_COMPETITION): CompetitionRules {
   const rules = RULES[competition];
   if (!rules) throw new Error(`No game rules for competition "${competition}"`);

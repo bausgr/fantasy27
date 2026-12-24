@@ -12,7 +12,7 @@ import PaginationBar from '@/components/PaginationBar.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
-import { useTeams } from '@/composables/useTeams';
+import { useClubTag, useTeams } from '@/composables/useTeams';
 import { formatDate, seasonLabel } from '@/lib/format';
 import { formatTipOff } from '@/lib/game';
 import { gameBody, gameForm } from '@/lib/game-form';
@@ -23,6 +23,7 @@ const season = useSeasonStore();
 const router = useRouter();
 const toast = useToastStore();
 const teams = useTeams();
+const clubTag = useClubTag();
 
 const search = ref('');
 const team = ref('');
@@ -121,11 +122,11 @@ const winner = (game: Game, home: boolean) => {
             <td class="td hidden sm:table-cell">{{ game.round }} {{ game.gameday }}</td>
             <td class="td">
               <RouterLink :to="`/games/${game.gameCode}`" class="inline-flex items-center gap-2 whitespace-nowrap text-slate-900 hover:text-brand-700">
-                <span :class="{ 'font-semibold': winner(game, true) }">{{ game.homeCode }}</span>
+                <span :class="{ 'font-semibold': winner(game, true) }">{{ clubTag(game.homeCode) }}</span>
                 <span v-if="game.homeScore != null && game.awayScore != null" class="font-medium">{{ game.homeScore }} – {{ game.awayScore }}<template v-if="game.overtimes"> <abbr :title="`${game.overtimes} overtime${game.overtimes > 1 ? 's' : ''}`">{{ game.overtimes > 1 ? `${game.overtimes}OT` : 'OT' }}</abbr></template></span>
                 <span v-else-if="game.score" class="font-medium">{{ game.score.home ?? '–' }} – {{ game.score.away ?? '–' }}</span>
                 <span v-else class="text-slate-500">vs</span>
-                <span :class="{ 'font-semibold': winner(game, false) }">{{ game.awayCode }}</span>
+                <span :class="{ 'font-semibold': winner(game, false) }">{{ clubTag(game.awayCode) }}</span>
               </RouterLink>
             </td>
             <td class="td hidden font-mono text-xs md:table-cell">{{ game.gameCode }}</td>

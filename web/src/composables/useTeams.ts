@@ -1,12 +1,17 @@
-import { onMounted, ref } from 'vue';
-import { api } from '@/api/client';
-import type { Page, Team } from '@/api/types';
+import { storeToRefs } from 'pinia';
+import { onMounted } from 'vue';
+import { useTeamsStore } from '@/stores/teams';
 
-/** All teams (there are ~20) for filter and form selects. */
+/** All teams for filter and form selects. */
 export function useTeams() {
-  const teams = ref<Team[]>([]);
-  onMounted(async () => {
-    teams.value = (await api<Page<Team>>('/api/teams', { query: { pageSize: 100 } }).catch(() => null))?.items ?? [];
-  });
-  return teams;
+  const store = useTeamsStore();
+  onMounted(store.load);
+  return storeToRefs(store).teams;
+}
+
+/** Turns a club code into the abbreviation to show. The code itself stays the key for links, filters and forms. */
+export function useClubTag() {
+  const store = useTeamsStore();
+  onMounted(store.load);
+  return store.clubTag;
 }

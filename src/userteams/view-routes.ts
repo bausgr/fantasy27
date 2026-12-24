@@ -5,6 +5,7 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
+import { ACTIVE_TEAM } from '../game/rules.js';
 import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
 import { NotFound } from '../lib/errors.js';
 import { idParam } from '../lib/http.js';
@@ -24,7 +25,7 @@ teamViewRouter.get('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   if (!id.success) throw new NotFound('Team not found.');
   const team = await prisma.userteam.findFirst({
-    where: { id: id.data },
+    where: { id: id.data, ...ACTIVE_TEAM },
     select: {
       id: true,
       name: true,

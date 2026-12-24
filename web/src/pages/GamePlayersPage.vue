@@ -16,7 +16,7 @@ import ToneBadge from '@/components/ToneBadge.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
-import { useTeams } from '@/composables/useTeams';
+import { useClubTag, useTeams } from '@/composables/useTeams';
 import { seasonLabel } from '@/lib/format';
 import { AVAILABILITY, credits, POSITIONS } from '@/lib/game';
 import { useSeasonStore } from '@/stores/season';
@@ -25,6 +25,7 @@ import { useToastStore } from '@/stores/toast';
 const toast = useToastStore();
 const season = useSeasonStore();
 const teams = useTeams();
+const clubTag = useClubTag();
 
 const search = ref('');
 const team = ref('');
@@ -157,7 +158,7 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
     <div v-if="missing.length" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 ring-inset" role="status">
       <p class="font-medium">{{ missing.length }} players have no position in their roster stint and were not added. Fix the position on the Rosters page, then build again:</p>
       <ul class="mt-1 list-disc pl-5 text-xs">
-        <li v-for="m in missing" :key="m.playerCode">{{ m.name }} ({{ m.playerCode }}, {{ m.teamCode }})</li>
+        <li v-for="m in missing" :key="m.playerCode">{{ m.name }} ({{ m.playerCode }}, {{ clubTag(m.teamCode) }})</li>
       </ul>
     </div>
   </section>
@@ -231,7 +232,7 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
               <RouterLink :to="`/players/${encodeURIComponent(player.playerCode)}`" class="font-medium text-slate-900 hover:text-brand-700">{{ player.name }}</RouterLink>
               <span class="block font-mono text-xs text-slate-500">{{ player.playerCode }}</span>
             </td>
-            <td class="td">{{ player.teamCode }}</td>
+            <td class="td">{{ clubTag(player.teamCode) }}</td>
             <td class="td"><abbr :title="positionLabel[player.position]">{{ player.position }}</abbr></td>
             <td class="td text-right font-semibold text-slate-900">{{ credits(player.price) }}</td>
             <td class="td hidden text-right md:table-cell">{{ credits(player.initialValue) }}</td>

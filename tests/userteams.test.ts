@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Prisma } from '../src/generated/prisma/client.js';
 import { clearMemoryCache, kv } from '../src/lib/cache.js';
 import { emptyDraft, type Draft } from '../src/shared/team-rules.js';
-import { teamNameKey, type PlayerCard } from '../src/shared/userteams.js';
+import { teamNameKey, type PlayerCard, type TeamOverview } from '../src/shared/userteams.js';
 import { stubFrontend } from './helpers.js';
 
 type Fn = ReturnType<typeof vi.fn>;
@@ -153,6 +153,7 @@ function newTeam(over: Partial<Team> = {}): Team {
     version: 0,
     seasonScore: D(0),
     globalRank: null,
+    deactivatedAt: null,
     slots: [],
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -176,8 +177,18 @@ function savedTeam(over: Partial<Team> = {}): Team {
   });
 }
 
+const COUNTRY: Record<number, string> = { [ME.id]: 'GR', [OTHER.id]: 'LT' };
 const matches = (t: Team, where: Record<string, unknown>) =>
-  Object.entries(where).every(([k, v]) => (k === 'firstSavedAt' && v && typeof v === 'object' ? t.firstSavedAt !== null : t[k] === v));
+  Object.entries(where).every(([k, v]) => {
+    if (k === 'firstSavedAt' && v && typeof v === 'object') return t.firstSavedAt !== null;
+    if (k === 'user') return COUNTRY[t.userId] === (v as { countryCode: string }).countryCode;
+    if (k === 'globalRank' && v && typeof v === 'object') {
+      const { lt = Infinity, gt = -Infinity } = v as { lt?: number; gt?: number };
+      const rank = t.globalRank as number | null;
+      return rank !== null && rank < lt && rank > gt;
+    }
+    return t[k] === v;
+  });
 
 beforeEach(() => {
   for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgTeam', 'elgGame', 'elgPlayerGameStat', 'player', 'userteam', 'userteamRound', 'userteamSlot', 'userteamTurn', 'playerPerformance', 'contactMessage', 'elgPlayer', 'elgSeasonRoster', 'playerStatistic']) {
@@ -190,11 +201,15 @@ beforeEach(() => {
   roundRows = new Map();
   settings = settingsRow();
 
-  m('user').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => [ADMIN, ME, OTHER].find((u) => u.id === where.id) ?? null);
+  m('user').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => {
+    const u = [ADMIN, ME, OTHER].find((x) => x.id === where.id);
+    return u ? { ...u, countryCode: COUNTRY[u.id] ?? null } : null;
+  });
   m('gameSettings').findUnique.mockImplementation(async () => settings);
   m('round').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) => ({ id: where.id, number: where.id === 3 ? 16 : 15, name: `Round ${where.id}`, unlimitedTrades: false, seasonCode: 'E2026' }));
   m('round').count.mockResolvedValue(0); // no late join unless a test says so
   m('elgTeam').findMany.mockResolvedValue([{ code: 'AAA', name: 'AAA Club' }, { code: 'BBB', name: 'BBB Club' }]);
+  m('elgTeam').findUnique.mockImplementation(async ({ where }: { where: { code: string } }) => ({ code: where.code, name: `${where.code} Club`, abbreviatedName: null, tvCode: `TV${where.code[0]}`, crestUrl: `https://media-cdn.cortextech.io/${where.code}.png` }));
   m('turnGame').findMany.mockResolvedValue([]);
   m('userteamTurn').findMany.mockResolvedValue([]);
   m('player').findMany.mockImplementation(async ({ where }: { where: { id?: { in: number[] } } }) =>
@@ -203,9 +218,9 @@ beforeEach(() => {
 
   const ut = m('userteam');
   ut.findFirst.mockImplementation(async ({ where }: { where: { id?: number; userId?: number; nameKey?: string } }) => {
-    if (where.nameKey !== undefined) return [...teams.values()].find((t) => t.nameKey === where.nameKey) ?? null;
+    if (where.nameKey !== undefined) return [...teams.values()].find((t) => t.nameKey === where.nameKey && t.deactivatedAt === null) ?? null;
     const t = teams.get(where.id!);
-    return t && t.userId === where.userId ? { ...t, slots: [...t.slots] } : null;
+    return t && t.userId === where.userId && t.deactivatedAt === null ? { ...t, slots: [...t.slots] } : null;
   });
   ut.findMany.mockImplementation(async ({ where, include }: { where: Record<string, unknown>; include?: Record<string, unknown> }) =>
     [...teams.values()]
@@ -214,20 +229,19 @@ beforeEach(() => {
   );
   ut.count.mockImplementation(async ({ where }: { where: Record<string, unknown> }) => [...teams.values()].filter((t) => matches(t, where)).length);
   ut.create.mockImplementation(async ({ data }: { data: Partial<Team> }) => {
-    if ([...teams.values()].some((t) => t.nameKey === data.nameKey)) throw knownError('P2002', { target: ['competition', 'season_code', 'name_key'] });
+    if ([...teams.values()].some((t) => t.nameKey === data.nameKey && t.deactivatedAt === null)) throw knownError('P2002', { target: ['competition', 'season_code', 'name_key'] });
     return newTeam(data);
   });
   ut.update.mockImplementation(async ({ where, data }: { where: { id: number }; data: Partial<Team> }) => Object.assign(teams.get(where.id)!, data));
-  ut.delete.mockImplementation(async ({ where }: { where: { id: number } }) => teams.delete(where.id));
-  ut.deleteMany.mockImplementation(async ({ where }: { where: { id: number; userId: number; firstSavedAt: null } }) => {
+  ut.updateMany.mockImplementation(async ({ where, data }: { where: Record<string, unknown> & { id: number; version: number }; data: Record<string, unknown> }) => {
+    // The ranks below a deleted team move up by one.
+    if (where.id === undefined) {
+      const below = [...teams.values()].filter((t) => matches(t, where));
+      for (const t of below) t.globalRank = (t.globalRank as number) - 1;
+      return { count: below.length };
+    }
     const t = teams.get(where.id);
-    if (!t || t.userId !== where.userId || t.firstSavedAt !== null) return { count: 0 };
-    teams.delete(where.id);
-    return { count: 1 };
-  });
-  ut.updateMany.mockImplementation(async ({ where, data }: { where: { id: number; version: number }; data: Record<string, unknown> }) => {
-    const t = teams.get(where.id);
-    if (!t || t.version !== where.version) return { count: 0 };
+    if (!t || !matches(t, where)) return { count: 0 };
     const { version: _v, ...rest } = data;
     Object.assign(t, rest, { version: t.version + 1 });
     return { count: 1 };
@@ -278,13 +292,14 @@ describe('guards and ownership', () => {
     for (const [method, path, body] of [
       ['GET', `/api/userteams/${t.id}`],
       ['PATCH', `/api/userteams/${t.id}`, { name: 'Mine now' }],
-      ['DELETE', `/api/userteams/${t.id}`],
+      ['DELETE', `/api/userteams/${t.id}`, { confirm: `Team ${t.id}` }],
+      ['GET', `/api/userteams/${t.id}/overview`],
       ['PUT', `/api/userteams/${t.id}/draft`, emptyDraft()],
       ['POST', `/api/userteams/${t.id}/save`, fullDraft()],
     ] as const) {
       expect((await call(method, path, body, 'me')).status, `${method} ${path}`).toBe(404);
     }
-    expect(teams.get(t.id)!.name).toBe(`Team ${t.id}`);
+    expect(teams.get(t.id)).toMatchObject({ name: `Team ${t.id}`, deactivatedAt: null });
   });
 
   it('lists only my teams of the season', async () => {
@@ -362,24 +377,92 @@ describe('teamNameKey', () => {
   });
 });
 
-describe('DELETE /api/userteams/:id', () => {
-  it('deletes a team that has never been saved', async () => {
-    const t = newTeam();
-    expect((await call('DELETE', `/api/userteams/${t.id}`, undefined, 'me')).status).toBe(204);
-    expect(teams.has(t.id)).toBe(false);
+describe('DELETE /api/userteams/:id (deactivates)', () => {
+  const remove = (id: number, confirm?: string) => call('DELETE', `/api/userteams/${id}`, confirm === undefined ? undefined : { confirm }, 'me');
+
+  it('keeps the row, hides the team everywhere and frees its place and name', async () => {
+    const t = savedTeam({ name: 'Galis Fans', nameKey: 'galis fans', globalRank: 2 });
+    newTeam({ teamNumber: 2 });
+    expect((await remove(t.id, ' Galis Fans ')).status).toBe(204);
+
+    expect(teams.get(t.id)).toMatchObject({ name: 'Galis Fans', globalRank: null, deactivatedAt: expect.any(Date) });
+    expect(teams.get(t.id)!.slots).toHaveLength(11);
+    expect((await json<{ items: { id: number }[] }>(await call('GET', '/api/userteams', undefined, 'me'))).items.map((x) => x.id)).not.toContain(t.id);
+    for (const path of ['', '/overview', '/scores']) {
+      expect((await call('GET', `/api/userteams/${t.id}${path}`, undefined, 'me')).status, path).toBe(404);
+    }
+    expect((await remove(t.id, 'Galis Fans')).status).toBe(404);
+    expect((await call('POST', `/api/userteams/${t.id}/save`, fullDraft(1), 'me')).status).toBe(404);
+
+    const again = await call('POST', '/api/userteams', { name: 'Galis Fans', favouriteTeamCode: 'AAA' }, 'me', { 'X-Forwarded-For': '203.0.113.7' });
+    expect(again.status).toBe(201);
+    expect(teams.get((await json<{ id: number }>(again)).id)!.teamNumber).toBe(1);
   });
 
-  it('keeps a team saved on another device in the meantime (409)', async () => {
-    const t = savedTeam();
-    const unsaved = { ...t, firstSavedAt: null, slots: [] };
-    m('userteam').findFirst.mockImplementationOnce(async () => unsaved);
-    expect((await call('DELETE', `/api/userteams/${t.id}`, undefined, 'me')).status).toBe(409);
-    expect(teams.has(t.id)).toBe(true);
+  it('moves the teams ranked below it up by one', async () => {
+    const [first, gone, third, unranked] = [1, 2, 3, null].map((globalRank, i) => savedTeam({ name: `T${i}`, nameKey: `t${i}`, globalRank, ...(i !== 1 && { userId: OTHER.id }) }));
+    expect((await remove(gone!.id, 'T1')).status).toBe(204);
+    expect([first, third, unranked].map((t) => teams.get(t!.id)!.globalRank)).toEqual([1, 2, null]);
   });
 
-  it('keeps a saved team (409)', async () => {
-    const t = savedTeam();
-    expect((await call('DELETE', `/api/userteams/${t.id}`, undefined, 'me')).status).toBe(409);
+  it('refuses a name that does not match, and a request without one', async () => {
+    const t = newTeam({ name: 'Galis Fans' });
+    const wrong = await remove(t.id, 'galis fans');
+    expect(wrong.status).toBe(400);
+    expect(await json(wrong)).toMatchObject({ fields: { confirm: ['The name does not match.'] } });
+    expect((await remove(t.id)).status).toBe(400);
+    expect(teams.get(t.id)!.deactivatedAt).toBeNull();
+  });
+
+  it('works only while trades are open', async () => {
+    const t = newTeam({ name: 'Galis Fans' });
+    settings = settingsRow({ status: 'SUBS_OPEN' });
+    const res = await remove(t.id, 'Galis Fans');
+    expect(res.status).toBe(409);
+    expect(await json(res)).toMatchObject({ error: 'You can delete a team when trades are open.' });
+    expect(teams.get(t.id)!.deactivatedAt).toBeNull();
+  });
+
+  it('refuses when its transaction finds the lock time reached', async () => {
+    const t = newTeam({ name: 'Galis Fans' });
+    lockedSettings = settingsRow({ currentTurn: { id: 7, number: 1, lockAt: new Date(Date.now() - 1000), roundId: 3 } });
+    expect((await remove(t.id, 'Galis Fans')).status).toBe(409);
+    expect(teams.get(t.id)!.deactivatedAt).toBeNull();
+  });
+});
+
+describe('GET /api/userteams/:id/overview', () => {
+  const overview = async (id: number) => json<TeamOverview>(await call('GET', `/api/userteams/${id}/overview`, undefined, 'me'));
+
+  it('shows the last Round with points and the rank in each main league', async () => {
+    const t = savedTeam({ name: 'Mine', globalRank: 4, seasonScore: D(312.4) });
+    // Above it: one from my country with my club, one of my club only, one of neither. Below it: my country.
+    savedTeam({ name: 'A', globalRank: 1 });
+    savedTeam({ name: 'B', globalRank: 2, userId: OTHER.id });
+    savedTeam({ name: 'C', globalRank: 3, userId: OTHER.id, favouriteTeamCode: 'BBB' });
+    savedTeam({ name: 'D', globalRank: 5, favouriteTeamCode: 'BBB' });
+    savedTeam({ name: 'Gone', deactivatedAt: new Date() });
+    m('userteamRound').findFirst.mockResolvedValue({ roundId: 2, score: D(88.1), rank: 3, final: true, round: { number: 15 } });
+
+    expect(await overview(t.id)).toEqual({
+      team: { id: t.id, name: 'Mine', saved: true, favouriteTeamTag: 'TVA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png' },
+      round: { number: 15, points: 88.1, rank: 3, live: false, final: true },
+      seasonScore: 312.4,
+      leagues: [
+        { kind: 'global', code: null, name: 'Global League', rank: 4, total: 5 },
+        { kind: 'country', code: 'GR', name: 'Greece', rank: 2, total: 3 },
+        { kind: 'club', code: 'AAA', name: 'AAA Club', rank: 3, total: 3 },
+      ],
+    });
+    expect(m('userteamRound').findFirst.mock.calls[0]![0]).toMatchObject({ where: { userteamId: t.id, score: { not: null } }, orderBy: { round: { number: 'desc' } } });
+  });
+
+  it('has no Round, no ranks and no country league for a new team of a manager without a country', async () => {
+    m('user').findUnique.mockResolvedValue({ ...ME, countryCode: null });
+    m('userteamRound').findFirst.mockResolvedValue(null);
+    const body = await overview(newTeam().id);
+    expect(body).toMatchObject({ team: { saved: false }, round: null, seasonScore: 0 });
+    expect(body.leagues.map((l) => [l.kind, l.rank])).toEqual([['global', null], ['club', null]]);
   });
 });
 
@@ -856,12 +939,12 @@ describe('Phase 6: no team writes from the lock', () => {
     const fresh = newTeam();
     const saved = savedTeam({ name: 'Kept', nameKey: 'kept' });
     expect((await call('PATCH', `/api/userteams/${saved.id}`, { name: 'Renamed' }, 'me')).status).toBe(409);
-    expect((await call('DELETE', `/api/userteams/${fresh.id}`, undefined, 'me')).status).toBe(409);
+    expect((await call('DELETE', `/api/userteams/${fresh.id}`, { confirm: fresh.name }, 'me')).status).toBe(409);
     expect((await call('PUT', `/api/userteams/${saved.id}/draft`, { ...fullDraft(1), captainPlayerId: 2 }, 'me')).status).toBe(409);
     // Refused by the rules (400, team locked) or the status check (409): never saved.
     expect([400, 409]).toContain((await call('POST', `/api/userteams/${saved.id}/save`, { ...fullDraft(1), captainPlayerId: 2 }, 'me')).status);
     expect(teams.get(saved.id)).toMatchObject({ name: 'Kept', captainPlayerId: 1 });
-    expect(teams.has(fresh.id)).toBe(true);
+    expect(teams.get(fresh.id)!.deactivatedAt).toBeNull();
   });
 
   it('refuses a save whose transaction finds the lock time reached', async () => {
@@ -888,10 +971,21 @@ describe('Phase 6: scores and ranks', () => {
   it('lists my teams with season score, global rank and the current Round\'s score and rank', async () => {
     savedTeam({ seasonScore: D(312.4), globalRank: 7 });
     m('userteam').findMany.mockImplementationOnce(async () =>
-      [...teams.values()].map((t) => ({ ...t, slots: [], rounds: [{ score: D(88.1), rank: 3 }] })),
+      [...teams.values()].map((t) => ({ ...t, slots: [], rounds: [{ roundId: 3, score: D(88.1), rank: 3, final: false, round: { number: 16 } }] })),
     );
     const body = await json<{ items: Record<string, unknown>[] }>(await call('GET', '/api/userteams', undefined, 'me'));
     expect(body.items[0]).toMatchObject({ seasonScore: 312.4, globalRank: 7, roundScore: 88.1, roundRank: 3 });
+    expect(body.items[0]!.latestRound).toEqual({ number: 16, points: 88.1, rank: 3, live: false, final: false });
+  });
+
+  it('lists the last Round played as the latest one while the current Round has no points', async () => {
+    savedTeam();
+    m('userteam').findMany.mockImplementationOnce(async () =>
+      [...teams.values()].map((t) => ({ ...t, slots: [], rounds: [{ roundId: 2, score: D(88.1), rank: 3, final: true, round: { number: 15 } }] })),
+    );
+    const body = await json<{ items: Record<string, unknown>[] }>(await call('GET', '/api/userteams', undefined, 'me'));
+    expect(body.items[0]).toMatchObject({ roundScore: null, roundRank: null, latestRound: { number: 15, points: 88.1, rank: 3, live: false, final: true } });
+    expect(m('userteam').findMany.mock.calls.at(-1)![0].include.rounds).toMatchObject({ where: { score: { not: null } }, orderBy: { round: { number: 'desc' } }, take: 1 });
   });
 
   it('GET /:id/scores: completed Turn points per player, Round and season totals', async () => {
@@ -1019,9 +1113,21 @@ describe('Phase 6: scores and ranks', () => {
     const t = savedTeam();
     liveTurnTwo();
     settings = settingsRow({ currentTurnId: 8, currentTurn: { id: 8, number: 2, lockAt: new Date(Date.now() - 60_000), roundId: 3 } });
-    m('userteam').findMany.mockImplementationOnce(async () => [{ ...teams.get(t.id)!, slots: [], rounds: [{ score: D(39.6), rank: 1 }] }]);
+    m('userteam').findMany.mockImplementationOnce(async () => [{ ...teams.get(t.id)!, slots: [], rounds: [{ roundId: 3, score: D(39.6), rank: 1, final: false, round: { number: 16 } }] }]);
     const body = await json<{ items: Record<string, unknown>[] }>(await call('GET', '/api/userteams', undefined, 'me'));
-    expect(body.items[0]).toMatchObject({ roundScore: 71.6, roundRank: 1 });
+    expect(body.items[0]).toMatchObject({ roundScore: 71.6, roundRank: 1, latestRound: { number: 16, points: 71.6, rank: null, live: true, final: false } });
+  });
+
+  it('GET /:id/overview adds the live Turn to the Round, without a rank', async () => {
+    const t = savedTeam({ globalRank: 1 });
+    liveTurnTwo();
+    settings = settingsRow({ currentTurnId: 8, currentTurn: { id: 8, number: 2, lockAt: new Date(Date.now() - 60_000), roundId: 3 } });
+    m('userteamRound').findFirst.mockResolvedValue({ roundId: 3, score: D(39.6), rank: 9, final: false, round: { number: 16 } });
+    const round = async () => (await json<TeamOverview>(await call('GET', `/api/userteams/${t.id}/overview`, undefined, 'me'))).round;
+    expect(await round()).toEqual({ number: 16, points: 71.6, rank: null, live: true, final: false });
+    // In the Round's first Turn the stored row is the last Round's: its points don't count here.
+    m('userteamRound').findFirst.mockResolvedValue({ roundId: 2, score: D(88.1), rank: 3, final: true, round: { number: 15 } });
+    expect(await round()).toMatchObject({ number: 16, points: 32, live: true });
   });
 
   it('GET /:id/scores is for my own teams only', async () => {
@@ -1077,7 +1183,7 @@ describe('Phase 6: viewing another team', () => {
     expect(await json(await call('GET', '/api/userteam-views/9', undefined, 'me'))).toMatchObject({ turn: null, slots: [] });
     expect((await call('GET', '/api/userteam-views/10', undefined, 'me')).status).toBe(404);
     // A team that was never saved opens too: it has no locked lineup to show.
-    expect(m('userteam').findFirst.mock.calls.at(-1)![0].where).toEqual({ id: 10 });
+    expect(m('userteam').findFirst.mock.calls.at(-1)![0].where).toEqual({ id: 10, deactivatedAt: null });
   });
 });
 

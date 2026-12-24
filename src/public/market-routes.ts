@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { num } from '../game/fields.js';
-import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { baseScore, coachScore, pirFromStats, round1, sideWon } from '../game/scoring.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { asUpcoming, loadSimView, notHidden, type SimView } from '../game/sim-view.js';
@@ -86,10 +86,10 @@ export async function loadMarket(): Promise<Market> {
       seasonAverages(season, sim),
       prisma.userteamSlot.groupBy({
         by: ['playerId'],
-        where: { userteam: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null } } },
+        where: { userteam: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null }, ...ACTIVE_TEAM } },
         _count: { _all: true },
       }),
-      prisma.userteam.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null } } }),
+      prisma.userteam.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null }, ...ACTIVE_TEAM } }),
       roundId
         ? prisma.turnGame.findMany({
             where: { turn: { roundId } },
@@ -293,7 +293,7 @@ export async function buildCard(season: string, code: string): Promise<PlayerCar
 /** Share of saved teams holding him, as the players list counts it. Cached apart from the card, for 60 s. */
 function pickedPct(season: string, playerId: number): Promise<number> {
   return cached(`market:picked:${season}:${playerId}`, MARKET_TTL, async () => {
-    const saved = { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null } };
+    const saved = { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null }, ...ACTIVE_TEAM };
     const [holding, all] = await Promise.all([
       prisma.userteamSlot.count({ where: { playerId, userteam: saved } }),
       prisma.userteam.count({ where: saved }),

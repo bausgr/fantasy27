@@ -2,6 +2,9 @@
 import type { Position } from '@shared/team-rules';
 import type { MarketFixture, TeamPlayerView } from '@shared/userteams';
 
+/** Where a link to an own team goes: its overview, or straight to the roster while it was never saved. */
+export const teamPath = (team: { id: number; saved: boolean }): string => (team.saved ? `/team/${team.id}` : `/team/${team.id}/roster`);
+
 export const POSITION_NAME: Record<Position, string> = { G: 'guard', F: 'forward', C: 'center', HC: 'head coach' };
 
 /** "OLY vs PAN" (home), "OLY @ PAN" (away), "OLY vs PAN, @ RMB" for two games, or "OLY · No game" this Round. */
