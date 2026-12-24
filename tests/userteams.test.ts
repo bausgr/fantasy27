@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Prisma } from '../src/generated/prisma/client.js';
 import { clearMemoryCache, kv } from '../src/lib/cache.js';
 import { emptyDraft, type Draft } from '../src/shared/team-rules.js';
-import { teamNameKey, type PlayerCard, type TeamOverview } from '../src/shared/userteams.js';
+import { teamNameKey, type PlayerCard, type TeamOverview, type TeamRound } from '../src/shared/userteams.js';
 import { stubFrontend } from './helpers.js';
 
 type Fn = ReturnType<typeof vi.fn>;
@@ -246,6 +246,7 @@ beforeEach(() => {
     Object.assign(t, rest, { version: t.version + 1 });
     return { count: 1 };
   });
+  m('userteamRound').findMany.mockResolvedValue([]);
   m('userteamRound').findUnique.mockImplementation(async ({ where }: { where: { userteamId_roundId: { userteamId: number; roundId: number } } }) =>
     roundRows.get(`${where.userteamId_roundId.userteamId}:${where.userteamId_roundId.roundId}`) ?? null,
   );
@@ -294,6 +295,7 @@ describe('guards and ownership', () => {
       ['PATCH', `/api/userteams/${t.id}`, { name: 'Mine now' }],
       ['DELETE', `/api/userteams/${t.id}`, { confirm: `Team ${t.id}` }],
       ['GET', `/api/userteams/${t.id}/overview`],
+      ['GET', `/api/userteams/${t.id}/rounds/15`],
       ['PUT', `/api/userteams/${t.id}/draft`, emptyDraft()],
       ['POST', `/api/userteams/${t.id}/save`, fullDraft()],
     ] as const) {
@@ -535,6 +537,41 @@ function clearMemoryCacheButDrafts() {
     if (v) await kv.set(`draft:ut:${id}`, v, 3600);
   }));
 }
+
+describe('GET /api/userteams/:id: the change in credits since last Round', () => {
+  const change = async (id: number) => (await json<{ creditsChange: number | null }>(await call('GET', `/api/userteams/${id}`, undefined, 'me'))).creditsChange;
+  const lastLineup = () => ({ lineup: { slots: [{ playerId: 1 }, { playerId: 2 }, { playerId: 31 }] }, turn: { roundId: 2 } });
+
+  it('adds up the price changes of the squad at the last lock of the previous Round', async () => {
+    const t = savedTeam();
+    m('userteamTurn').findFirst.mockResolvedValue(lastLineup());
+    m('playerStatistic').findMany.mockResolvedValue([{ priceChange: D(0.7) }, { priceChange: D(-0.2) }, { priceChange: null }]);
+    expect(await change(t.id)).toBe(0.5);
+    expect(m('userteamTurn').findFirst.mock.calls[0]![0]).toMatchObject({
+      where: { userteamId: t.id, turn: { status: 'COMPLETED', round: { seasonCode: 'E2026', number: 15 } } },
+      orderBy: { turn: { number: 'desc' } },
+    });
+    expect(m('playerStatistic').findMany.mock.calls[0]![0].where).toEqual({ roundId: 2, playerId: { in: [1, 2, 31] } });
+  });
+
+  it('keeps a loss negative', async () => {
+    const t = savedTeam();
+    m('userteamTurn').findFirst.mockResolvedValue(lastLineup());
+    m('playerStatistic').findMany.mockResolvedValue([{ priceChange: D(-0.4) }, { priceChange: D(0.1) }]);
+    expect(await change(t.id)).toBe(-0.3);
+  });
+
+  it('is null for a team that did not play the previous Round, and while trades are closed', async () => {
+    const t = savedTeam();
+    m('userteamTurn').findFirst.mockResolvedValue(null);
+    expect(await change(t.id)).toBeNull();
+    clearMemoryCache();
+    settings = settingsRow({ status: 'SUBS_OPEN' });
+    m('userteamTurn').findFirst.mockResolvedValue(lastLineup());
+    m('playerStatistic').findMany.mockResolvedValue([{ priceChange: D(0.7) }]);
+    expect(await change(t.id)).toBeNull();
+  });
+});
 
 describe('POST /api/userteams/:id/save', () => {
   it('saves a complete new team: bank, joined Round, slots, version, Round base', async () => {
@@ -1020,6 +1057,71 @@ describe('Phase 6: scores and ranks', () => {
     expect(bySlot.get(7)).toMatchObject({ points: 0, dnp: true });
     expect(bySlot.get(9)).toMatchObject({ points: null, earlier: null, roundPoints: null }); // no game yet
     expect(bySlot.get(1)).toMatchObject({ roundPoints: 39.6, roundDnp: false });
+  });
+
+  describe('completed Rounds', () => {
+    const LIST = [
+      { score: D(88.1), rank: 3, round: { number: 15 } },
+      { score: D(70), rank: null, round: { number: 14 } },
+    ];
+    const played = [{ number: 15, points: 88.1, rank: 3 }, { number: 14, points: 70, rank: null }];
+
+    /** Round 15 (id 2): player 1, the captain at the last lock, played in Turn 1; player 4, on the bench, in Turn 2. */
+    function roundFifteen() {
+      m('userteamRound').findMany.mockResolvedValue(LIST);
+      m('userteamRound').findFirst.mockResolvedValue({ roundId: 2, score: D(88.1), rank: 3, tradesUsed: 2, round: { number: 15, name: 'Round 15' } });
+      const turns = [{ id: 5, number: 1 }, { id: 6, number: 2 }];
+      m('turn').findMany.mockResolvedValue(turns.map((t) => ({ ...t, userteamTurns: [{ lineup: t.number === 2 ? lineup() : { ...lineup(), captainPlayerId: 2 } }] })));
+      m('turn').findUnique.mockResolvedValue({ status: 'COMPLETED', round: { seasonCode: 'E2026' } });
+      m('userteamTurn').findMany.mockResolvedValue([{ turn: { id: 5, number: 1 } }]);
+      m('playerPerformance').findMany.mockImplementation(async ({ where }: { where: { turnId: number } }) =>
+        where.turnId === 5 ? [{ playerId: 1, baseScore: D(19.8), dnp: false, outcome: 'PLAYED' }] : [{ playerId: 4, baseScore: D(20), dnp: false, outcome: 'PLAYED' }],
+      );
+      m('playerStatistic').findMany.mockResolvedValue([{ priceChange: D(0.7) }, { priceChange: D(-0.9) }]);
+    }
+
+    it('come with the team, newest first', async () => {
+      const t = savedTeam();
+      m('userteamRound').findMany.mockResolvedValue(LIST);
+      expect((await json<{ playedRounds: unknown }>(await call('GET', `/api/userteams/${t.id}`, undefined, 'me'))).playedRounds).toEqual(played);
+      expect(m('userteamRound').findMany.mock.calls[0]![0]).toMatchObject({
+        where: { userteamId: t.id, final: true, score: { not: null }, round: { seasonCode: 'E2026' } },
+        orderBy: { round: { number: 'desc' } },
+      });
+    });
+
+    it('GET /:id/rounds/:number: the lineup at the last lock with the points of all its Turns', async () => {
+      const t = savedTeam();
+      roundFifteen();
+      const body = await json<TeamRound>(await call('GET', `/api/userteams/${t.id}/rounds/15`, undefined, 'me'));
+      expect(body).toMatchObject({
+        team: { id: t.id },
+        round: { number: 15, name: 'Round 15' },
+        currentRound: 16,
+        points: 88.1,
+        rank: 3,
+        tradesUsed: 2,
+        creditsChange: -0.2,
+        captainPlayerId: 1,
+        playedRounds: played,
+      });
+      expect(m('userteamRound').findFirst.mock.calls[0]![0]).toMatchObject({ where: { userteamId: t.id, final: true, round: { seasonCode: 'E2026', number: 15 } } });
+      const bySlot = new Map(body.slots.map((s) => [s.slot, s]));
+      expect(body.slots).toHaveLength(11);
+      expect(bySlot.get(1)).toMatchObject({ points: null, roundPoints: 39.6 }); // his Turn 1 points, doubled by the last captaincy
+      expect(bySlot.get(4)).toMatchObject({ points: 10, roundPoints: 10 }); // bench ×0.5
+      expect(bySlot.get(9)).toMatchObject({ roundPoints: null }); // no game
+    });
+
+    it.each(['17', '0', 'abc'])('answers 404 for a Round the team has not completed (%s)', async (number) => {
+      const t = savedTeam();
+      m('userteamRound').findFirst.mockResolvedValue(null);
+      expect((await call('GET', `/api/userteams/${t.id}/rounds/${number}`, undefined, 'me')).status).toBe(404);
+    });
+
+    it('needs a signed-in player', async () => {
+      expect((await call('GET', '/api/userteams/1/rounds/15')).status).toBe(401);
+    });
   });
 
   // Turn 1 completed (player 1, the captain: base 19.8), Turn 2 live: AAA–BBB on (AAA leads 50–40, player 1 has 10

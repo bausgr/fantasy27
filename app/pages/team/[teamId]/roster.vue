@@ -243,19 +243,23 @@ function findPlayer(pos: Position) {
 function randomTeam() {
   tell(team.random(), 'Random team picked. Save it to keep it.');
 }
-/** What Reset does now: empties the team (its first Round), undoes the Round's trades, or drops unsaved changes. */
+/** What Reset does now: empties the team (its first Round), undoes the Round's trades or the substitutions, or drops unsaved changes. */
 const resetMode = computed(() => {
   if (team.canRandom.value) return 'empty';
+  if (team.lockedLineup.value) return 'turn';
   return status.value === 'TRADES_OPEN' && !neverSaved.value ? 'round' : 'saved';
 });
-const RESET_TEXT = {
+/** Substitutions open: the Turn just played (the current one is the next). */
+const lastTurn = computed(() => (state.value?.turn ? `Turn ${state.value.turn.number - 1}` : 'the last Turn'));
+const RESET_TEXT = computed(() => ({
   empty: { label: 'Reset: empty all slots', title: 'Empty all slots', done: 'All slots emptied.' },
   round: { label: 'Reset: undo all trades this Round', title: 'Reset to the start of the Round', done: 'Team reset to the start of the Round.' },
+  turn: { label: `Reset: back to the ${lastTurn.value} lineup`, title: `Back to the ${lastTurn.value} lineup`, done: `Back to the ${lastTurn.value} lineup. Save to keep it.` },
   saved: { label: 'Reset unsaved changes', title: 'Reset unsaved changes', done: 'Changes reset.' },
-} as const;
+}));
 
 function reset() {
-  const { done } = RESET_TEXT[resetMode.value];
+  const { done } = RESET_TEXT.value[resetMode.value];
   team.reset();
   tell(null, done);
 }
@@ -417,7 +421,7 @@ function moveFromCard(to: number) {
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4v6h6M4.5 15a8 8 0 1 0 1.9-8.3L4 10" /></svg>
                   </button>
                 </div>
-                <div class="court court-warm border border-(--line) sm:flex-1 min-w-0 h-[440px] sm:h-[520px]" :class="{ 'sm:ml-16': readOnly }">
+                <div class="court court-warm rounded-[10px] border border-(--line) sm:flex-1 min-w-0 h-[440px] sm:h-[520px]" :class="{ 'sm:ml-16': readOnly }">
                   <CourtLines />
                   <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" class="absolute -translate-x-1/2 -translate-y-1/2" :class="spot">
                     <PlayerToken
@@ -533,7 +537,7 @@ function moveFromCard(to: number) {
       </div>
 
       <TeamToast :toast="toast" />
-      <ResetDialog ref="resetDialog" :mode="resetMode" :round-number="state.round?.number ?? null" @confirm="reset" />
+      <ResetDialog ref="resetDialog" :mode="resetMode" :round-number="state.round?.number ?? null" :last-turn="lastTurn" @confirm="reset" />
       <PlayerCardDialog
         :player="cardPlayer"
         :moves="cardMoves"

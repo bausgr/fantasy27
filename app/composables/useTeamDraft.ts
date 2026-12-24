@@ -217,9 +217,20 @@ export function useTeamDraft(teamId: () => number) {
       return randomFill(full ? { ...d, slots: d.slots.map((s) => ({ ...s, playerId: null })), captainPlayerId: null } : d, c);
     });
 
+  /** Substitutions open: the squad in the roles, and with the captain, of the Turn just played; null when there is none. */
+  const lockedLineup = computed<Draft | null>(() => {
+    const s = state.value;
+    const now = draft.value;
+    if (!s || !now || status.value !== 'SUBS_OPEN' || !s.lockedRoles.length) return null;
+    const roles = new Map(s.lockedRoles.map((x) => [x.playerId, x.role]));
+    // No trades between Turns, so the squad is the same; anyone unknown means there is no lineup to go back to.
+    if (!now.slots.every((slot) => slot.playerId !== null && roles.has(slot.playerId))) return null;
+    return { ...now, slots: now.slots.map((slot) => ({ ...slot, role: roles.get(slot.playerId!)! })), captainPlayerId: s.lockedCaptainId };
+  });
   /**
    * Until the team's first Round locks (as Random team): every slot empty, the formation kept. Later, with trades
-   * open: back to the team at the start of the Round. Otherwise: back to the saved team.
+   * open: back to the team at the start of the Round. Substitutions open: back to the lineup and captain the last Turn
+   * was played with, also after substitutions were saved. Otherwise: back to the saved team.
    */
   const resetTarget = computed<Draft | null>(() => {
     const s = state.value;
@@ -227,6 +238,7 @@ export function useTeamDraft(teamId: () => number) {
     if (canRandom.value && draft.value) {
       return { ...draft.value, slots: draft.value.slots.map((slot) => ({ ...slot, playerId: null })), captainPlayerId: null };
     }
+    if (lockedLineup.value) return lockedLineup.value;
     return status.value === 'TRADES_OPEN' && s.roundBase ? s.roundBase : s.saved;
   });
   const canReset = computed(() => canEdit.value && !!resetTarget.value && !sameTeam(draft.value, resetTarget.value));
@@ -274,6 +286,7 @@ export function useTeamDraft(teamId: () => number) {
     canRandom,
     canEdit,
     canReset,
+    lockedLineup,
     played,
     loadError,
     syncError,
