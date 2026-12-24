@@ -6,7 +6,7 @@ import { prisma } from '../db.js';
 import { AVAILABILITY_LABEL, AVAILABILITY_STATUSES, AVAILABILITY_VALUE, COACH_BANDS, EUROLEAGUE, PIR_ACTIONS } from '../game/rules.js';
 import { baseScore, pirFromStats, sideWon } from '../game/scoring.js';
 import { loadGameSettings } from '../game/settings-routes.js';
-import { asUpcoming, loadSimView, notHidden } from '../game/sim-view.js';
+import { asUpcoming, loadSimView, notHidden, shownTipOff } from '../game/sim-view.js';
 import { effectiveStatus } from '../engine/status.js';
 import { cached } from '../lib/cache.js';
 import { NotFound, parseOrThrow } from '../lib/errors.js';
@@ -64,7 +64,7 @@ function cachedGameState() {
         ? prisma.elgGame.findFirst({
             where: { turnGame: { turnId: turn.id } },
             orderBy: [{ tipOffAt: { sort: 'asc', nulls: 'last' } }, { game: 'asc' }],
-            select: { tipOffAt: true, confirmedTime: true, home: teamSelect, away: teamSelect },
+            select: { gameCode: true, tipOffAt: true, confirmedTime: true, home: teamSelect, away: teamSelect },
           })
         : Promise.resolve(null),
       // "3 games on" in the live banner: the Turn's played games that have tipped off and aren't final yet.
@@ -81,7 +81,7 @@ function cachedGameState() {
       round: round ? { number: round.number, name: round.name, turnCount } : null,
       turn: turn ? { number: turn.number, lockAt, confirmed: lockAt !== null && first?.confirmedTime === true } : null,
       liveGames,
-      firstGame: first ? { home: team(first.home), away: team(first.away), tipOffAt: first.tipOffAt } : null,
+      firstGame: first ? { home: team(first.home), away: team(first.away), tipOffAt: shownTipOff(first, sim) } : null,
       sponsor: settings.sponsorText ? { text: settings.sponsorText, url: sponsorUrl } : null,
       // Its Live games and Check results last 20 s each: the pages then ask every 5 s instead of every 60 s.
       ...(sim.active && { simulation: true as const }),
