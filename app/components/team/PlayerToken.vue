@@ -92,7 +92,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       </p>
       <div v-else class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
         <span class="flex flex-col items-center">
-          <span class="num text-sm sm:text-base">{{ player.price?.toFixed(1) ?? '–' }}</span>
+          <span class="num !font-medium !not-italic text-lg !leading-5 sm:text-xl sm:!leading-6">{{ player.price?.toFixed(1) ?? '–' }}</span>
           <span class="text-[10px] font-bold tracking-wider text-(--muted)"><span aria-hidden="true">CR</span><span class="sr-only">credits</span></span>
         </span>
         <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] sm:text-[11px] text-(--muted)">
