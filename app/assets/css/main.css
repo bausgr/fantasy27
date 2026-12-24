@@ -152,6 +152,8 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 .avail-fill { position: absolute; inset: 0 auto 0 0; }
 .avail-line { display: flex; margin: 3px 0; }
 .avail-line .avail-track { height: 2px; background: #6b5546; box-shadow: none; }
+.avail-stretch .avail-track { flex: 1 1 auto; width: auto; height: 3px; }
+.avail-mirror .avail-fill { inset: 0 0 0 auto; }
 .avail-label { font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
 @media (prefers-reduced-motion: no-preference) {
   .tick { animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both; }
@@ -215,9 +217,6 @@ dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: m
   .unsaved { animation: unsaved-fade 3s ease-in-out infinite; }
   @keyframes unsaved-fade { 50% { opacity: 0.1; } }
 }
-.avail-compact { gap: 0.35rem; }
-.avail-compact .avail-track { width: 28px; }
-@media (max-width: 639px) { .avail-compact .avail-track { display: none; } }
 
 /* Player pop-up (design/mockups/player-popup). On a phone it fills the screen: the head scrolls away and the tabs stay;
    from sm up only the panel under the tabs scrolls. */

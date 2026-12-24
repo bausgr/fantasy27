@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Lineups: the games of the game's current Round (else the Round being played or next), grouped by Turn. For the selected game (#gameCode in the
 // address), each club's expected starting five (G, G, F, F, C: the most valuable players who aren't Out,
-// src/shared/lineups.ts) and bench, with prices and the latest injury report. From the season stats payload.
+// src/shared/lineups.ts), the bench and, apart, the players who are Out, with prices and the latest injury report. From the season stats payload.
 import { computed, onMounted, ref } from 'vue';
 import { expectedLineup } from '@shared/lineups';
 import type { StatsGame, StatsPlayer } from '@shared/stats';
@@ -60,11 +60,21 @@ const time = (g: StatsGame) => (g.tipOffAt && g.confirmed ? formatTime(g.tipOffA
 
 function lineup(club: string) {
   const players = (stats.value?.data.players ?? []).filter((p) => p.club === club && p.active && p.price !== null);
-  return expectedLineup(players);
+  const { starters, bench } = expectedLineup(players);
+  const isOut = (p: StatsPlayer) => p.availabilityStatus === 'OUT';
+  return { club, starters, bench: bench.filter((p) => !isOut(p)), out: bench.filter(isOut) };
 }
-const sides = computed(() => {
+/** Starting five, bench and Out, each with both clubs' players; a part neither club has anyone in is left out. */
+const PARTS = [
+  { key: 'starters', title: 'Starting five' },
+  { key: 'bench', title: 'Bench' },
+  { key: 'out', title: 'Out' },
+] as const;
+const parts = computed(() => {
   const g = selected.value;
-  return g ? [{ club: g.home, right: false, ...lineup(g.home) }, { club: g.away, right: true, ...lineup(g.away) }] : [];
+  if (!g) return [];
+  const clubs = [lineup(g.home), lineup(g.away)];
+  return PARTS.map(({ key, title }) => ({ key, title, sides: clubs.map((c) => ({ club: c.club, list: c[key] })) })).filter((part) => part.sides.some((side) => side.list.length));
 });
 function open(p: StatsPlayer) {
   card.value = cardPlayer(p, stats.value?.clubs.get(p.club));
@@ -73,29 +83,24 @@ function open(p: StatsPlayer) {
 
 <template>
   <div class="mx-auto max-w-[1200px] px-4 md:px-6 py-8">
-    <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
-      <h1 class="display font-bold text-4xl md:text-5xl leading-none">
-        Lineups{{ round !== null ? ' ' : '' }}<span v-if="round !== null" class="text-(--muted)">Round {{ round }}</span>
-      </h1>
-      <p class="text-sm text-(--muted) max-w-[52ch]">Expected starters are each club's most valuable available players per position. Bars show the latest injury report.</p>
-    </div>
+    <h1 class="sr-only">Lineups{{ round !== null ? ` Round ${round}` : '' }}</h1>
 
-    <p v-if="store.error && !stats" role="alert" class="slab p-6 text-(--bad) font-semibold">{{ store.error }}</p>
-    <p v-else-if="!stats" role="status" class="slab p-6 text-(--muted)">Loading the lineups…</p>
-    <p v-else-if="!selected" class="slab p-6 text-(--muted)">No games to come this season.</p>
+    <p v-if="store.error && !stats" role="alert" class="bg-(--panel) rounded-[10px] p-6 text-(--bad) font-semibold">{{ store.error }}</p>
+    <p v-else-if="!stats" role="status" class="bg-(--panel) rounded-[10px] p-6 text-(--muted)">Loading the lineups…</p>
+    <p v-else-if="!selected" class="bg-(--panel) rounded-[10px] p-6 text-(--muted)">No games to come this season.</p>
     <template v-else>
-      <nav :aria-label="`Round ${round} games`" class="relative flex gap-4 overflow-x-auto scroll-x pb-3 mb-6">
+      <nav :aria-label="`Round ${round} games`" class="relative flex gap-8 overflow-x-auto scroll-x pb-3 mb-6">
         <div v-for="t in turns" :key="t.turn ?? 'none'" class="shrink-0">
           <p class="text-xs font-bold uppercase tracking-wider text-(--muted) mb-1.5">
             {{ t.turn ? `Turn ${t.turn}` : 'Not in a Turn' }}<template v-if="t.games[0]?.tipOffAt"> · {{ formatDay(t.games[0].tipOffAt) }}</template>
           </p>
-          <ul class="flex gap-1.5">
+          <ul class="flex gap-3">
             <li v-for="g in t.games" :key="g.code">
               <NuxtLink
                 :to="{ hash: `#${g.code}` }"
                 replace
                 :aria-current="g.code === selected.code ? 'true' : undefined"
-                class="flex flex-col items-center gap-1 px-2.5 py-2 min-w-[92px]"
+                class="flex flex-col items-center gap-1 rounded-[10px] px-3.5 py-3 min-w-[92px]"
                 :class="g.code === selected.code ? 'bg-(--text) text-(--ink)' : 'bg-(--panel) hover:bg-(--panel-2)'"
               >
                 <span class="text-[11px] font-semibold" :class="{ 'text-(--muted)': g.code !== selected.code }">{{ time(g) }}</span>
@@ -111,17 +116,20 @@ function open(p: StatsPlayer) {
         </div>
       </nav>
 
-      <section aria-labelledby="game-h" class="slab mb-6">
+      <section aria-labelledby="game-h" class="bg-(--panel) rounded-[10px] mb-6">
         <h2 id="game-h" class="sr-only">{{ clubName(selected.home) }} against {{ clubName(selected.away) }}</h2>
-        <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 px-4 py-4">
+        <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 p-5 sm:p-6">
           <span class="flex items-center gap-3 min-w-0">
             <TeamCrest :code="clubTag(stats.clubs, selected.home)" :url="crest(selected.home)" size="w-12 h-12" />
             <span class="display font-bold text-xl sm:text-2xl truncate"><span class="sm:hidden">{{ clubTag(stats.clubs, selected.home) }}</span><span class="hidden sm:inline">{{ clubName(selected.home) }}</span></span>
           </span>
           <span class="text-center">
-            <span class="block text-sm text-(--muted)">{{ selected.tipOffAt ? formatDay(selected.tipOffAt, { weekday: 'long', day: 'numeric', month: 'short' }) : 'Date TBC' }}</span>
-            <span class="block num text-3xl">{{ time(selected) }}</span>
-            <span v-if="selected.turn" class="block text-xs text-(--muted)">Turn {{ selected.turn }}</span>
+            <span v-if="selected.tipOffAt" class="block text-2xl sm:text-3xl leading-tight">
+              <span aria-hidden="true">{{ formatDay(selected.tipOffAt, { day: 'numeric', month: 'numeric' }) }}</span>
+              <span class="sr-only">{{ formatDay(selected.tipOffAt, { weekday: 'long', day: 'numeric', month: 'long' }) }}</span>
+            </span>
+            <span v-else class="block text-lg leading-tight">Date TBC</span>
+            <span class="block text-base text-(--muted)">{{ time(selected) }}</span>
           </span>
           <span class="flex items-center gap-3 min-w-0 flex-row-reverse text-right">
             <TeamCrest :code="clubTag(stats.clubs, selected.away)" :url="crest(selected.away)" size="w-12 h-12" />
@@ -130,39 +138,38 @@ function open(p: StatsPlayer) {
         </div>
       </section>
 
-      <div class="grid gap-8 sm:grid-cols-2">
-        <section v-for="s in sides" :key="s.club" :aria-labelledby="`side-${s.club}`" class="min-w-0">
-          <h3 :id="`side-${s.club}`" class="flex items-center gap-2 mb-3" :class="{ 'sm:flex-row-reverse sm:text-right': s.right }">
-            <TeamCrest :code="clubTag(stats.clubs, s.club)" :url="crest(s.club)" size="w-8 h-8" />
-            <span class="display font-bold text-2xl">{{ clubName(s.club) }}</span>
-          </h3>
-          <template v-for="part in [{ title: 'Starting five', list: s.starters }, { title: 'Bench', list: s.bench }]" :key="part.title">
-            <h4 class="text-xs font-bold uppercase tracking-wider text-(--muted) mb-1.5">{{ part.title }}</h4>
-            <ul class="grid gap-1.5 mb-5">
-              <li v-for="p in part.list" :key="p.id">
+      <!-- One box for both clubs, mirrored as in the game header: home from the left, away from the right, the prices in the middle. -->
+      <section v-for="part in parts" :key="part.key" :aria-labelledby="`part-${part.key}`" class="mb-8">
+        <h3 :id="`part-${part.key}`" class="display font-bold text-lg sm:text-xl leading-none uppercase text-center mb-3">{{ part.title }}</h3>
+        <div class="bg-(--panel) rounded-[10px] p-2 sm:p-4 grid grid-cols-2 gap-x-1 sm:gap-x-4 items-start">
+          <template v-for="(side, away) in part.sides" :key="side.club">
+            <p v-if="!side.list.length" class="px-2 sm:px-3 py-3 text-(--muted)" :class="{ 'text-right': away }"><span class="sr-only">{{ clubName(side.club) }}: </span>None</p>
+            <ul v-else :aria-label="clubName(side.club)" class="min-w-0">
+              <li v-for="p in side.list" :key="p.id">
                 <button
                   type="button"
-                  class="w-full grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 bg-(--panel) hover:bg-(--panel-2) px-3 py-2 text-left cursor-pointer min-h-14"
+                  class="w-full flex items-center gap-2 hover:bg-(--panel-2) rounded-[10px] px-1.5 sm:px-3 py-1.5 cursor-pointer min-h-12"
+                  :class="away ? 'flex-row-reverse text-right' : 'text-left'"
                   @click="open(p)"
                 >
-                  <span class="w-8 h-8 grid place-items-center display font-extrabold bg-(--panel-2) text-(--orange)">
+                  <span class="w-5 h-5 shrink-0 rounded grid place-items-center text-[11px] font-semibold bg-(--panel-2) text-(--muted)">
                     <span aria-hidden="true">{{ p.position }}</span><span class="sr-only">{{ POSITION_NAME[p.position] }}</span>
                   </span>
-                  <span class="min-w-0">
-                    <span class="block display font-bold text-lg leading-tight uppercase truncate">{{ displayName(p.surname) }}</span>
-                    <AvailabilityBar :status="p.availabilityStatus" :label="p.availability" compact />
+                  <span class="flex-1 min-w-0">
+                    <span class="block display font-normal text-lg leading-tight uppercase truncate">{{ displayName(p.surname) }}</span>
+                    <AvailabilityBar :status="p.availabilityStatus" :label="p.availability" line stretch :class="{ 'avail-mirror': away }" />
                   </span>
-                  <span class="num text-xl">{{ fixed(p.price) }}<span class="text-xs not-italic font-semibold text-(--muted) ml-0.5">cr</span></span>
+                  <span class="w-12 shrink-0 text-center text-sm text-(--muted) tabular-nums">{{ fixed(p.price) }}cr</span>
                 </button>
               </li>
             </ul>
           </template>
-        </section>
-      </div>
+        </div>
+      </section>
 
-      <section aria-labelledby="legend-h" class="mt-8 slab px-4 py-3">
-        <h2 id="legend-h" class="display font-bold text-lg mb-2">Availability</h2>
-        <ul class="flex flex-wrap gap-x-6 gap-y-2">
+      <section aria-labelledby="legend-h" class="mt-8 bg-(--panel) rounded-[10px] p-5 sm:p-6">
+        <h2 id="legend-h" class="display font-bold text-lg uppercase mb-2">Availability</h2>
+        <ul class="flex flex-wrap lg:justify-between gap-x-4 gap-y-2 uppercase">
           <li v-for="[status, label] in LEGEND" :key="status"><AvailabilityBar :status="status" :label="label" /></li>
         </ul>
       </section>
