@@ -162,7 +162,7 @@ describe('Season simulation', () => {
 
   describe('a run with pauses', () => {
     const paused = { round: 1, turn: 2, manual: ['Bausada1'] };
-    const running = job({ status: 'RUNNING', progress: 10, message: 'Round 1 Turn 2: game locked (20 seconds).', result: null });
+    const running = job({ status: 'RUNNING', progress: 10, message: 'Round 1 Turn 2: live games (20 seconds).', result: null });
 
     it('goes straight through unless the admin asks for the stops', async () => {
       page();
@@ -201,7 +201,7 @@ describe('Season simulation', () => {
       expect(screen.getByText(/Save Bausada1 in the app, then continue/)).toBeTruthy();
       expect(screen.getByRole('table', { name: /The run so far/ })).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(await screen.findByText('Round 1 Turn 2: game locked (20 seconds).')).toBeTruthy();
+      expect(await screen.findByText('Round 1 Turn 2: live games (20 seconds).')).toBeTruthy();
       expect(posted).toBe(1);
       expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
     });

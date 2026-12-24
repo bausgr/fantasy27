@@ -81,7 +81,7 @@ describe('Turn control', () => {
     await renderApp('/turn-control');
 
     expect(await screen.findByRole('heading', { name: 'Round 16 · Turn 1' })).toBeTruthy();
-    expect(screen.getAllByText('Check live scores').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Check results').length).toBeGreaterThan(0);
     const row = screen.getByRole('link', { name: 'OLY – PAN' }).closest('tr')!;
     expect(within(row).getByText('85–80 (OT)')).toBeTruthy();
     expect(within(row).getByText('Final stats in')).toBeTruthy();
@@ -418,7 +418,7 @@ describe('New players page', () => {
 });
 
 describe('Game settings, Phase 6', () => {
-  it('offers Check live scores and saves the live fields', async () => {
+  it('offers Check results and saves the live fields', async () => {
     signedIn();
     const patches: Record<string, unknown>[] = [];
     const settings = {
@@ -438,7 +438,7 @@ describe('Game settings, Phase 6', () => {
     await renderApp('/settings');
     const user = userEvent.setup();
 
-    expect(await screen.findByRole('button', { name: 'Set check live scores' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Set check results' })).toBeTruthy();
     expect(screen.getByText('Last error: E2026_150: HTTP 503')).toBeTruthy();
     const poll = screen.getByLabelText(/Fetch every/);
     await user.clear(poll);

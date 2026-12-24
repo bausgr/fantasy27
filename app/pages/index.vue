@@ -8,7 +8,7 @@ import NewsCardLink from '~/components/NewsCardLink.vue';
 import GameChip from '~/components/home/GameChip.vue';
 import LeadersTable from '~/components/home/LeadersTable.vue';
 import { useCountdown } from '~/composables/useCountdown';
-import { useGameState } from '~/composables/useGameState';
+import { useGameMoved, useGameState } from '~/composables/useGameState';
 import { usePublicContent } from '~/composables/usePublicContent';
 import { useSessionStore } from '~/stores/session';
 import { useUserteamsStore } from '~/stores/userteams';
@@ -27,7 +27,9 @@ watch(
   { immediate: true },
 );
 const { state, loaded, refresh } = useGameState();
-const { data: home, loading: homeLoading, error: homeError } = usePublicContent<HomeData>(() => '/api/public/home');
+const { data: home, loading: homeLoading, error: homeError, reload: reloadHome } = usePublicContent<HomeData>(() => '/api/public/home');
+// The Round's games and the Leaders change when the game moves on (the layout reloads the player's teams).
+useGameMoved(() => void reloadHome());
 
 const locked = computed(() => isReadOnlyStatus(state.value?.status));
 const checking = computed(() => state.value?.status === 'CHECK_LIVE_SCORES');
@@ -61,7 +63,6 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
           <p class="display font-extrabold text-6xl md:text-8xl leading-[0.9] mt-2">
             <span class="live text-[0.5em] align-middle mr-3"><span class="live-dot !w-4 !h-4" aria-hidden="true"></span>Live</span>Games on
           </p>
-          <p class="mt-4 text-lg max-w-[60ch]">The game is locked: no trades, substitutions or captain changes until this Turn's scores are checked. Live scores update by themselves.</p>
         </template>
         <template v-else-if="current">
           <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }} locks in</h1>

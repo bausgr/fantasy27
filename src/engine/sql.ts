@@ -13,7 +13,7 @@ export type CompletionResult = 'SUBS_OPEN' | 'TRADES_OPEN' | 'GAME_LOCKED' | 'SE
 
 /**
  * Completes the current Turn (performances, team points, provisional ranks) and, after a Round's last Turn,
- * the Round (final ranks, statistics, prices). Refused by the function unless the status is Check live scores
+ * the Round (final ranks, statistics, prices). Refused by the function unless the status is Check results
  * and every played game has its final stats. Returns the new status, or SEASON_OVER.
  */
 export async function completeTurn(db: Db, turnId: number): Promise<CompletionResult> {

@@ -52,14 +52,14 @@ describe('game settings page', () => {
     const user = userEvent.setup();
 
     expect(await screen.findByText(/No settings saved yet/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Set game locked' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Set the status to Game locked?' });
+    await user.click(screen.getByRole('button', { name: 'Set live games' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Set the status to Live games?' });
     expect(patches).toEqual([]);
 
     await user.click(within(dialog).getByRole('button', { name: 'Change status' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(patches).toEqual([{ status: 'GAME_LOCKED', seasonCode: 'E2026' }]);
-    expect(screen.getByRole('status').textContent).toContain('Status changed to Game locked.');
+    expect(screen.getByRole('status').textContent).toContain('Status changed to Live games.');
   });
 });
 

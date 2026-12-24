@@ -1,6 +1,6 @@
 ---
 name: f27-dry-run
-description: Browser dry run of the Fantasy27 Turn/Round engine on the local database with 8 fake managers and a throwaway player account. Prices start from the imported initial values (never overwritten), the engine replays the Rounds before a chosen one, then a real past Round is played live in the browser (lock at the exact second, live scores, Check live scores, Complete Turn, Substitutions open, Complete Turn and Round, next Round trades open), with independent SQL checks of the scores and prices, and a backup and restore. Use this whenever Chris wants to test or retest the game flow, the live scores, the Turn engine, Round completion, prices or rankings "for real", to "play a Round", "simulate a Round", "test with fake players/managers/teams", "do the dry run again", or check a change to the engine, the team page or the scores in the running app, even if he doesn't say "dry run".
+description: Browser dry run of the Fantasy27 Turn/Round engine on the local database with 8 fake managers and a throwaway player account. Prices start from the imported initial values (never overwritten), the engine replays the Rounds before a chosen one, then a real past Round is played live in the browser (lock at the exact second, live scores, Check results, Complete Turn, Substitutions open, Complete Turn and Round, next Round trades open), with independent SQL checks of the scores and prices, and a backup and restore. Use this whenever Chris wants to test or retest the game flow, the live scores, the Turn engine, Round completion, prices or rankings "for real", to "play a Round", "simulate a Round", "test with fake players/managers/teams", "do the dry run again", or check a change to the engine, the team page or the scores in the running app, even if he doesn't say "dry run".
 ---
 
 # Fantasy27 dry run with 8 fake managers
@@ -85,7 +85,7 @@ desktop 1440×900 and phone 390×844 where the look matters:
 2. **Lock**: at 00:00:00 the page turns read-only without a reload (no Save, live banner with the red dot).
 3. **Live**: points appear in the name plates and the score table; DNP only once a game is final; the home
    card's Round score includes the live Turn.
-4. **Check live scores**: amber banner once every game is final.
+4. **Check results**: amber banner once every game is final.
 5. Admin, **Turn control → Complete Turn**: the job line ends with "Turn 1 completed. Substitutions open for Turn 2."
 6. **Substitutions open**: Turn 1 players keep their Round points and stay put; swap two others and save.
 7. Turn 2 locks; the swap is in its snapshot; Turn 1 players show "T1" points in the Turn 2 table.

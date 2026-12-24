@@ -126,7 +126,7 @@ async function finished() {
         <p class="mt-1 max-w-prose text-sm text-slate-700">
           The simulated teams have made their moves.
           <template v-if="paused.manual.length">Save {{ paused.manual.join(' and ') }} in the app, then continue.</template>
-          Continue locks the Turn for 20 seconds, shows Check live scores for 20 seconds, completes the Turn and stops at the next open phase. The run waits here as long as you like.
+          Continue locks the Turn for 20 seconds, shows Check results for 20 seconds, completes the Turn and stops at the next open phase. The run waits here as long as you like.
         </p>
         <p v-if="proceed.message.value" class="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ proceed.message.value }}</p>
         <div class="mt-3 flex flex-wrap justify-end gap-2">

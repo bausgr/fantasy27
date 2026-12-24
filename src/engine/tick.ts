@@ -1,12 +1,12 @@
 // One tick: a short check of the clock (Chris asked for the explanation in the Phase 6 plan). In two parts.
 // Under the lock (database only, a few milliseconds, on one connection):
 //   1. the current Turn's lock time has passed in an open status → lock it (statuses, lineup snapshots);
-//   2. games on (Game locked or Check live scores), live switch on, poll interval gone → claim a live poll by moving
+//   2. games on (Live games or Check results), live switch on, poll interval gone → claim a live poll by moving
 //      last_live_poll_at forward;
 //   3. a Round's first lock less than 24 h away → claim the next batch of Round reminders;
 //   4. injury scraper on, an open status (Trades open or Substitutions open) and its interval gone → claim a run.
 // After the lock (network, may take minutes, holds no transaction open):
-//   5. the claimed live poll, then every game of the Turn final → Check live scores (a conditional update, safe
+//   5. the claimed live poll, then every game of the Turn final → Check results (a conditional update, safe
 //      without the lock);
 //   6. the claimed reminder emails, within a time budget;
 //   7. the claimed injury run.
@@ -49,7 +49,7 @@ export interface TickClaims {
   locked?: { turnId: number; snapshots: number };
   /** A live poll was claimed (last_live_poll_at moved forward). */
   liveDue?: boolean;
-  /** The current Turn and status at the end of the claims (for the Check live scores switch). */
+  /** The current Turn and status at the end of the claims (for the Check results switch). */
   turnId?: number;
   status?: string;
   reminderBatch?: ReminderBatch;
@@ -159,7 +159,7 @@ export async function tickAfterClaims(
     await clearEngineCaches();
   }
 
-  // 5. The live poll, then every game final → Check live scores (only from Game locked; Chris starts the completion).
+  // 5. The live poll, then every game final → Check results (only from Live games; Chris starts the completion).
   if (claims.liveDue) {
     const live = await step('live', result.errors, () => pollLive(db, api, now));
     if (live) {
@@ -237,7 +237,7 @@ export function describeTick(result: TickResult): string | null {
   if (result.live && (result.live.games > 0 || result.live.finalStats.length > 0)) {
     parts.push(`live: ${result.live.games} games, ${result.live.lines} lines, final stats ${result.live.finalStats.length}`);
   }
-  if (result.checkLiveScores) parts.push('all games final: Check live scores');
+  if (result.checkLiveScores) parts.push('all games final: Check results');
   if (result.reminders) parts.push(`${result.reminders} Round reminders`);
   if (result.injuries) parts.push(`injuries: ${result.injuries.rows} rows, ${result.injuries.changed} changed`);
   if (result.errors.length > 0) parts.push(`errors: ${result.errors.join('; ')}`);

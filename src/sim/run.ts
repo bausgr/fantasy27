@@ -304,17 +304,17 @@ export async function runSimulation(db: Db, api: EuroleagueApi, options: SimOpti
 // A run with pauses (Chris, 2026-12-23)
 // ---------------------------------------------------------------------------
 
-/** How long Game locked and Check live scores each stay on in a run with pauses. */
+/** How long Live games and Check results each stay on in a run with pauses. */
 export const LOCKED_MS = 20_000;
 const NOTHING_PAUSED = 'No simulation is paused: start one first.';
 
 export interface ContinueOptions extends StepOptions {
-  /** Game locked and Check live scores each last this long (the tests don't wait). */
+  /** Live games and Check results each last this long (the tests don't wait). */
   lockedMs?: number;
 }
 
 /**
- * The next step of a paused run: locks the open Turn, shows Game locked and Check live scores, completes the Turn and
+ * The next step of a paused run: locks the open Turn, shows Live games and Check results, completes the Turn and
  * stops at the next open phase, once the simulated teams have made their moves there. Where the real game stands the run
  * ends as a straight one does. A step that failed or died is picked up where the game is: nothing is put back, so the
  * run can still be continued or ended.
@@ -469,7 +469,7 @@ async function playGames(play: Play, index: number, show?: { step: JobReport; si
     if (show) {
       await showLiveGames(db, turn.id);
       await clearEngineCaches();
-      await show.step(10, `${labelOf(turn)}: game locked (${seconds} seconds).`);
+      await show.step(10, `${labelOf(turn)}: live games (${seconds} seconds).`);
       await wait(show.lockedMs, show.signal);
       await show.step(40);
       await endLiveGames(db, turn.id);
@@ -481,7 +481,7 @@ async function playGames(play: Play, index: number, show?: { step: JobReport; si
   }
   if (show) {
     await clearEngineCaches();
-    await show.step(45, `${labelOf(turn)}: check live scores (${seconds} seconds).`);
+    await show.step(45, `${labelOf(turn)}: check results (${seconds} seconds).`);
     await wait(show.lockedMs, show.signal);
     await show.step(75, `Completing ${labelOf(turn)}…`);
   }

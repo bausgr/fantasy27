@@ -3,7 +3,7 @@
 //   POST /live-fetch               fetch the current Turn's live games now (a job)
 //   POST /refetch-final/:gameCode  write one game's final stats again (a job; locked lines keep their edits)
 //   POST /mark-final/:gameCode     a game the API never reports as played → final (its Turn can then move on)
-//   POST /complete-turn            { turnId } → the completion job (409 unless Check live scores and all final)
+//   POST /complete-turn            { turnId } → the completion job (409 unless Check results and all final)
 //   POST /reset                    TESTING ONLY { confirm: 'RESET', teams: keep | empty | delete } → back to Round 1 (404 unless allowed)
 import { Router } from 'express';
 import { z } from 'zod';
@@ -97,10 +97,10 @@ engineAdminRouter.get('/turn', async (_req, res) => {
   const polled = new Map(lastPolls.map((p) => [p.gameCode, p._max.fetchedAt]));
   const status = effectiveStatus(settings);
   const blockers = await completionBlockers(prisma, turn.id);
-  // A played game without a tip-off time is never fetched live, so the Turn can't reach Check live scores by itself.
+  // A played game without a tip-off time is never fetched live, so the Turn can't reach Check results by itself.
   const warnings = games
     .filter((g) => g.outcome === 'PLAYED' && !g.game.tipOffAt)
-    .map((g) => `${g.gameCode}: no tip-off time, so it is never fetched live and the Turn can't move to Check live scores by itself. Set its tip-off on the game page, or mark it Postponed or Cancelled in Rounds and turns.`);
+    .map((g) => `${g.gameCode}: no tip-off time, so it is never fetched live and the Turn can't move to Check results by itself. Set its tip-off on the game page, or mark it Postponed or Cancelled in Rounds and turns.`);
   const sorted = [...games].sort((a, b) => (a.game.tipOffAt?.getTime() ?? Infinity) - (b.game.tipOffAt?.getTime() ?? Infinity) || a.gameCode.localeCompare(b.gameCode));
   res.json({
     settings,
@@ -162,8 +162,8 @@ engineAdminRouter.post('/refetch-final/:gameCode', async (req, res) => {
   res.status(202).json(job);
 });
 
-// A game the API never reports as played keeps its Turn in Game locked. "Mark final" stands in for the API's final
-// whistle: it sets turn_games.final_at, so the tick moves to Check live scores once every game is final, and the
+// A game the API never reports as played keeps its Turn in Live games. "Mark final" stands in for the API's final
+// whistle: it sets turn_games.final_at, so the tick moves to Check results once every game is final, and the
 // poller writes the final stats after the grace period (or Re-fetch final stats does it at once). It never touches
 // elg_games (score, played): the sync and the poller keep those as the API reports them.
 engineAdminRouter.post('/mark-final/:gameCode', async (req, res) => {
@@ -213,7 +213,7 @@ engineAdminRouter.post('/complete-turn', async (req, res) => {
   const settings = await freshSettings();
   const turn = settings?.currentTurn;
   if (!settings || !turn || turn.id !== turnId) throw new Conflict('This is not the current Turn any more. Reload the page.');
-  if (effectiveStatus(settings) !== 'CHECK_LIVE_SCORES') throw new Conflict('A Turn can be completed only in Check live scores.');
+  if (effectiveStatus(settings) !== 'CHECK_LIVE_SCORES') throw new Conflict('A Turn can be completed only in Check results.');
   const blockers = await completionBlockers(prisma, turn.id);
   if (blockers.length > 0) throw new Conflict(`Not every game has its final stats: ${blockers.join(' ')}`);
   const roundNumber = settings.currentRound?.number ?? null;

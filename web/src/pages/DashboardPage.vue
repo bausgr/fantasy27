@@ -32,7 +32,7 @@ const progress = computed(() => {
   <template v-else-if="data">
     <section v-if="data.game.status === 'CHECK_LIVE_SCORES'" class="card mb-6 flex flex-wrap items-center justify-between gap-3 border-amber-300 bg-amber-50 p-4" aria-labelledby="checkTitle">
       <div>
-        <h2 id="checkTitle" class="font-semibold text-amber-900">Check live scores</h2>
+        <h2 id="checkTitle" class="font-semibold text-amber-900">Check results</h2>
         <p class="mt-1 text-sm text-amber-900">Every game of the current Turn is final. Check the final stats, then complete the Turn so scores, ranks and the next status are set.</p>
       </div>
       <RouterLink to="/turn-control" class="btn-primary">Open Turn control</RouterLink>

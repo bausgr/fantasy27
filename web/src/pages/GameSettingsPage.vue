@@ -105,7 +105,7 @@ async function submit() {
   toast.show('Game settings saved.');
 }
 
-// The status changes by itself (lock, Check live scores, completion). Changing it here is an override for fixing a
+// The status changes by itself (lock, Check results, completion). Changing it here is an override for fixing a
 // mistake, and a big step (it opens or closes trades for every user): confirm first.
 const nextStatus = ref<GameStatus | null>(null);
 const confirmOpen = ref(false);
@@ -150,7 +150,7 @@ const STATUS_HELP: Record<GameStatus, string> = {
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 id="status-title" class="font-semibold text-slate-900">Game status</h2>
-          <p class="mt-1 text-sm text-slate-600">Changes by itself: Game locked at each Turn's lock time, Check live scores when every game is final, then Substitutions or Trades open after you complete the Turn (Turn control page). Set it here only to fix a mistake.</p>
+          <p class="mt-1 text-sm text-slate-600">Changes by itself: Live games at each Turn's lock time, Check results when every game is final, then Substitutions or Trades open after you complete the Turn (Turn control page). Set it here only to fix a mistake.</p>
         </div>
         <div class="text-right">
           <ToneBadge :tone="GAME_STATUS_TONE[settings.status]" :label="GAME_STATUS_LABEL[settings.status]" />
@@ -227,7 +227,7 @@ const STATUS_HELP: Record<GameStatus, string> = {
       <fieldset class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <legend class="mb-2 text-sm font-semibold text-slate-900">Live scores</legend>
         <label class="flex items-center gap-2 self-end text-sm text-slate-700 lg:col-span-3">
-          <input v-model="form.liveEnabled" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Fetch the current Turn's games while they are on (Game locked and Check live scores only)
+          <input v-model="form.liveEnabled" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Fetch the current Turn's games while they are on (Live games and Check results only)
         </label>
         <FormField v-model="form.livePollMinutes" label="Fetch every (minutes)" type="number" hint="1–60. Two small requests per game in play." :error="save.errors.value['livePollMinutes']" required />
         <FormField v-model="form.liveGraceMinutes" label="Grace period (minutes)" type="number" hint="0–240. How long a final game keeps being fetched before its final stats are written." :error="save.errors.value['liveGraceMinutes']" required />

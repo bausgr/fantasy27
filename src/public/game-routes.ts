@@ -46,7 +46,7 @@ const published = () => ({ publishedAt: { not: null, lte: new Date() } });
 
 /**
  * The strip's data. The status is decided at request time from the cached lock time (effectiveStatus), so the
- * strip turns to Game locked at the exact second even though the rest is cached for 60 s.
+ * strip turns to Live games at the exact second even though the rest is cached for 60 s.
  */
 export async function gameState() {
   const state = await cachedGameState();
@@ -58,7 +58,7 @@ function cachedGameState() {
     const settings = await loadGameSettings();
     const round = settings.currentRound;
     const turn = settings.currentTurn;
-    const [turnCount, first, liveGames] = await Promise.all([
+    const [turnCount, first, liveGames, sim] = await Promise.all([
       round ? prisma.turn.count({ where: { roundId: round.id } }) : Promise.resolve(0),
       turn
         ? prisma.elgGame.findFirst({
@@ -71,6 +71,7 @@ function cachedGameState() {
       turn
         ? prisma.turnGame.count({ where: { turnId: turn.id, outcome: 'PLAYED', finalAt: null, game: { tipOffAt: { lte: new Date() } } } })
         : Promise.resolve(0),
+      loadSimView(settings.seasonCode),
     ]);
     const lockAt = turn?.lockAt ?? null;
     const sponsorUrl = settings.sponsorUrl && /^https?:\/\//i.test(settings.sponsorUrl) ? settings.sponsorUrl : null;
@@ -82,6 +83,8 @@ function cachedGameState() {
       liveGames,
       firstGame: first ? { home: team(first.home), away: team(first.away), tipOffAt: first.tipOffAt } : null,
       sponsor: settings.sponsorText ? { text: settings.sponsorText, url: sponsorUrl } : null,
+      // Its Live games and Check results last 20 s each: the pages then ask every 5 s instead of every 60 s.
+      ...(sim.active && { simulation: true as const }),
     };
   });
 }

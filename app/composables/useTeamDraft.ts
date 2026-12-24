@@ -57,7 +57,7 @@ export function useTeamDraft(teamId: () => number) {
   const clock = ref(Date.now());
   let lockTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** The status as of now: an open status counts as Game locked from the lock second, before the server says so. */
+  /** The status as of now: an open status counts as Live games from the lock second, before the server says so. */
   const status = computed<TeamStatus | null>(() => {
     const s = state.value;
     if (!s) return null;

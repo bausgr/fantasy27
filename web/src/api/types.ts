@@ -503,7 +503,7 @@ export interface EngineTurn {
     currentRound: { id: number; number: number; name: string } | null;
     currentTurn: { id: number; number: number; lockAt: string | null; status: TurnStatus; roundId: number } | null;
   } | null;
-  /** The status as users see it (Game locked from the lock second). */
+  /** The status as users see it (Live games from the lock second). */
   status: GameStatus;
   turn: { id: number; number: number; lockAt: string | null; status: TurnStatus; roundId: number } | null;
   games: EngineGame[];

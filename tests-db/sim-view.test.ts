@@ -145,7 +145,7 @@ describe('during a simulation at Round 2 Turn 1, Trades open', () => {
     expect((await api.buildSeasonStats('E2026')).lines).toHaveLength(4);
   });
 
-  it('Check live scores shows the current Turn, not the next one', async () => {
+  it('Check results shows the current Turn, not the next one', async () => {
     await world.status('CHECK_LIVE_SCORES');
     api.clear();
     const stats = await api.buildSeasonStats('E2026');

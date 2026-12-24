@@ -51,7 +51,7 @@ const port = Number(process.env['PORT'] || 3001);
 const host = process.env['API_HOST'] || '127.0.0.1';
 app.listen(port, host, () => {
   console.log(`Fantasy27 API and admin running at http://${host}:${port}${dev ? ' (development)' : ''}`);
-  // The Turn engine's clock (lock, live scores, Check live scores, reminders): every 15 s, one server at a time.
+  // The Turn engine's clock (lock, live scores, Check results, reminders): every 15 s, one server at a time.
   if (tickerEnabled()) {
     startTicker();
     console.log('Turn engine ticker running (every 15 s; ENGINE_TICKER=off to stop it).');
