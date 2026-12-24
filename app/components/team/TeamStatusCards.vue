@@ -52,7 +52,7 @@ const showScore = computed(() => props.status !== null && props.status !== "TRAD
   <section aria-label="Team status">
     <!-- The Round, credits (unless trades are open, the team's points instead: nothing can be bought) and trades side by side from the left edge, the status at the right edge. -->
     <dl
-      class="grid grid-cols-[4.75rem_minmax(0,1fr)_5.5rem] gap-3 sm:grid-cols-[5.5rem_minmax(0,10.5rem)_6rem_minmax(7rem,1fr)]"
+      class="grid grid-cols-[4.25rem_minmax(0,1fr)_5.5rem] gap-3 sm:grid-cols-[4.25rem_minmax(0,10.5rem)_6rem_minmax(7rem,1fr)]"
     >
       <RoundBox :team-id="state.team.id" :shown="state.round?.number ?? null" :rounds="state.playedRounds" />
       <div v-if="showScore" class="slab rounded-[10px] px-3 py-2 min-w-0">

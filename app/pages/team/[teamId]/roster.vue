@@ -412,7 +412,7 @@ function moveFromCard(to: number) {
                   />
                   <button
                     type="button"
-                    class="chip w-14 !min-h-14 grid place-items-center disabled:opacity-50"
+                    class="chip rounded-r-[10px] w-14 !min-h-14 grid place-items-center disabled:opacity-50"
                     :disabled="!team.canReset.value"
                     :aria-label="RESET_TEXT[resetMode].label"
                     :title="RESET_TEXT[resetMode].title"

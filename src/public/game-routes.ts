@@ -139,23 +139,52 @@ export interface Leader {
   surname: string;
   firstName: string;
   teamTag: string;
-  score: number;
+  headshotUrl: string | null;
+  /** The fantasy score, points, rebounds or assists, depending on the list. */
+  value: number;
 }
 
-/** Top players by summed base score over the given played games. */
-async function leaders(gameCodes: string[]): Promise<Leader[]> {
-  if (gameCodes.length === 0) return [];
+/** The top 5 of each category. */
+export interface LeaderLists {
+  score: Leader[];
+  points: Leader[];
+  /** Offensive and defensive together. */
+  rebounds: Leader[];
+  assists: Leader[];
+}
+
+/** The top players of each category (base score, points, rebounds, assists), summed over the given played games. */
+async function leaders(season: string, gameCodes: string[]): Promise<LeaderLists> {
+  if (gameCodes.length === 0) return { score: [], points: [], rebounds: [], assists: [] };
   const lines = await prisma.elgPlayerGameStat.findMany({ where: { gameCode: { in: gameCodes } }, select: statSelect });
-  const totals = new Map<string, Leader>();
+  const totals = new Map<string, Omit<Leader, 'value' | 'headshotUrl'> & { teamCode: string } & Record<keyof LeaderLists, number>>();
   for (const line of lines) {
     const score = baseScore(pirFromStats(line), sideWon(line.isHome, line.game.homeScore, line.game.awayScore));
-    const entry = totals.get(line.playerCode) ?? { playerCode: line.playerCode, ...splitName(line.player.name), teamTag: teamTag(line.team), score: 0 };
+    const entry = totals.get(line.playerCode) ?? { playerCode: line.playerCode, ...splitName(line.player.name), teamTag: teamTag(line.team), teamCode: line.teamCode, score: 0, points: 0, rebounds: 0, assists: 0 };
     entry.score = Math.round((entry.score + score) * 10) / 10;
+    entry.points += line.points;
+    entry.rebounds += line.totalRebounds;
+    entry.assists += line.assistances;
     totals.set(line.playerCode, entry);
   }
-  return [...totals.values()]
-    .sort((a, b) => b.score - a.score || a.surname.localeCompare(b.surname))
-    .slice(0, LEADERS);
+  // Equal numbers: the better fantasy score first.
+  const top = (key: keyof LeaderLists) =>
+    [...totals.values()].sort((a, b) => b[key] - a[key] || b.score - a.score || a.surname.localeCompare(b.surname)).slice(0, LEADERS);
+  const lists = { score: top('score'), points: top('points'), rebounds: top('rebounds'), assists: top('assists') };
+
+  // The photo with the club he played for, else his latest one of the season.
+  const photos = await prisma.elgSeasonRoster.findMany({
+    where: { seasonCode: season, headshotUrl: { not: null }, playerCode: { in: [...new Set(Object.values(lists).flatMap((l) => l.map((p) => p.playerCode)))] } },
+    orderBy: { externalId: 'desc' },
+    select: { playerCode: true, teamCode: true, headshotUrl: true },
+  });
+  const list = (key: keyof LeaderLists): Leader[] =>
+    lists[key].map(({ playerCode, surname, firstName, teamTag: tag, teamCode, [key]: value }) => {
+      const own = photos.filter((r) => r.playerCode === playerCode);
+      const url = (own.find((r) => r.teamCode === teamCode) ?? own[0])?.headshotUrl ?? null;
+      return { playerCode, surname, firstName, teamTag: tag, headshotUrl: httpsOnly(url), value };
+    });
+  return { score: list('score'), points: list('points'), rebounds: list('rebounds'), assists: list('assists') };
 }
 
 type GameRow = {
@@ -214,8 +243,8 @@ export async function homeData() {
       prisma.news.findMany({ where: published(), orderBy: { publishedAt: 'desc' }, take: 3, select: newsListSelect }),
     ]);
 
-    let night: { date: string; items: Leader[] } | null = null;
-    let round: { number: number; items: Leader[] } | null = null;
+    let night: ({ date: string } & LeaderLists) | null = null;
+    let round: ({ number: number } & LeaderLists) | null = null;
     if (lastPlayed) {
       const playedWhere = { seasonCode: season, played: true, statsSyncedAt: { not: null }, ...notHidden(sim) };
       const [nightGames, roundGames] = await Promise.all([
@@ -223,11 +252,11 @@ export async function homeData() {
         prisma.elgGame.findMany({ where: { ...playedWhere, gameday: lastPlayed.gameday }, select: { gameCode: true } }),
       ]);
       const [nightLeaders, roundLeaders] = await Promise.all([
-        leaders(nightGames.map((g) => g.gameCode)),
-        leaders(roundGames.map((g) => g.gameCode)),
+        leaders(season, nightGames.map((g) => g.gameCode)),
+        leaders(season, roundGames.map((g) => g.gameCode)),
       ]);
-      night = { date: isoDate(lastPlayed.date), items: nightLeaders };
-      round = { number: lastPlayed.gameday, items: roundLeaders };
+      night = { date: isoDate(lastPlayed.date), ...nightLeaders };
+      round = { number: lastPlayed.gameday, ...roundLeaders };
     }
 
     const byTipOff = (a: GameRow, b: GameRow) =>

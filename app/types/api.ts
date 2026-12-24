@@ -58,7 +58,18 @@ export interface Leader {
   surname: string;
   firstName: string;
   teamTag: string;
-  score: number;
+  headshotUrl: string | null;
+  /** The fantasy score, points, rebounds or assists, depending on the list. */
+  value: number;
+}
+
+/** The top 5 of each category. */
+export interface LeaderLists {
+  score: Leader[];
+  points: Leader[];
+  /** Offensive and defensive together. */
+  rebounds: Leader[];
+  assists: Leader[];
 }
 
 export interface NewsCard {
@@ -75,7 +86,7 @@ export interface NewsItem extends NewsCard {
 
 export interface HomeData {
   round: { number: number; name: string; turns: { number: number; gameDate: string; games: PublicGame[] }[] } | null;
-  leaders: { night: { date: string; items: Leader[] } | null; round: { number: number; items: Leader[] } | null };
+  leaders: { night: ({ date: string } & LeaderLists) | null; round: ({ number: number } & LeaderLists) | null };
   news: NewsCard[];
 }
 

@@ -63,8 +63,8 @@ defineExpose({ focusSearch });
 </script>
 
 <template>
-  <!-- From xl up: it stays under the header (4rem) and ends at the bottom of the window; only the list scrolls. -->
-  <section aria-labelledby="market-h" class="min-w-0 slab xl:sticky xl:top-[5.5rem] xl:self-start xl:flex xl:flex-col xl:max-h-[max(30rem,calc(100dvh-7rem))]">
+  <!-- From xl up it never moves: it sticks where it starts (header and back link, 117px), always as high as the window allows, few players or many; only the list scrolls. -->
+  <section aria-labelledby="market-h" class="min-w-0 slab xl:sticky xl:top-[117px] xl:self-start xl:flex xl:flex-col xl:h-[max(30rem,calc(100dvh-141px))]">
     <div class="p-4 border-b border-(--line) grid gap-3">
       <div class="flex items-baseline justify-between gap-3">
         <h2 id="market-h" class="display font-bold text-3xl">Players</h2>
@@ -92,7 +92,7 @@ defineExpose({ focusSearch });
     </div>
     <p class="px-4 py-2 text-sm text-(--muted) border-b border-(--line)">{{ market ? countText : error || 'Loading players…' }}</p>
     <p class="sr-only" aria-live="polite">{{ announced }}</p>
-    <ul class="max-h-[70dvh] xl:max-h-none xl:min-h-0 xl:flex-1 relative overflow-y-auto divide-y divide-(--line)" aria-label="Player list">
+    <ul class="max-h-[70dvh] xl:max-h-none xl:min-h-0 xl:flex-1 relative overflow-y-auto xl:overscroll-contain divide-y divide-(--line)" aria-label="Player list">
       <li v-if="market && !filtered.length" class="p-6 text-(--muted)">No players match these filters. Clear the search or change a filter.</li>
       <!-- Every match is listed; the browser skips drawing the rows out of view. -->
       <li v-for="p in filtered" :key="p.id" class="[content-visibility:auto] [contain-intrinsic-size:auto_66px] flex items-center gap-3 px-4 py-2.5" :class="{ 'bg-(--panel-2)': inTeam.has(p.id) }">

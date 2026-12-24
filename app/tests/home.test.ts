@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/vue';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/vue';
 import { http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -54,6 +54,35 @@ function show(state: GameState, user: { id: number; name: string; email: string;
   else session.$patch({ checked: true });
   return render(HomePage, { global: { plugins: [pinia] } });
 }
+
+describe('Leaders on Home', () => {
+  it('lists the top players of each category, of the night or of the Round', async () => {
+    const leader = (surname: string, value: number) => [{ playerCode: surname, surname, firstName: 'Test', teamTag: 'PAO', headshotUrl: null, value }];
+    const night = { date: '2026-12-14', score: leader('FRANCISCO', 27.5), points: leader('BROWN', 20), rebounds: leader('LESSORT', 8), assists: leader('DOTSON', 4) };
+    const round = { number: 16, score: leader('BRYANT', 34), points: leader('PUNTER', 25), rebounds: leader('VEZENKOV', 12), assists: leader('JONES', 9) };
+    show(gameState(), null, { ...HOME, leaders: { night, round } });
+    const list = (name: string) => {
+      const region = within(screen.getByRole('region', { name }));
+      return [region.getByRole('button').querySelector('.uppercase')!.textContent, region.getAllByRole('cell')[1]!.textContent];
+    };
+
+    await screen.findByRole('region', { name: 'Rebounds' });
+    expect(list('Fantasy score')).toEqual(['FRANCISCO Test', '27.5']);
+    expect(list('Points')).toEqual(['BROWN Test', '20']);
+    expect(list('Rebounds')).toEqual(['LESSORT Test', '8']);
+    expect(list('Assists')).toEqual(['DOTSON Test', '4']);
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Round 16' }));
+    expect(screen.getByRole('button', { name: 'Round 16' }).getAttribute('aria-pressed')).toBe('true');
+    expect(list('Fantasy score')).toEqual(['BRYANT Test', '34.0']);
+    expect(list('Assists')).toEqual(['JONES Test', '9']);
+
+    // A click asks for the player's card; one that can't be loaded says so on the page.
+    server.use(http.get(url('/api/public/players/JONES/card'), () => HttpResponse.json({ error: 'Player not found.' }, { status: 404 })));
+    await fireEvent.click(within(screen.getByRole('region', { name: 'Assists' })).getByRole('button', { name: /JONES Test/ }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Player not found.');
+  });
+});
 
 describe('home hero', () => {
   it('counts down to a confirmed lock and invites a visitor in', async () => {

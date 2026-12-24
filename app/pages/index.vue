@@ -1,19 +1,21 @@
 <script setup lang="ts">
 // Home: the countdown to the next lock (or "Games on"), Classic fantasy, Leaders, the Round's games and news.
 // The frame and headings render on the server; the data loads in the browser.
-import { computed, watch } from 'vue';
-import type { UserteamSummary } from '@shared/userteams';
+import { computed, ref, watch } from 'vue';
+import type { PlayerCard, TeamPlayerView, UserteamSummary } from '@shared/userteams';
 import CourtLines from '~/components/CourtLines.vue';
 import CreateTeamLink from '~/components/CreateTeamLink.vue';
 import NewsCardLink from '~/components/NewsCardLink.vue';
 import GameChip from '~/components/home/GameChip.vue';
 import LeadersTable from '~/components/home/LeadersTable.vue';
+import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
+import { apiRequest } from '~/composables/useApi';
 import { useCountdown } from '~/composables/useCountdown';
 import { useGameMoved, useGameState } from '~/composables/useGameState';
 import { usePublicContent } from '~/composables/usePublicContent';
 import { useSessionStore } from '~/stores/session';
 import { useUserteamsStore } from '~/stores/userteams';
-import type { HomeData } from '~/types/api';
+import type { HomeData, Leader, LeaderLists } from '~/types/api';
 import { formatDay, formatRank, formatScore, formatTime, isHttpUrl, isReadOnlyStatus } from '~/utils/game';
 import { teamPath } from '~/utils/team';
 
@@ -32,6 +34,27 @@ const { state, loaded, refresh } = useGameState();
 const { data: home, loading: homeLoading, error: homeError, reload: reloadHome } = usePublicContent<HomeData>(() => '/api/public/home');
 // The Round's games and the Leaders change when the game moves on (the layout reloads the player's teams).
 useGameMoved(() => void reloadHome());
+const leadersOf = ref<'night' | 'round'>('night');
+const LEADER_LISTS: { key: keyof LeaderLists; title: string; decimals?: number }[] = [
+  { key: 'score', title: 'Fantasy score', decimals: 1 },
+  { key: 'points', title: 'Points' },
+  { key: 'rebounds', title: 'Rebounds' },
+  { key: 'assists', title: 'Assists' },
+];
+/** The player pop-up. A leader has only his name and club here: the card's own data says the rest. */
+const cardPlayer = ref<TeamPlayerView | null>(null);
+const cardError = ref('');
+let wanted = '';
+async function openLeader(leader: Leader) {
+  wanted = leader.playerCode;
+  cardError.value = '';
+  try {
+    const { player } = await apiRequest<PlayerCard>(`/api/public/players/${encodeURIComponent(leader.playerCode)}/card`);
+    if (wanted === leader.playerCode) cardPlayer.value = player;
+  } catch (err) {
+    if (wanted === leader.playerCode) cardError.value = err instanceof Error ? err.message : 'The player card could not be loaded.';
+  }
+}
 
 const locked = computed(() => isReadOnlyStatus(state.value?.status));
 const checking = computed(() => state.value?.status === 'CHECK_LIVE_SCORES');
@@ -138,22 +161,30 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
     </div>
   </section>
 
-  <div class="mx-auto max-w-[1360px] px-4 md:px-6 py-10 grid gap-10 xl:grid-cols-[1.25fr_1fr]">
+  <div class="mx-auto max-w-[1360px] px-4 md:px-6 py-10 grid gap-10">
     <div class="grid gap-10 min-w-0 content-start">
       <p v-if="homeError" class="slab px-4 py-3" role="alert">{{ homeError }}</p>
-      <section aria-labelledby="leaders">
-        <h2 id="leaders" class="display font-bold text-3xl uppercase mb-4">Leaders</h2>
-        <div v-if="home" class="grid gap-4 md:grid-cols-2">
-          <LeadersTable title="Of the night" :subtitle="home.leaders.night ? formatDay(home.leaders.night.date) : undefined" :items="home.leaders.night?.items ?? []" />
-          <LeadersTable :title="home.leaders.round ? `Round ${home.leaders.round.number}` : 'Last Round'" :items="home.leaders.round?.items ?? []" />
+      <section aria-labelledby="leaders" class="@container">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4">
+          <h2 id="leaders" class="display font-bold text-3xl uppercase">Leaders</h2>
+          <span v-if="home?.leaders.night && leadersOf === 'night'" class="text-sm text-(--muted)">{{ formatDay(home.leaders.night.date) }}</span>
+          <div v-if="home" class="flex gap-1 ml-auto" role="group" aria-label="Leaders of">
+            <button type="button" class="chip tag px-4" :aria-pressed="leadersOf === 'night'" @click="leadersOf = 'night'">Of the night</button>
+            <button type="button" class="chip tag px-4" :aria-pressed="leadersOf === 'round'" @click="leadersOf = 'round'">{{ home.leaders.round ? `Round ${home.leaders.round.number}` : 'Last Round' }}</button>
+          </div>
+        </div>
+        <div v-if="home" class="grid gap-4 @xl:grid-cols-2 @5xl:grid-cols-4">
+          <LeadersTable v-for="l in LEADER_LISTS" :key="l.key" :title="l.title" :decimals="l.decimals" :items="home.leaders[leadersOf]?.[l.key] ?? []" @open="openLeader" />
         </div>
         <p v-else-if="homeLoading" class="text-(--muted)">Loading…</p>
+        <p v-if="cardError" class="mt-3" role="alert">{{ cardError }}</p>
         <p class="text-sm text-(--muted) mt-3">Fantasy score: PIR plus 10% when the player's team wins.</p>
+        <PlayerCardDialog :player="cardPlayer" @close="cardPlayer = null" />
       </section>
     </div>
 
-    <!-- Large screens: the full page width below Leaders and news, one column per Turn. Smaller ones: between the two, Turn by Turn. -->
-    <section v-if="home?.round" id="round-games" aria-labelledby="round-games-h" class="scroll-mt-20 min-w-0 xl:col-span-2 xl:row-start-2">
+    <!-- Large screens: one column per Turn. Smaller ones: Turn by Turn. -->
+    <section v-if="home?.round" id="round-games" aria-labelledby="round-games-h" class="scroll-mt-20 min-w-0">
       <h2 id="round-games-h" class="display font-bold text-3xl uppercase mb-4">Round {{ home.round.number }} games</h2>
       <div class="grid gap-x-6" :class="{ 'xl:grid-cols-2': home.round.turns.length > 1 }">
         <div v-for="turn in home.round.turns" :key="turn.number" class="min-w-0">
@@ -169,12 +200,12 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
       <p class="text-sm text-(--muted) mt-3">Times are in your time zone.</p>
     </section>
 
-    <section aria-labelledby="news-h" class="min-w-0 xl:col-start-2 xl:row-start-1">
+    <section aria-labelledby="news-h" class="min-w-0">
       <div class="flex items-baseline justify-between mb-4">
         <h2 id="news-h" class="display font-bold text-3xl uppercase">Latest news</h2>
         <NuxtLink to="/news" class="text-sm font-semibold underline underline-offset-4 hover:text-(--orange)">All news</NuxtLink>
       </div>
-      <ul v-if="home?.news.length" class="grid gap-3">
+      <ul v-if="home?.news.length" class="grid gap-3 lg:grid-cols-3">
         <li v-for="item in home.news" :key="item.slug"><NewsCardLink :item="item" compact /></li>
       </ul>
       <p v-else-if="home" class="text-(--muted)">No news yet.</p>
