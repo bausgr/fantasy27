@@ -129,6 +129,7 @@ beforeEach(() => {
   m('job').create.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ id: 42, ...data }));
   m('job').update.mockResolvedValue({});
   db.$transaction = vi.fn(async (arg: unknown) => (typeof arg === 'function' ? (arg as (tx: unknown) => unknown)(db) : Promise.all(arg as unknown[])));
+  db.$executeRaw = vi.fn(async () => 0); // the tick's savepoints
   db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => {
     const text = sql.join('?');
     if (text.includes('f27_complete_turn')) return [{ s: 'SUBS_OPEN' }];

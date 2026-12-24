@@ -5,7 +5,7 @@ import type { Db } from '../src/db.js';
 import { buildGamePlayers, buildRoundsAndTurns } from '../src/game/builders.js';
 
 type RoundRow = { id: number; competition: string; seasonCode: string; number: number; name: string; phase: string; locked: boolean };
-type TurnRow = { id: number; competition: string; roundId: number; number: number; gameDate: Date; lockAt: Date | null; locked: boolean };
+type TurnRow = { id: number; competition: string; roundId: number; number: number; gameDate: Date; lockAt: Date | null; locked: boolean; status?: 'UPCOMING' | 'LOCKED' | 'COMPLETED' };
 type TurnGameRow = { gameCode: string; turnId: number; competition: string; locked: boolean };
 type GameRow = { gameCode: string; gameday: number; round: string; date: Date; tipOffAt: Date | null };
 
@@ -44,7 +44,7 @@ function roundsDb(games: GameRow[], seed: { rounds?: RoundRow[]; turns?: TurnRow
       findMany: async ({ where }: { where: { roundId: number } }) =>
         turns
           .filter((t) => t.roundId === where.roundId)
-          .map((t) => ({ ...t, games: turnGames.filter((g) => g.turnId === t.id && g.locked).map((g) => ({ gameCode: g.gameCode })) })),
+          .map((t) => ({ ...t, status: t.status ?? 'UPCOMING', games: turnGames.filter((g) => g.turnId === t.id && g.locked).map((g) => ({ gameCode: g.gameCode })) })),
       create: async ({ data }: { data: Omit<TurnRow, 'id' | 'locked'> }) => {
         const row = { id: nextId++, locked: false, ...data };
         checkUnique(row);
@@ -63,8 +63,12 @@ function roundsDb(games: GameRow[], seed: { rounds?: RoundRow[]; turns?: TurnRow
       },
     },
     turnGame: {
-      findMany: async ({ where }: { where: { gameCode: { in: string[] }; locked: boolean } }) =>
-        turnGames.filter((g) => where.gameCode.in.includes(g.gameCode) && g.locked === where.locked),
+      // Moved by the admin, or in a Turn that is live or completed.
+      findMany: async ({ where }: { where: { gameCode: { in: string[] }; OR: unknown[] } }) => {
+        expect(where.OR).toEqual([{ locked: true }, { turn: { status: { not: 'UPCOMING' } } }]);
+        const started = (id: number) => (turns.find((t) => t.id === id)?.status ?? 'UPCOMING') !== 'UPCOMING';
+        return turnGames.filter((g) => where.gameCode.in.includes(g.gameCode) && (g.locked || started(g.turnId)));
+      },
       upsert: async ({ where, create, update }: { where: { gameCode: string }; create: Omit<TurnGameRow, 'locked'>; update: { turnId: number } }) => {
         const row = turnGames.find((g) => g.gameCode === where.gameCode);
         if (row) return Object.assign(row, update);
@@ -127,6 +131,30 @@ describe('buildRoundsAndTurns', () => {
       ['2026-12-11', 3],
     ]);
     expect(turnGames.find((g) => g.gameCode === 'E2026_3')).toMatchObject({ turnId: 11, locked: true });
+  });
+
+  it('leaves live and completed Turns and their games alone', async () => {
+    const round: RoundRow = { id: 1, competition: 'E', seasonCode: 'E2026', number: 16, name: 'Round 16', phase: 'RS', locked: false };
+    const lockAt = new Date('2026-12-09T17:00:00Z');
+    const turn = (id: number, number: number, date: string, status: TurnRow['status']): TurnRow => ({ id, competition: 'E', roundId: 1, number, gameDate: day(date), lockAt, locked: false, status });
+    // Turn 1 (8 December) is completed: its only game got a new date since. Turn 2 (9 December) is live, and game 2,
+    // stored in Turn 3, is now planned on its day.
+    const { db, turns, turnGames } = roundsDb(games.slice(0, 3), {
+      rounds: [round],
+      turns: [turn(10, 1, '2026-12-08', 'COMPLETED'), turn(11, 2, '2026-12-09', 'LOCKED'), turn(12, 3, '2026-12-10', 'UPCOMING')],
+      turnGames: [
+        { gameCode: 'E2026_3', turnId: 10, competition: 'E', locked: false },
+        { gameCode: 'E2026_1', turnId: 11, competition: 'E', locked: false },
+        { gameCode: 'E2026_2', turnId: 12, competition: 'E', locked: false },
+      ],
+    });
+    const started = () => JSON.stringify(turns.filter((t) => t.id !== 12));
+    const before = started();
+    const result = await buildRoundsAndTurns(db, 'E2026', report);
+    expect(result).toMatchObject({ turnsRemoved: 0, lockedGamesKept: 2, gamesToAssign: 1, gamesAssigned: 0 });
+    expect(started()).toBe(before);
+    expect(turns.find((t) => t.id === 12)!.number).toBe(3);
+    expect(turnGames.map((g) => [g.gameCode, g.turnId])).toEqual([['E2026_3', 10], ['E2026_1', 11], ['E2026_2', 12]]);
   });
 
   it('fails clearly when the season has no games', async () => {

@@ -37,6 +37,8 @@ type Form = {
   liveGraceMinutes: string;
 };
 const form = ref<Form | null>(null);
+/** The values as loaded: a save sends only the fields the admin changed, so a page left open can't put the game back. */
+let loadedForm: Partial<Form> = {};
 
 function toForm(s: GameSettings): Form {
   const text = (v: number | string | null) => (v == null ? '' : String(v));
@@ -59,6 +61,26 @@ function toForm(s: GameSettings): Form {
   };
 }
 
+function showSettings(s: GameSettings) {
+  settings.value = s;
+  form.value = toForm(s);
+  loadedForm = toForm(s);
+}
+
+/** The fields the admin changed since they were loaded; the whole form before the first save. */
+function changedFields(current: Form): Partial<Form> {
+  if (!settings.value?.exists) return current;
+  // As text: a number field gives a number once it is edited.
+  return Object.fromEntries(Object.entries(current).filter(([key, value]) => String(value) !== String(loadedForm[key as keyof Form])));
+}
+
+/** New settings while the form may hold unsaved edits (a status change): the untouched fields take the new values. */
+function refreshUntouched(s: GameSettings) {
+  const edits = form.value ? changedFields(form.value) : {};
+  showSettings(s);
+  form.value = { ...toForm(s), ...edits };
+}
+
 /** The Round and Turn pickers list the game's season (the form's), not the top-bar season. */
 async function loadRounds(seasonCode: string) {
   rounds.value = (await api<RoundsResponse>('/api/rounds', { query: { season: seasonCode } })).items;
@@ -67,9 +89,8 @@ async function loadRounds(seasonCode: string) {
 async function load() {
   try {
     const loaded = await api<GameSettings>('/api/game-settings');
-    settings.value = loaded;
-    form.value = toForm(loaded);
-    await loadRounds(form.value.seasonCode);
+    showSettings(loaded);
+    await loadRounds(toForm(loaded).seasonCode);
   } catch (err) {
     loadError.value = err instanceof Error ? err.message : 'Could not load the settings.';
   }
@@ -96,12 +117,15 @@ function roundChanged() {
 
 const save = useSubmit();
 async function submit() {
-  const body = form.value;
-  if (!body) return;
+  if (!form.value) return;
+  const body = changedFields(form.value);
+  if (Object.keys(body).length === 0) {
+    toast.show('Nothing changed.');
+    return;
+  }
   const result = await save.run(() => api<GameSettings>('/api/game-settings', { method: 'PATCH', body }));
   if (!result.ok) return;
-  settings.value = result.value;
-  form.value = toForm(result.value);
+  showSettings(result.value);
   toast.show('Game settings saved.');
 }
 
@@ -126,7 +150,7 @@ async function confirmStatus() {
   );
   if (!result.ok) return;
   confirmOpen.value = false;
-  settings.value = result.value;
+  refreshUntouched(result.value);
   toast.show(`Status changed to ${GAME_STATUS_LABEL[status]}.`);
 }
 

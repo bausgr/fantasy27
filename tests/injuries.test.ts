@@ -28,7 +28,7 @@ const model = () => ({
   deleteMany: vi.fn(),
 });
 const MODELS = ['user', 'gameSettings', 'elgTeam', 'player', 'injuryReport', 'injuryAlias', 'job', 'turnGame', 'roundReminderLog', 'turn'] as const;
-type Fake = Record<(typeof MODELS)[number], ReturnType<typeof model>> & { $transaction: Fn; $queryRaw: Fn };
+type Fake = Record<(typeof MODELS)[number], ReturnType<typeof model>> & { $transaction: Fn; $queryRaw: Fn; $executeRaw: Fn };
 const db = vi.hoisted(() => ({}) as Record<string, unknown>);
 vi.mock('../src/db.js', () => ({ prisma: db }));
 const fake = () => db as unknown as Fake;
@@ -39,6 +39,7 @@ function resetDb() {
   const f = db as unknown as Fake;
   for (const name of MODELS) f[name] = model();
   f.$queryRaw = vi.fn(async () => [{ locked: true }]);
+  f.$executeRaw = vi.fn(async () => 0); // the tick's savepoints
   f.$transaction = vi.fn(async (arg: unknown, _opts?: unknown) =>
     typeof arg === 'function' ? (arg as (tx: unknown) => unknown)(db) : Promise.all(arg as unknown[]),
   );

@@ -73,6 +73,22 @@ async function step<T>(name: string, errors: string[], run: () => Promise<T>): P
   }
 }
 
+/**
+ * One claim, in its own savepoint: in Postgres a failed statement aborts the whole transaction, so without it one
+ * failing claim would undo the others (and the tick would still act on them). A failed claim is undone alone and
+ * reported. If the savepoint itself can't be set or undone, this throws: the tick then acts on nothing.
+ */
+async function claim<T>(db: DbClient, name: string, errors: string[], run: () => Promise<T>): Promise<T | undefined> {
+  await db.$executeRaw`SAVEPOINT f27_claim`;
+  const done = await step(name, errors, async () => ({ value: await run() }));
+  if (!done) {
+    await db.$executeRaw`ROLLBACK TO SAVEPOINT f27_claim`;
+    return undefined;
+  }
+  await db.$executeRaw`RELEASE SAVEPOINT f27_claim`;
+  return done.value;
+}
+
 const loadSettings = (db: DbClient) =>
   db.gameSettings.findUnique({
     where: { competition: DEFAULT_COMPETITION },
@@ -87,7 +103,7 @@ const loadSettings = (db: DbClient) =>
     },
   });
 
-/** Steps 1–4: the database-only claims (runTick runs them under the advisory lock, on the transaction's client). */
+/** Steps 1–4: the database-only claims, each in a savepoint (needs a transaction's client: runTick's, under the advisory lock). */
 export async function tickClaims(db: DbClient, now: Date = new Date()): Promise<TickClaims> {
   const claims: TickClaims = { errors: [] };
   let settings = await loadSettings(db);
@@ -96,7 +112,7 @@ export async function tickClaims(db: DbClient, now: Date = new Date()): Promise<
   // 1. The lock, at its time (users were already refused from that second by effectiveStatus).
   const turn = settings.currentTurn;
   if (turn && !isLockedStatus(settings.status) && lockReached(turn.lockAt, now)) {
-    const snapshots = await step('lock', claims.errors, () => lockTurn(db, turn.id));
+    const snapshots = await claim(db, 'lock', claims.errors, () => lockTurn(db, turn.id));
     if (snapshots !== undefined) {
       claims.locked = { turnId: turn.id, snapshots };
       settings = await loadSettings(db);
@@ -110,7 +126,7 @@ export async function tickClaims(db: DbClient, now: Date = new Date()): Promise<
   const pollMs = settings.livePollMinutes * MINUTE - 5_000;
   const due = settings.lastLivePollAt === null || now.getTime() - new Date(settings.lastLivePollAt).getTime() >= pollMs;
   if (settings.currentTurn && isLockedStatus(settings.status) && settings.liveEnabled && due) {
-    const claimed = await step('live', claims.errors, async () => {
+    const claimed = await claim(db, 'live', claims.errors, async () => {
       const cutoff = new Date(now.getTime() - pollMs);
       const { count } = await db.gameSettings.updateMany({
         where: { competition: DEFAULT_COMPETITION, OR: [{ lastLivePollAt: null }, { lastLivePollAt: { lte: cutoff } }] },
@@ -122,7 +138,7 @@ export async function tickClaims(db: DbClient, now: Date = new Date()): Promise<
   }
 
   // 3. Round reminders: claimed here, sent once the lock is released.
-  const batch = await step('reminders', claims.errors, () => claimRoundReminders(db, now));
+  const batch = await claim(db, 'reminders', claims.errors, () => claimRoundReminders(db, now));
   if (batch) claims.reminderBatch = batch;
 
   // 4. Injuries: only while users can act on them (an open status before the lock). The claim moves
@@ -132,7 +148,7 @@ export async function tickClaims(db: DbClient, now: Date = new Date()): Promise<
   const open = (settings.status === 'TRADES_OPEN' || settings.status === 'SUBS_OPEN') && !lockReached(settings.currentTurn?.lockAt, now);
   if (settings.injuryScraperEnabled && open) {
     const minutes = settings.injuryScraperMinutes;
-    const injuryDue = await step('injuries', claims.errors, async () => {
+    const injuryDue = await claim(db, 'injuries', claims.errors, async () => {
       const cutoff = new Date(now.getTime() - minutes * MINUTE + 5_000);
       const { count } = await db.gameSettings.updateMany({
         where: { competition: DEFAULT_COMPETITION, injuryScraperEnabled: true, OR: [{ injuryLastRunAt: null }, { injuryLastRunAt: { lte: cutoff } }] },

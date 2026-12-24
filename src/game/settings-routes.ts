@@ -111,10 +111,14 @@ gameSettingsRouter.patch('/', async (req, res) => {
     if (round.seasonCode !== season) throw new Validation({ currentRoundId: [`Choose a Round of season ${season}.`] });
   }
   if (turnId !== null) {
-    const turn = await prisma.turn.findUnique({ where: { id: turnId }, select: { roundId: true, round: { select: { seasonCode: true } } } });
+    const turn = await prisma.turn.findUnique({ where: { id: turnId }, select: { roundId: true, status: true, round: { select: { seasonCode: true } } } });
     if (!turn) throw new Validation({ currentTurnId: ['This Turn does not exist.'] });
     if (turn.round.seasonCode !== season) throw new Validation({ currentTurnId: [`Choose a Turn of season ${season}.`] });
     if (roundId !== null && turn.roundId !== roundId) throw new Validation({ currentTurnId: ['Choose a Turn of the current Round.'] });
+    // Going back to a completed Turn would lock and score it again (after the season's last Turn it stays the current one).
+    if (turnId !== (stored?.currentTurnId ?? null) && turn.status === 'COMPLETED') {
+      throw new Validation({ currentTurnId: ['This Turn is completed. Choose another one.'] });
+    }
   }
 
   const statusChanged = body.status !== undefined && body.status !== (stored?.status ?? DEFAULTS.status);

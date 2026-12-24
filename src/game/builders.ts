@@ -101,7 +101,7 @@ export interface ExistingTurn {
   number: number;
   /** YYYY-MM-DD */
   gameDate: string;
-  /** Edited in the admin panel: number, date and lock time are kept. */
+  /** Edited in the admin panel, or already live or completed: number, date and lock time are kept. */
   locked: boolean;
   /** Holds games the admin moved here: never removed. */
   hasLockedGames: boolean;
@@ -167,12 +167,17 @@ export interface BuildRoundsResult {
   turnsRemoved: number;
   gamesAssigned: number;
   lockedGamesKept: number;
+  /** Games whose day belongs to a live or completed Turn they aren't in: the admin assigns them by hand. */
+  gamesToAssign: number;
 }
 
 const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
 const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
 
-/** The "Build Rounds and Turns" job. Rows the admin edited (locked) are kept. */
+/**
+ * The "Build Rounds and Turns" job. Rows the admin edited (locked) are kept. So are live and completed Turns, with
+ * their games: their lineups or scores already count on them.
+ */
 export async function buildRoundsAndTurns(
   db: Db,
   seasonCode: string,
@@ -195,6 +200,7 @@ export async function buildRoundsAndTurns(
     turnsRemoved: 0,
     gamesAssigned: 0,
     lockedGamesKept: 0,
+    gamesToAssign: 0,
   };
 
   for (const [index, planned] of plan.entries()) {
@@ -214,14 +220,15 @@ export async function buildRoundsAndTurns(
 
         const existing = await tx.turn.findMany({
           where: { roundId },
-          select: { id: true, number: true, gameDate: true, locked: true, games: { where: { locked: true }, select: { gameCode: true } } },
+          select: { id: true, number: true, gameDate: true, locked: true, status: true, games: { where: { locked: true }, select: { gameCode: true } } },
         });
+        const startedIds = new Set(existing.filter((turn) => turn.status !== 'UPCOMING').map((turn) => turn.id));
         const turnPlan = reconcileTurns(
           existing.map((turn) => ({
             id: turn.id,
             number: turn.number,
             gameDate: dateOnly(turn.gameDate),
-            locked: turn.locked,
+            locked: turn.locked || startedIds.has(turn.id),
             hasLockedGames: turn.games.length > 0,
           })),
           planned.turns,
@@ -229,18 +236,25 @@ export async function buildRoundsAndTurns(
 
         if (turnPlan.remove.length > 0) await tx.turn.deleteMany({ where: { id: { in: turnPlan.remove } } });
         result.turnsRemoved += turnPlan.remove.length;
-        // Free the numbers of unlocked turns first so renumbering can't hit the (round_id, number) unique key.
-        const lockedIds = new Set(existing.filter((turn) => turn.locked).map((turn) => turn.id));
+        // Free the numbers of the other turns first so renumbering can't hit the (round_id, number) unique key.
+        const lockedIds = new Set(existing.filter((turn) => turn.locked || startedIds.has(turn.id)).map((turn) => turn.id));
         for (const action of turnPlan.actions) {
           if (action.kind !== 'create' && !lockedIds.has(action.id)) {
             await tx.turn.update({ where: { id: action.id }, data: { number: -action.id } });
           }
         }
 
-        const lockedGames = new Set(
-          (await tx.turnGame.findMany({ where: { gameCode: { in: planned.turns.flatMap((t) => t.gameCodes) }, locked: true }, select: { gameCode: true } })).map(
-            (row) => row.gameCode,
-          ),
+        // Games the admin moved, and the games of started Turns (also in another Round), stay where they are.
+        const keptGames = new Set(
+          (
+            await tx.turnGame.findMany({
+              where: {
+                gameCode: { in: planned.turns.flatMap((t) => t.gameCodes) },
+                OR: [{ locked: true }, { turn: { status: { not: 'UPCOMING' } } }],
+              },
+              select: { gameCode: true },
+            })
+          ).map((row) => row.gameCode),
         );
 
         for (const action of turnPlan.actions) {
@@ -260,8 +274,12 @@ export async function buildRoundsAndTurns(
           }
           result.turns += 1;
           for (const gameCode of action.turn?.gameCodes ?? []) {
-            if (lockedGames.has(gameCode)) {
+            if (keptGames.has(gameCode)) {
               result.lockedGamesKept += 1;
+              continue;
+            }
+            if (startedIds.has(turnId)) {
+              result.gamesToAssign += 1;
               continue;
             }
             await tx.turnGame.upsert({

@@ -29,11 +29,12 @@ const minutes = (n: number) => new Date(NOW.getTime() + n * 60_000);
 type Fn = ReturnType<typeof vi.fn>;
 const model = () => ({ findUnique: vi.fn(), findFirst: vi.fn(), findMany: vi.fn(), create: vi.fn(), createMany: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn(), count: vi.fn() });
 const MODELS = ['gameSettings', 'turnGame', 'turn', 'elgLiveGame', 'elgLiveStat', 'elgGame', 'user', 'roundReminderLog', 'job'] as const;
-type Fake = Record<(typeof MODELS)[number], ReturnType<typeof model>> & { $queryRaw: Fn; $transaction: Fn };
+type Fake = Record<(typeof MODELS)[number], ReturnType<typeof model>> & { $queryRaw: Fn; $executeRaw: Fn; $transaction: Fn };
 function fakeDb(): Fake {
   const db = {} as Fake;
   for (const name of MODELS) db[name] = model();
   db.$queryRaw = vi.fn(async () => []);
+  db.$executeRaw = vi.fn(async () => 0);
   db.$transaction = vi.fn(async (fn: (tx: unknown) => unknown) => fn(db));
   return db;
 }
@@ -325,6 +326,32 @@ describe('the tick', () => {
     const result = await tickSteps(asDb(db), createFakeApi({}), minutes(2));
     expect(result.locked).toBeUndefined();
     expect(result.errors).toEqual(['lock: function f27_lock_turn failed']);
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it('runs each claim in its own savepoint, and undoes only the failed one', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    settings = { ...settings, status: 'GAME_LOCKED' };
+    db.gameSettings.updateMany.mockRejectedValueOnce(new Error('live claim failed'));
+    const claims = await tickClaims(asDb(db), NOW);
+    expect(claims.liveDue).toBeUndefined();
+    expect(claims.errors).toEqual(['live: live claim failed']);
+    expect(db.$executeRaw.mock.calls.map((c) => (c[0] as TemplateStringsArray).join('?'))).toEqual([
+      'SAVEPOINT f27_claim', 'ROLLBACK TO SAVEPOINT f27_claim', // the live poll
+      'SAVEPOINT f27_claim', 'RELEASE SAVEPOINT f27_claim', // the reminders
+    ]);
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it('acts on nothing when a failed claim can\'t be undone', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    db.$executeRaw.mockImplementation(async (sql: TemplateStringsArray) => {
+      if (sql.join('?').startsWith('ROLLBACK')) throw new Error('connection lost');
+      return 0;
+    });
+    db.$queryRaw.mockRejectedValue(new Error('function f27_lock_turn failed'));
+    await expect(tickSteps(asDb(db), createFakeApi({}), minutes(2))).rejects.toThrow('connection lost');
+    expect(db.gameSettings.updateMany).not.toHaveBeenCalled();
     vi.mocked(console.error).mockRestore();
   });
 
