@@ -1,11 +1,11 @@
-import { cleanup, render, screen } from '@testing-library/vue';
+import { cleanup, render, screen, within } from '@testing-library/vue';
 import { http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetGameState } from '~/composables/useGameState';
 import HomePage from '~/pages/index.vue';
 import { useSessionStore } from '~/stores/session';
-import type { GameState, HomeData } from '~/types/api';
+import type { GameState, HomeData, PublicGame } from '~/types/api';
 import { server, url } from './setup';
 
 const NOW = new Date('2026-12-15T15:00:00Z');
@@ -42,10 +42,10 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function show(state: GameState, user: { id: number; name: string; email: string; role: 'USER' } | null = null) {
+function show(state: GameState, user: { id: number; name: string; email: string; role: 'USER' } | null = null, home: HomeData = HOME) {
   server.use(
     http.get(url('/api/public/game-state'), () => HttpResponse.json(state)),
-    http.get(url('/api/public/home'), () => HttpResponse.json(HOME)),
+    http.get(url('/api/public/home'), () => HttpResponse.json(home)),
   );
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -106,14 +106,14 @@ describe('home hero', () => {
     );
     show(gameState(), { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' });
 
-    expect(await screen.findByRole('link', { name: 'My team' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: /Round 17/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Create team/ })).toBeNull();
     answer();
     expect(await screen.findByRole('link', { name: /Team 8/ })).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Create team/ })).toBeNull();
   });
 
-  it('shows the intro before a Round is set, and My team, the player\'s teams and Create team to a player', async () => {
+  it('shows the intro before a Round is set, and the player\'s teams and Create team to a player', async () => {
     server.use(
       http.get(url('/api/userteams'), () =>
         HttpResponse.json({
@@ -131,9 +131,44 @@ describe('home hero', () => {
     show(gameState({ round: null, turn: null, firstGame: null }), { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' });
 
     expect(await screen.findByRole('heading', { level: 1, name: /Your team\.\s*Every game counts\./ })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'My team' }).getAttribute('href')).toBe('/team');
+    expect(screen.queryByRole('link', { name: 'My team' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'How to play' })).toBeNull();
     expect((await screen.findByRole('link', { name: /Galis Fans/ })).getAttribute('href')).toBe('/team/7');
     expect(screen.getByRole('link', { name: /Create team/ }).textContent).toContain('1 of 2 teams used');
     expect(screen.queryByRole('link', { name: 'Create account' })).toBeNull();
+  });
+});
+
+describe('home Round games', () => {
+  const game = (gameCode: string, home: string, away: string): PublicGame => ({
+    gameCode,
+    home: team(home, `${home} full name`),
+    away: team(away, `${away} full name`),
+    tipOffAt: null,
+    confirmed: false,
+    played: false,
+    homeScore: null,
+    awayScore: null,
+  });
+  const turn1 = { number: 1, gameDate: '2026-12-15', games: [game('E2026_1', 'OLY', 'PAN')] };
+  const turn2 = { number: 2, gameDate: '2026-12-16', games: [game('E2026_2', 'BAR', 'PAR')] };
+
+  it('gives each Turn a column of its own on large screens, Turn 1 first, between Leaders and news in reading order', async () => {
+    show(gameState(), null, { ...HOME, round: { number: 17, name: 'Round 17', turns: [turn1, turn2] } });
+
+    const games = await screen.findByRole('region', { name: 'Round 17 games' });
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Classic fantasy', 'Leaders', 'Round 17 games', 'Latest news']);
+    const [first, second] = within(games).getAllByRole('list');
+    expect(within(first!).getByRole('listitem', { name: /^OLY full name against PAN full name/ })).toBeTruthy();
+    expect(within(second!).getByRole('listitem', { name: /^BAR full name against PAR full name/ })).toBeTruthy();
+    expect(games.querySelector('.xl\\:grid-cols-2')?.children).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Round 17 games' }).getAttribute('href')).toBe('#round-games');
+  });
+
+  it('keeps the full width for a Round with one Turn', async () => {
+    show(gameState(), null, { ...HOME, round: { number: 17, name: 'Round 17', turns: [turn1] } });
+
+    const games = await screen.findByRole('region', { name: 'Round 17 games' });
+    expect(games.querySelector('.xl\\:grid-cols-2')).toBeNull();
   });
 });
