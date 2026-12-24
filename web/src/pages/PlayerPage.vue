@@ -9,6 +9,7 @@ import FormMessage from '@/components/FormMessage.vue';
 import LockBadge from '@/components/LockBadge.vue';
 import StatLineDialog from '@/components/StatLineDialog.vue';
 import { useSubmit } from '@/composables/useSubmit';
+import { useClubTag } from '@/composables/useTeams';
 import { textForm } from '@/lib/forms';
 import { formatDate, formatShortDate, minutes, seasonLabel, toDateInput } from '@/lib/format';
 import { PLAYER_FIELDS, PLAYER_KEYS, type PlayerFieldKey } from '@/lib/player-fields';
@@ -17,6 +18,7 @@ import { useToastStore } from '@/stores/toast';
 
 const props = defineProps<{ playerCode: string }>();
 const season = useSeasonStore();
+const clubTag = useClubTag();
 const toast = useToastStore();
 const router = useRouter();
 
@@ -78,7 +80,7 @@ async function lineChanged(message: string) {
   await load();
 }
 
-const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${line.game.awayCode}` : `at ${line.game.homeCode}`) : '');
+const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${clubTag(line.game.awayCode)}` : `at ${clubTag(line.game.homeCode)}`) : '');
 </script>
 
 <template>
@@ -94,7 +96,7 @@ const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${line.game
         <h1 class="truncate text-xl font-bold text-slate-900">{{ player.name }}</h1>
         <p class="text-sm text-slate-600">
           <span class="font-mono">{{ player.code }}</span>
-          <template v-if="player.rosters[0]"> · {{ player.rosters[0].team?.name ?? player.rosters[0].teamCode }} · {{ player.rosters[0].positionName ?? player.rosters[0].typeName }}</template>
+          <template v-if="player.rosters[0]"> · {{ player.rosters[0].team?.name ?? clubTag(player.rosters[0].teamCode) }} · {{ player.rosters[0].positionName ?? player.rosters[0].typeName }}</template>
         </p>
       </div>
       <dl class="num flex gap-6 text-center">
@@ -151,7 +153,7 @@ const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${line.game
               <tbody class="num divide-y divide-slate-100">
                 <tr v-for="stint in player.rosters" :key="stint.externalId">
                   <td class="td">{{ seasonLabel(stint.seasonCode) }}</td>
-                  <td class="td">{{ stint.team?.name ?? stint.teamCode }}<span v-if="!stint.active" class="ml-1 text-xs text-slate-500">(left)</span></td>
+                  <td class="td">{{ stint.team?.name ?? clubTag(stint.teamCode) }}<span v-if="!stint.active" class="ml-1 text-xs text-slate-500">(left)</span></td>
                   <td class="td">{{ stint.dorsal ?? '—' }}</td>
                   <td class="td hidden sm:table-cell">{{ stint.positionName ?? stint.typeName ?? stint.type }}</td>
                   <td class="td hidden sm:table-cell">{{ formatDate(stint.startDate) }}</td>

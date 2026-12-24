@@ -3,11 +3,13 @@ import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
 import type { Dashboard } from '@/api/types';
 import ToneBadge from '@/components/ToneBadge.vue';
+import { useClubTag } from '@/composables/useTeams';
 import { formatDate, formatDateTime, formatShortDate, timeAgo } from '@/lib/format';
 import { browserTimeZone, formatTipOff, GAME_STATUS_LABEL, GAME_STATUS_TONE } from '@/lib/game';
 import { useSeasonStore } from '@/stores/season';
 
 const season = useSeasonStore();
+const clubTag = useClubTag();
 const timeZone = browserTimeZone();
 const data = ref<Dashboard | null>(null);
 const error = ref<string | null>(null);
@@ -145,7 +147,7 @@ const progress = computed(() => {
               <tr v-for="(player, index) in data.topPlayers" :key="player.code + player.team">
                 <td class="td text-slate-500">{{ index + 1 }}</td>
                 <td class="td"><RouterLink :to="`/players/${player.code}`" class="font-medium text-slate-900 hover:text-brand-700">{{ player.name }}</RouterLink></td>
-                <td class="td">{{ player.team }}</td>
+                <td class="td">{{ clubTag(player.team) }}</td>
                 <td class="td hidden text-right sm:table-cell">{{ player.games }}</td>
                 <td class="td hidden text-right sm:table-cell">{{ player.points.toFixed(1) }}</td>
                 <td class="td text-right font-semibold text-slate-900">{{ player.valuation.toFixed(1) }}</td>
@@ -167,10 +169,10 @@ const progress = computed(() => {
               <span class="w-16 text-xs text-slate-600">{{ formatShortDate(game.date) }}<br />R{{ game.gameday }}</span>
               <span class="flex-1">
                 <span class="flex justify-between" :class="(game.homeScore ?? 0) > (game.awayScore ?? 0) ? 'font-semibold text-slate-900' : 'text-slate-600'">
-                  <span>{{ game.homeCode }}</span><span>{{ game.homeScore ?? '–' }}</span>
+                  <span>{{ clubTag(game.homeCode) }}</span><span>{{ game.homeScore ?? '–' }}</span>
                 </span>
                 <span class="flex justify-between" :class="(game.awayScore ?? 0) > (game.homeScore ?? 0) ? 'font-semibold text-slate-900' : 'text-slate-600'">
-                  <span>{{ game.awayCode }}</span><span>{{ game.awayScore ?? '–' }}</span>
+                  <span>{{ clubTag(game.awayCode) }}</span><span>{{ game.awayScore ?? '–' }}</span>
                 </span>
               </span>
             </RouterLink>

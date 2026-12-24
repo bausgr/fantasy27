@@ -245,11 +245,11 @@ gamePlayersRouter.post('/import-values', async (req, res) => {
   }
   const candidates = await prisma.player.findMany({
     where: { competition: DEFAULT_COMPETITION, seasonCode: body.season },
-    select: { id: true, playerCode: true, teamCode: true, initialValue: true, price: true, elgPlayer: { select: { name: true } } },
+    select: { id: true, playerCode: true, teamCode: true, initialValue: true, price: true, elgPlayer: { select: { name: true } }, team: { select: { tvCode: true } } },
   });
   const preview = matchInitialValues(
     parsed,
-    candidates.map((c) => ({ id: c.id, playerCode: c.playerCode, teamCode: c.teamCode, name: c.elgPlayer.name, initialValue: num(c.initialValue) })),
+    candidates.map((c) => ({ id: c.id, playerCode: c.playerCode, teamCode: c.teamCode, teamTag: c.team.tvCode ?? undefined, name: c.elgPlayer.name, initialValue: num(c.initialValue) })),
   );
   if (!body.confirm) {
     res.json({ ...preview, saved: 0 });

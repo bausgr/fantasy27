@@ -302,6 +302,17 @@ describe('roster rows created in the panel', () => {
   });
 });
 
+describe('team search', () => {
+  it('finds a team by its TV code too', async () => {
+    mocked('elgTeam').findMany.mockResolvedValue([]);
+    mocked('elgTeam').count.mockResolvedValue(0);
+    (db as Record<string, unknown>)['$transaction'] = vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops));
+    expect((await call('GET', '/api/teams?search=rmb')).status).toBe(200);
+    const { where } = mocked('elgTeam').findMany.mock.calls[0]![0] as { where: { OR: object[] } };
+    expect(where.OR).toContainEqual({ tvCode: { contains: 'rmb', mode: 'insensitive' } });
+  });
+});
+
 describe('team links', () => {
   it.each(['javascript:alert(1)', 'data:text/html,x', 'ftp://example.com'])('rejects %s', async (website) => {
     const res = await call('PATCH', '/api/teams/MAD', { website });
@@ -524,8 +535,8 @@ describe('game players', () => {
 
   it('previews an import without writing, then saves (price too when it was empty)', async () => {
     mocked('player').findMany.mockResolvedValue([
-      { id: 1, playerCode: 'P1', teamCode: 'OLY', initialValue: null, price: null, elgPlayer: { name: 'ONE, PLAYER' } },
-      { id: 2, playerCode: 'P2', teamCode: 'OLY', initialValue: new Prisma.Decimal(5), price: new Prisma.Decimal(6), elgPlayer: { name: 'TWO, PLAYER' } },
+      { id: 1, playerCode: 'P1', teamCode: 'OLY', initialValue: null, price: null, elgPlayer: { name: 'ONE, PLAYER' }, team: { tvCode: 'OLY' } },
+      { id: 2, playerCode: 'P2', teamCode: 'OLY', initialValue: new Prisma.Decimal(5), price: new Prisma.Decimal(6), elgPlayer: { name: 'TWO, PLAYER' }, team: { tvCode: null } },
     ]);
     mocked('player').update.mockResolvedValue({});
     const transaction = vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops));

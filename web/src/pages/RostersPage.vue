@@ -13,7 +13,7 @@ import PaginationBar from '@/components/PaginationBar.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
-import { useTeams } from '@/composables/useTeams';
+import { useClubTag, useTeams } from '@/composables/useTeams';
 import { formatDate, seasonLabel, toDateInput } from '@/lib/format';
 import { useSeasonStore } from '@/stores/season';
 import { useToastStore } from '@/stores/toast';
@@ -22,6 +22,7 @@ const route = useRoute();
 const season = useSeasonStore();
 const toast = useToastStore();
 const teams = useTeams();
+const clubTag = useClubTag();
 
 const search = ref(typeof route.query['search'] === 'string' ? route.query['search'] : '');
 const team = ref('');
@@ -188,7 +189,7 @@ async function confirmDelete() {
               <RouterLink :to="`/players/${encodeURIComponent(row.playerCode)}`" class="font-medium text-slate-900 hover:text-brand-700">{{ row.player?.name ?? row.playerCode }}</RouterLink>
               <span v-if="!row.active" class="ml-1 text-xs text-slate-500">(left)</span>
             </td>
-            <td class="td">{{ row.teamCode }}</td>
+            <td class="td">{{ clubTag(row.teamCode) }}</td>
             <td class="td hidden sm:table-cell">{{ row.dorsal ?? '—' }}</td>
             <td class="td hidden md:table-cell">{{ row.positionName ?? row.typeName ?? row.type }}</td>
             <td class="td hidden whitespace-nowrap lg:table-cell">{{ formatDate(row.startDate) }}</td>

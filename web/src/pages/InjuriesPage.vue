@@ -5,6 +5,7 @@ import type { GamePlayer, InjuriesResponse, InjuryPlayer, InjuryRow, Job, Page }
 import AvailabilityBar from '@/components/AvailabilityBar.vue';
 import JobProgress from '@/components/JobProgress.vue';
 import LoadState from '@/components/LoadState.vue';
+import { useClubTag } from '@/composables/useTeams';
 import { formatDateTime } from '@/lib/format';
 import { useToastStore } from '@/stores/toast';
 
@@ -12,6 +13,7 @@ import { useToastStore } from '@/stores/toast';
 // scraper looks after (listed → the report's status, not listed → Ready). A status set by hand on Game players sticks
 // until it is handed back here. Rows the name matching missed can be matched once; the match is remembered.
 const toast = useToastStore();
+const clubTag = useClubTag();
 
 const data = ref<InjuriesResponse | null>(null);
 const loading = ref(true);
@@ -210,7 +212,7 @@ async function handBack(player: InjuryPlayer) {
         <tbody class="divide-y divide-slate-100">
           <tr v-for="row in rows" :key="row.id" :class="{ 'bg-amber-50': row.player === null }">
             <td class="td">
-              <span class="font-medium text-slate-900">{{ row.teamCode ?? '?' }}</span>
+              <span class="font-medium text-slate-900">{{ row.teamCode ? clubTag(row.teamCode) : '?' }}</span>
               <p class="text-xs text-slate-600">{{ row.teamName }}</p>
             </td>
             <td class="td">
@@ -236,7 +238,7 @@ async function handBack(player: InjuryPlayer) {
                   @focus="loadClub(row.teamCode ?? '')"
                   @pointerdown="loadClub(row.teamCode ?? '')"
                 >
-                  <option value="">Choose a {{ row.teamCode }} player…</option>
+                  <option value="">Choose a {{ clubTag(row.teamCode) }} player…</option>
                   <option v-for="p in clubPlayers[row.teamCode ?? ''] ?? []" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
                 </select>
                 <button type="submit" class="btn-secondary" :disabled="!choice[row.id] || matching === row.id">Match</button>
@@ -263,7 +265,7 @@ async function handBack(player: InjuryPlayer) {
       <li v-for="p in data.manual" :key="p.id" class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <div class="min-w-0">
           <RouterLink :to="`/players/${p.code}`" class="font-medium text-slate-900 hover:text-brand-700">{{ p.name }}</RouterLink>
-          <p class="text-xs text-slate-600">{{ p.teamCode }}</p>
+          <p class="text-xs text-slate-600">{{ clubTag(p.teamCode) }}</p>
         </div>
         <AvailabilityBar :status="p.availabilityStatus" />
         <button type="button" class="btn-secondary" :aria-label="`Hand ${p.name} back to the injury report`" :disabled="handingBack === p.id" @click="handBack(p)">

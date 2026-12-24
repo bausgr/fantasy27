@@ -10,6 +10,7 @@ import LockBadge from '@/components/LockBadge.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import StatLineDialog from '@/components/StatLineDialog.vue';
 import { useSubmit } from '@/composables/useSubmit';
+import { useClubTag } from '@/composables/useTeams';
 import { formatDate, formatDateTime, minutes } from '@/lib/format';
 import { browserTimeZone, formatTipOff } from '@/lib/game';
 import { gameForm, gameUpdateBody } from '@/lib/game-form';
@@ -18,6 +19,7 @@ import { useToastStore } from '@/stores/toast';
 const props = defineProps<{ gameCode: string }>();
 const router = useRouter();
 const toast = useToastStore();
+const clubTag = useClubTag();
 
 const game = ref<GameDetail | null>(null);
 const loadError = ref<string | null>(null);
@@ -36,8 +38,8 @@ const sides = computed(() => {
   const g = game.value;
   if (!g) return [];
   return [
-    { isHome: true, code: g.homeCode, name: g.home.name, label: 'home', lines: g.stats.filter((s) => s.isHome) },
-    { isHome: false, code: g.awayCode, name: g.away.name, label: 'away', lines: g.stats.filter((s) => !s.isHome) },
+    { isHome: true, tag: clubTag(g.homeCode), name: g.home.name, label: 'home', lines: g.stats.filter((s) => s.isHome) },
+    { isHome: false, tag: clubTag(g.awayCode), name: g.away.name, label: 'away', lines: g.stats.filter((s) => !s.isHome) },
   ];
 });
 
@@ -121,13 +123,13 @@ const scoreMismatch = computed(() => {
   <p v-if="loadError" class="card p-4 text-sm text-rose-800" role="alert">{{ loadError }}</p>
   <template v-else-if="game">
     <section class="card p-5" aria-labelledby="gameTitle">
-      <h1 id="gameTitle" class="sr-only">{{ game.homeCode }} vs {{ game.awayCode }}, {{ formatDate(game.date) }}</h1>
+      <h1 id="gameTitle" class="sr-only">{{ clubTag(game.homeCode) }} vs {{ clubTag(game.awayCode) }}, {{ formatDate(game.date) }}</h1>
       <p class="text-center text-xs font-medium tracking-wide text-slate-600 uppercase">
         {{ game.groupName }} · Round {{ game.gameday }} · {{ formatDate(game.date) }}<template v-if="game.startTime">, {{ game.startTime }}</template><template v-if="game.arenaName"> · {{ game.arenaName }}</template>
       </p>
       <div class="num mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-4 text-center">
         <div>
-          <p class="text-2xl font-bold text-slate-900">{{ game.homeCode }}</p>
+          <p class="text-2xl font-bold text-slate-900">{{ clubTag(game.homeCode) }}</p>
           <p class="text-sm text-slate-600">{{ game.home.name }}</p>
         </div>
         <p v-if="displayScore" class="text-3xl font-bold whitespace-nowrap text-slate-900 sm:text-4xl">
@@ -136,7 +138,7 @@ const scoreMismatch = computed(() => {
         </p>
         <p v-else class="text-xl font-semibold text-slate-500">vs</p>
         <div>
-          <p class="text-2xl font-bold text-slate-900">{{ game.awayCode }}</p>
+          <p class="text-2xl font-bold text-slate-900">{{ clubTag(game.awayCode) }}</p>
           <p class="text-sm text-slate-600">{{ game.away.name }}</p>
         </div>
       </div>
@@ -160,10 +162,10 @@ const scoreMismatch = computed(() => {
       </div>
     </section>
 
-    <section v-for="side in sides" :key="side.code" class="card min-w-0" :aria-labelledby="`box-${side.label}`">
+    <section v-for="side in sides" :key="side.label" class="card min-w-0" :aria-labelledby="`box-${side.label}`">
       <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-        <h2 :id="`box-${side.label}`" class="font-semibold text-slate-900">{{ side.code }} · {{ side.name }} <span class="font-normal text-slate-500">({{ side.label }})</span></h2>
-        <button type="button" class="shrink-0 text-sm font-medium whitespace-nowrap text-brand-700 hover:underline" @click="addLine(side.isHome, `${side.code} (${side.label})`)">
+        <h2 :id="`box-${side.label}`" class="font-semibold text-slate-900">{{ side.tag }} · {{ side.name }} <span class="font-normal text-slate-500">({{ side.label }})</span></h2>
+        <button type="button" class="shrink-0 text-sm font-medium whitespace-nowrap text-brand-700 hover:underline" @click="addLine(side.isHome, `${side.tag} (${side.label})`)">
           <i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Add line
         </button>
       </div>

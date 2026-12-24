@@ -7,10 +7,12 @@ import PaginationBar from '@/components/PaginationBar.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
+import { useClubTag } from '@/composables/useTeams';
 import { formatDateTime, seasonLabel } from '@/lib/format';
 import { useSeasonStore } from '@/stores/season';
 
 const season = useSeasonStore();
+const clubTag = useClubTag();
 const search = ref('');
 const complete = ref<'' | 'true' | 'false'>('');
 const sort = ref<'created' | 'rank'>('created');
@@ -168,7 +170,7 @@ async function open(row: UserteamRow) {
           <tbody class="divide-y divide-slate-100">
             <tr v-for="s in selected.slots" :key="s.slot">
               <td class="py-1.5">
-                <span class="font-medium text-slate-900">{{ s.player.surname }}</span>{{ ' ' }}<span class="text-slate-600">{{ s.player.position }} · {{ s.player.teamCode }}</span>
+                <span class="font-medium text-slate-900">{{ s.player.surname }}</span>{{ ' ' }}<span class="text-slate-600">{{ s.player.position }} · {{ clubTag(s.player.teamCode) }}</span>
                 <ToneBadge v-if="s.player.id === selected.captainPlayerId" tone="warn" label="Captain" class="ml-1" />
                 <ToneBadge v-if="!s.player.active" tone="neutral" label="Inactive" class="ml-1" />
               </td>

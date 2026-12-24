@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { Team } from '@/api/types';
+import type { RoundsResponse, Team } from '@/api/types';
 import { server } from './setup';
 import { renderApp, signedIn, url } from './helpers';
 
@@ -98,5 +98,38 @@ describe('teams page', () => {
 
     await waitFor(() => expect(within(screen.getByRole('table')).getByText('Synced')).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'Unlock Olympiacos Piraeus' })).toBeNull();
+  });
+
+  it('shows the TV code, also on the other pages after an edit', async () => {
+    signedIn();
+    let current = { ...team('MAD', 'Real Madrid'), tvCode: 'RMA' };
+    const rounds: RoundsResponse = {
+      season: 'E2026',
+      items: [],
+      unassigned: [{ gameCode: 'E2026_150', gameday: 16, homeCode: 'MAD', awayCode: 'XYZ', tipOffAt: null, date: '2026-12-09' }],
+    };
+    server.use(
+      http.get(url('/api/teams'), () => HttpResponse.json({ items: [current], total: 1, page: 1, pageSize: 20, pages: 1 })),
+      http.patch(url('/api/teams/MAD'), () => {
+        current = { ...current, tvCode: 'RMB', locked: true };
+        return HttpResponse.json(current);
+      }),
+      http.get(url('/api/rounds'), () => HttpResponse.json(rounds)),
+    );
+    const { router } = await renderApp('/rounds');
+    const user = userEvent.setup();
+    // A club that isn't in the list keeps its code.
+    expect(await screen.findByText(/RMA – XYZ/)).toBeTruthy();
+
+    await router.push('/teams');
+    expect(await screen.findByRole('cell', { name: 'RMA' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Edit Real Madrid' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit team · RMA' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save team' }));
+    expect(await screen.findByRole('cell', { name: 'RMB' })).toBeTruthy();
+
+    await router.push('/rounds');
+    expect(await screen.findByText(/RMB – XYZ/)).toBeTruthy();
+    expect(screen.queryByText(/MAD/)).toBeNull();
   });
 });

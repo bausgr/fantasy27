@@ -13,9 +13,11 @@ import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
 import { textForm } from '@/lib/forms';
+import { useTeamsStore } from '@/stores/teams';
 import { useToastStore } from '@/stores/toast';
 
 const toast = useToastStore();
+const clubs = useTeamsStore();
 const search = ref('');
 const locked = ref('');
 const debouncedSearch = useDebounced(search);
@@ -55,6 +57,12 @@ function openForm(team: Team | null) {
   formOpen.value = true;
 }
 
+/** Reloads this list and the shared one the other pages take their club names and abbreviations from. */
+function refresh() {
+  void reload();
+  void clubs.reload();
+}
+
 async function submit() {
   const team = editing.value;
   const result = await save.run(() =>
@@ -65,14 +73,14 @@ async function submit() {
   if (!result.ok) return;
   formOpen.value = false;
   toast.show(team ? `${result.value.name} saved and locked.` : `${result.value.name} added.`);
-  void reload();
+  refresh();
 }
 
 async function unlock(team: Team) {
   try {
     await api(`/api/teams/${encodeURIComponent(team.code)}/unlock`, { method: 'POST' });
     toast.show(`${team.name} unlocked: the next sync updates it.`);
-    void reload();
+    refresh();
   } catch (err) {
     toast.show(err instanceof Error ? err.message : 'Could not unlock.', 'error');
   }
@@ -93,7 +101,7 @@ async function confirmDelete() {
   if (!result.ok) return;
   confirmOpen.value = false;
   toast.show(`${team.name} deleted.`);
-  void reload();
+  refresh();
 }
 </script>
 
@@ -119,7 +127,7 @@ async function confirmDelete() {
       <table class="w-full text-sm">
         <thead class="bg-slate-50">
           <tr>
-            <th scope="col" class="th">Code</th>
+            <th scope="col" class="th">TV code</th>
             <th scope="col" class="th">Name</th>
             <th scope="col" class="th hidden md:table-cell">City</th>
             <th scope="col" class="th hidden md:table-cell">Country</th>
@@ -129,7 +137,7 @@ async function confirmDelete() {
         </thead>
         <tbody class="divide-y divide-slate-100">
           <tr v-for="team in data?.items" :key="team.code" class="hover:bg-slate-50">
-            <td class="td font-mono text-xs">{{ team.code }}</td>
+            <td class="td font-mono text-xs">{{ team.tvCode || team.code }}</td>
             <td class="td font-medium text-slate-900">{{ team.name }}</td>
             <td class="td hidden md:table-cell">{{ team.city ?? '—' }}</td>
             <td class="td hidden md:table-cell">{{ team.countryName ?? '—' }}</td>
@@ -150,7 +158,7 @@ async function confirmDelete() {
   <ModalDialog
     v-model:open="formOpen"
     size="lg"
-    :title="editing ? `Edit team · ${editing.code}` : 'Add team'"
+    :title="editing ? `Edit team · ${editing.tvCode || editing.code}` : 'Add team'"
     :description="editing ? 'Saving locks this team so the sync keeps your values.' : 'Teams added here are locked; the sync never overwrites them.'"
     @submit="submit"
   >

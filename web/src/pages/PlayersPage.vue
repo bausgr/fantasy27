@@ -12,7 +12,7 @@ import PaginationBar from '@/components/PaginationBar.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
-import { useTeams } from '@/composables/useTeams';
+import { useClubTag, useTeams } from '@/composables/useTeams';
 import { useSeasonStore } from '@/stores/season';
 import { useToastStore } from '@/stores/toast';
 
@@ -20,6 +20,7 @@ const season = useSeasonStore();
 const router = useRouter();
 const toast = useToastStore();
 const teams = useTeams();
+const clubTag = useClubTag();
 
 const search = ref('');
 const team = ref('');
@@ -117,7 +118,7 @@ async function submit() {
               <span v-if="player.rosters[0]?.type === 'E'" class="ml-2 text-xs text-slate-600">Coach</span>
             </td>
             <td class="td hidden font-mono text-xs sm:table-cell">{{ player.code }}</td>
-            <td class="td">{{ player.rosters[0]?.teamCode ?? '—' }}</td>
+            <td class="td">{{ player.rosters[0] ? clubTag(player.rosters[0].teamCode) : '—' }}</td>
             <td class="td num hidden md:table-cell">{{ player.rosters[0]?.dorsal ?? '—' }}</td>
             <td class="td hidden md:table-cell">{{ player.rosters[0]?.positionName ?? '—' }}</td>
             <td class="td hidden lg:table-cell">{{ player.countryName ?? '—' }}</td>

@@ -8,6 +8,7 @@ import JobProgress from '@/components/JobProgress.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useSubmit } from '@/composables/useSubmit';
+import { useClubTag } from '@/composables/useTeams';
 import { formatDateTime } from '@/lib/format';
 import { browserTimeZone, formatTipOff, GAME_STATUS_LABEL, GAME_STATUS_TONE, OUTCOME_LABEL } from '@/lib/game';
 import { useToastStore } from '@/stores/toast';
@@ -15,6 +16,7 @@ import { useToastStore } from '@/stores/toast';
 // The current Turn, as the engine sees it. The lock, the live fetches and "Check results" happen by themselves;
 // completing the Turn is the admin's step, once the final stats look right.
 const toast = useToastStore();
+const clubTag = useClubTag();
 const timeZone = browserTimeZone();
 const data = ref<EngineTurn | null>(null);
 const loadError = ref<string | null>(null);
@@ -77,7 +79,7 @@ function jobFinished(finished: Job) {
 }
 
 const fetchLive = () => startJob('/api/engine/live-fetch', 'Fetch live scores', 'live');
-const refetch = (g: EngineGame) => startJob(`/api/engine/refetch-final/${encodeURIComponent(g.gameCode)}`, `Re-fetch final stats of ${g.home.code}–${g.away.code}`, 'refetch');
+const refetch = (g: EngineGame) => startJob(`/api/engine/refetch-final/${encodeURIComponent(g.gameCode)}`, `Re-fetch final stats of ${clubTag(g.home.code)}–${clubTag(g.away.code)}`, 'refetch');
 
 // Mark final: for a game the API never reports as played (after the lock, tipped off, not final yet).
 const canMarkFinal = (g: EngineGame) =>
@@ -100,14 +102,14 @@ async function confirmMarkFinal() {
   const result = await mark.run(() => api(`/api/engine/mark-final/${encodeURIComponent(g.gameCode)}`, { method: 'POST' }));
   if (!result.ok) return;
   markOpen.value = false;
-  toast.show(`${g.home.code}–${g.away.code} marked final. Its final stats come after the grace period, or use Re-fetch final stats.`);
+  toast.show(`${clubTag(g.home.code)}–${clubTag(g.away.code)} marked final. Its final stats come after the grace period, or use Re-fetch final stats.`);
   void load();
 }
 const markText = computed(() => {
   const g = markTarget.value;
   if (!g) return '';
   return (
-    `Use this only when ${g.home.code}–${g.away.code} is over but the EuroLeague API never reports it as final. ` +
+    `Use this only when ${clubTag(g.home.code)}–${clubTag(g.away.code)} is over but the EuroLeague API never reports it as final. ` +
     'Once every game is final, the Turn moves to Check results. The final stats are fetched after the grace period, or at once with Re-fetch final stats. ' +
     'If the API has no box score for this game at all, mark it Postponed or Cancelled in Rounds and turns instead.'
   );
@@ -223,7 +225,7 @@ async function confirmReset() {
           <tbody class="divide-y divide-slate-100">
             <tr v-for="g in data.games" :key="g.gameCode">
               <td class="td">
-                <RouterLink :to="`/games/${g.gameCode}`" class="num font-medium text-slate-900 hover:text-brand-700">{{ g.home.code }} – {{ g.away.code }}</RouterLink>
+                <RouterLink :to="`/games/${g.gameCode}`" class="num font-medium text-slate-900 hover:text-brand-700">{{ clubTag(g.home.code) }} – {{ clubTag(g.away.code) }}</RouterLink>
                 <p class="text-xs text-slate-600">{{ g.gameCode }}</p>
               </td>
               <td class="td num hidden md:table-cell">{{ formatTipOff(g.tipOffAt) }}</td>
@@ -235,10 +237,10 @@ async function confirmReset() {
                 <p v-if="g.lastPolledAt" class="text-slate-600">Fetched {{ formatDateTime(g.lastPolledAt) }}</p>
               </td>
               <td class="td text-right">
-                <button v-if="g.outcome === 'PLAYED' && g.finalAt" type="button" class="btn-secondary h-9" :aria-label="`Re-fetch final stats of ${g.home.code}–${g.away.code}`" :disabled="starting" @click="refetch(g)">
+                <button v-if="g.outcome === 'PLAYED' && g.finalAt" type="button" class="btn-secondary h-9" :aria-label="`Re-fetch final stats of ${clubTag(g.home.code)}–${clubTag(g.away.code)}`" :disabled="starting" @click="refetch(g)">
                   Re-fetch final stats
                 </button>
-                <button v-else-if="canMarkFinal(g)" type="button" class="btn-secondary h-9" :aria-label="`Mark final ${g.home.code}–${g.away.code}`" :disabled="starting" @click="askMarkFinal(g)">
+                <button v-else-if="canMarkFinal(g)" type="button" class="btn-secondary h-9" :aria-label="`Mark final ${clubTag(g.home.code)}–${clubTag(g.away.code)}`" :disabled="starting" @click="askMarkFinal(g)">
                   Mark final
                 </button>
               </td>
@@ -293,7 +295,7 @@ async function confirmReset() {
 
     <ConfirmDialog
       v-model:open="markOpen"
-      :title="markTarget ? `Mark ${markTarget.home.code}–${markTarget.away.code} final?` : 'Mark final?'"
+      :title="markTarget ? `Mark ${clubTag(markTarget.home.code)}–${clubTag(markTarget.away.code)} final?` : 'Mark final?'"
       :message="markText"
       confirm-label="Mark final"
       :busy="mark.saving.value"

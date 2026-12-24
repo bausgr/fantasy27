@@ -57,6 +57,7 @@ teamsRouter.get('/', async (req, res) => {
     ...(search && {
       OR: [
         { code: { contains: search, mode: 'insensitive' } },
+        { tvCode: { contains: search, mode: 'insensitive' } },
         { name: { contains: search, mode: 'insensitive' } },
         { city: { contains: search, mode: 'insensitive' } },
       ],

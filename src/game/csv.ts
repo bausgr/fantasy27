@@ -133,6 +133,8 @@ export interface MatchCandidate {
   id: number;
   playerCode: string;
   teamCode: string;
+  /** The club's TV code, accepted in `team_code` too (the panel shows it). */
+  teamTag?: string;
   name: string;
   initialValue: number | null;
 }
@@ -159,9 +161,15 @@ export interface ImportPreview {
 export function matchInitialValues(parsed: ReturnType<typeof parseInitialValues>, candidates: MatchCandidate[]): ImportPreview {
   const byCode = new Map(candidates.map((c) => [c.playerCode, c]));
   const byName = new Map<string, MatchCandidate[]>();
+  const teamCodes = new Set(candidates.map((c) => c.teamCode));
   for (const candidate of candidates) {
-    const key = `${nameKey(candidate.name)}|${candidate.teamCode}`;
-    byName.set(key, [...(byName.get(key) ?? []), candidate]);
+    const tag = candidate.teamTag?.toUpperCase();
+    // A TV code that is another club's code means that other club.
+    const clubs = tag && !teamCodes.has(tag) ? [candidate.teamCode, tag] : [candidate.teamCode];
+    for (const club of clubs) {
+      const key = `${nameKey(candidate.name)}|${club}`;
+      byName.set(key, [...(byName.get(key) ?? []), candidate]);
+    }
   }
   const matched: ValueChange[] = [];
   const unmatched: RowProblem[] = [...parsed.problems];

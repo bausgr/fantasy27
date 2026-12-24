@@ -7,7 +7,7 @@ import PaginationBar from '@/components/PaginationBar.vue';
 import StatLineDialog from '@/components/StatLineDialog.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
-import { useTeams } from '@/composables/useTeams';
+import { useClubTag, useTeams } from '@/composables/useTeams';
 import { formatShortDate, minutes } from '@/lib/format';
 import { useSeasonStore } from '@/stores/season';
 import { useToastStore } from '@/stores/toast';
@@ -15,6 +15,7 @@ import { useToastStore } from '@/stores/toast';
 const season = useSeasonStore();
 const toast = useToastStore();
 const teams = useTeams();
+const clubTag = useClubTag();
 
 const search = ref('');
 const game = ref('');
@@ -89,10 +90,10 @@ function changed(message: string) {
           <tr v-for="line in data?.items" :key="`${line.gameCode}/${line.playerCode}`" class="hover:bg-slate-50">
             <td class="td whitespace-nowrap">{{ formatShortDate(line.game?.date) }}</td>
             <td class="td whitespace-nowrap">
-              <RouterLink :to="`/games/${line.gameCode}`" class="hover:text-brand-700">{{ line.game?.homeCode }}–{{ line.game?.awayCode }}</RouterLink>
+              <RouterLink :to="`/games/${line.gameCode}`" class="hover:text-brand-700"><template v-if="line.game">{{ clubTag(line.game.homeCode) }}–{{ clubTag(line.game.awayCode) }}</template></RouterLink>
             </td>
             <td class="td whitespace-nowrap"><RouterLink :to="`/players/${encodeURIComponent(line.playerCode)}`" class="font-medium text-slate-900 hover:text-brand-700">{{ line.player?.name ?? line.playerCode }}</RouterLink></td>
-            <td class="td">{{ line.teamCode }}</td>
+            <td class="td">{{ clubTag(line.teamCode) }}</td>
             <td class="td text-right">{{ line.timePlayed ? minutes(line.timePlayed) : 'DNP' }}</td>
             <td class="td text-right font-semibold">{{ line.points }}</td>
             <td class="td text-right">{{ line.totalRebounds }}</td>
