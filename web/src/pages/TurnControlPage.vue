@@ -12,7 +12,7 @@ import { formatDateTime } from '@/lib/format';
 import { browserTimeZone, formatTipOff, GAME_STATUS_LABEL, GAME_STATUS_TONE, OUTCOME_LABEL } from '@/lib/game';
 import { useToastStore } from '@/stores/toast';
 
-// The current Turn, as the engine sees it. The lock, the live fetches and "Check live scores" happen by themselves;
+// The current Turn, as the engine sees it. The lock, the live fetches and "Check results" happen by themselves;
 // completing the Turn is the admin's step, once the final stats look right.
 const toast = useToastStore();
 const timeZone = browserTimeZone();
@@ -108,7 +108,7 @@ const markText = computed(() => {
   if (!g) return '';
   return (
     `Use this only when ${g.home.code}–${g.away.code} is over but the EuroLeague API never reports it as final. ` +
-    'Once every game is final, the Turn moves to Check live scores. The final stats are fetched after the grace period, or at once with Re-fetch final stats. ' +
+    'Once every game is final, the Turn moves to Check results. The final stats are fetched after the grace period, or at once with Re-fetch final stats. ' +
     'If the API has no box score for this game at all, mark it Postponed or Cancelled in Rounds and turns instead.'
   );
 });
@@ -252,12 +252,12 @@ async function confirmReset() {
     <section v-if="data.turn" class="card p-5" aria-labelledby="tc-complete">
       <h2 id="tc-complete" class="font-semibold text-slate-900">{{ completeLabel }}</h2>
       <p class="mt-1 max-w-3xl text-sm text-slate-600">
-        Available in Check live scores, once every played game has its final stats. Scores and ranks change only here, never during live games.
+        Available in Check results, once every played game has its final stats. Scores and ranks change only here, never during live games.
       </p>
       <ul v-if="data.blockers.length" class="mt-3 list-disc space-y-1 pl-5 text-sm text-amber-900">
         <li v-for="b in data.blockers" :key="b">{{ b }}</li>
       </ul>
-      <p v-else-if="data.status !== 'CHECK_LIVE_SCORES'" class="mt-3 text-sm text-slate-700">The status is {{ GAME_STATUS_LABEL[data.status] }}: wait for Check live scores.</p>
+      <p v-else-if="data.status !== 'CHECK_LIVE_SCORES'" class="mt-3 text-sm text-slate-700">The status is {{ GAME_STATUS_LABEL[data.status] }}: wait for Check results.</p>
       <button type="button" class="btn-primary mt-4" :disabled="!data.canComplete || starting || job?.kind === 'complete'" @click="askComplete">
         <i class="fa-solid fa-flag-checkered" aria-hidden="true"></i>{{ completeLabel }}
       </button>

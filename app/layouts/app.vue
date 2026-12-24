@@ -8,6 +8,7 @@ import MainNav from '~/components/shell/MainNav.vue';
 import MoreDrawer from '~/components/shell/MoreDrawer.vue';
 import PhoneNav from '~/components/shell/PhoneNav.vue';
 import UserBlock from '~/components/shell/UserBlock.vue';
+import { useGameMoved } from '~/composables/useGameState';
 import { useSessionStore } from '~/stores/session';
 import { useUserteamsStore } from '~/stores/userteams';
 
@@ -28,6 +29,10 @@ watch(
   (id) => (id ? void userteams.load() : userteams.clear()),
   { immediate: true },
 );
+// Points, ranks and team values change when the game moves on: read them again (Home, Rankings).
+useGameMoved(() => {
+  if (session.user) void userteams.load(true);
+});
 watch(
   () => route.fullPath,
   () => (menuOpen.value = false),

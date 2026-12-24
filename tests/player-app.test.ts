@@ -150,6 +150,17 @@ describe('GET /api/public/game-state', () => {
     expect(lastArg(m('elgGame').findFirst)).toMatchObject({ where: { turnGame: { turnId: 7 } } });
   });
 
+  it('says when a season simulation is in progress, so the pages ask more often', async () => {
+    m('turn').count.mockResolvedValue(2);
+    m('elgGame').findFirst.mockResolvedValue(null);
+    const raw = vi.spyOn(db as unknown as { $queryRaw: () => Promise<unknown[]> }, '$queryRaw').mockResolvedValueOnce([{ exists: true }]);
+    try {
+      expect(await json(await call('GET', '/api/public/game-state'))).toMatchObject({ simulation: true });
+    } finally {
+      raw.mockRestore();
+    }
+  });
+
   it('is not confirmed (TBC) when the first time is unconfirmed or the Turn has no lock time', async () => {
     m('turn').count.mockResolvedValue(1);
     m('elgGame').findFirst.mockResolvedValue({ tipOffAt: null, confirmedTime: false, home: team('OLY'), away: team('PAN') });

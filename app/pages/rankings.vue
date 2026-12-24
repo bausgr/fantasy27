@@ -5,7 +5,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { Rankings } from '@shared/userteams';
 import TeamCrest from '~/components/home/TeamCrest.vue';
-import { useGameState } from '~/composables/useGameState';
+import { useGameMoved, useGameState } from '~/composables/useGameState';
 import { usePublicContent } from '~/composables/usePublicContent';
 import { useSessionStore } from '~/stores/session';
 import { useUserteamsStore } from '~/stores/userteams';
@@ -37,7 +37,9 @@ const path = computed(() => {
   if (search.value) params.set('q', search.value);
   return `/api/public/rankings?${params}`;
 });
-const { data, loading, error } = usePublicContent<Rankings>(() => path.value);
+const { data, loading, error, reload } = usePublicContent<Rankings>(() => path.value);
+// Ranks change when a Turn is completed: read them again (the layout reloads the player's own teams).
+useGameMoved(() => void reload());
 
 const { state: game } = useGameState();
 const session = useSessionStore();

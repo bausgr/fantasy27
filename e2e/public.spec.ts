@@ -1,6 +1,6 @@
 // Public pages, phone and desktop: they load with an h1, without console errors or CSP violations, and pass axe.
 import { expect, test } from '@playwright/test';
-import { checkA11y, settled, watchErrors } from './helpers.js';
+import { checkA11y, requestAllowance, settled, watchErrors } from './helpers.js';
 
 const PAGES = [
   ['/', 'home'],
@@ -18,6 +18,8 @@ const PAGES = [
   ['/privacy', 'privacy'],
   ['/terms', 'terms'],
 ] as const;
+
+test.beforeEach(({ request }, testInfo) => requestAllowance(request, testInfo));
 
 for (const [path, label] of PAGES) {
   test(`${label} page loads cleanly`, async ({ page }, testInfo) => {

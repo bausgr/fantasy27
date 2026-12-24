@@ -412,7 +412,7 @@ describe('the season simulation', () => {
       const seen: { status: string; live: number; final: boolean; ended: number }[] = [];
       const next = await go({
         report: async (_p, message) => {
-          if (!message || !/game locked|check live scores/.test(message)) return;
+          if (!message || !/live games|check results/.test(message)) return;
           const scores = await turnScores(turns['1.1']!);
           const { ended } = await one<{ ended: number }>(c, `SELECT count(*)::int AS ended FROM turn_games WHERE turn_id = $1 AND final_at IS NOT NULL`, [turns['1.1']]);
           seen.push({ status: (await game()).status, live: Object.values(scores.players).filter((p) => p.base !== null).length, final: scores.final, ended });
@@ -433,7 +433,7 @@ describe('the season simulation', () => {
           signal: stop.signal,
           lockedMs: 60_000, // the stop also ends the wait
           report: async (_p, message) => {
-            if (message?.includes('game locked')) stop.abort();
+            if (message?.includes('live games')) stop.abort();
           },
         }),
       ).rejects.toThrow(/stopped/i);

@@ -48,7 +48,7 @@ async function setup(t1Lock = -2, t2Lock = 24, r2Lock = 24 * 7) {
 }
 
 describe('lock', () => {
-  it('locks the Turn, starts the Round, sets Game locked and snapshots each saved full team once', async () => {
+  it('locks the Turn, starts the Round, sets Live games and snapshots each saved full team once', async () => {
     const { r1, t1, team, squad } = await setup();
     const tooSmall = await w.userteam({ squad: squad.slice(0, 10) });
     const unsaved = await w.userteam({ squad, saved: false });
@@ -95,7 +95,7 @@ describe('lock', () => {
 });
 
 describe('Turn completion', () => {
-  it('refuses unless the Turn is the current one in Check live scores', async () => {
+  it('refuses unless the Turn is the current one in Check results', async () => {
     const { t1, t2 } = await setup();
     await lock(t1);
     await expect(complete(t1)).rejects.toThrow(/not the current turn in Check live scores/);
@@ -159,7 +159,7 @@ describe('Turn completion', () => {
     expect(await settings()).toMatchObject({ status: 'GAME_LOCKED', current_turn_id: r2t1 });
   });
 
-  it('ends the season after the last Round: the status stays Check live scores', async () => {
+  it('ends the season after the last Round: the status stays Check results', async () => {
     const { t1, t2, r2, r2t1 } = await setup();
     await w.lockAndComplete(t1);
     await w.lockAndComplete(t2);

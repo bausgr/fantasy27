@@ -169,7 +169,7 @@ describe('/api/engine (Turn control)', () => {
     expect(await json(await call('GET', '/api/engine/turn', undefined, 'admin'))).toMatchObject({ canComplete: false, blockers: ['E2026_2: no final stats yet.'] });
   });
 
-  it('POST /complete-turn: 409 unless Check live scores', async () => {
+  it('POST /complete-turn: 409 unless Check results', async () => {
     settings = settingsRow({ status: 'GAME_LOCKED' });
     const res = await call('POST', '/api/engine/complete-turn', { turnId: 7 }, 'admin');
     expect(res.status).toBe(409);

@@ -304,7 +304,7 @@ describe('the tick', () => {
     expect((await tickSteps(asDb(db), createFakeApi({}), NOW)).live).toBeUndefined();
   });
 
-  it('switches to Check live scores when every game is final, only from Game locked of the same Turn', async () => {
+  it('switches to Check results when every game is final, only from Live games of the same Turn', async () => {
     settings = { ...settings, status: 'GAME_LOCKED', liveEnabled: false };
     db.turnGame.findMany.mockResolvedValue([{ outcome: 'PLAYED', finalAt: NOW }]);
     const result = await tickSteps(asDb(db), createFakeApi({}), NOW);
@@ -381,7 +381,7 @@ describe('the tick', () => {
     expect((await tickSteps(asDb(db), createFakeApi({}), NOW)).live).toBeUndefined();
   });
 
-  it('runs the claims on the transaction client, and the live poll and Check live scores after the commit', async () => {
+  it('runs the claims on the transaction client, and the live poll and Check results after the commit', async () => {
     settings = { ...settings, status: 'GAME_LOCKED', lastLivePollAt: null };
     const order: string[] = [];
     const tx = fakeDb();

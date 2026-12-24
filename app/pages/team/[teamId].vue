@@ -69,14 +69,14 @@ onMounted(async () => {
 
 
 // --- What the page shows ------------------------------------------------------------------------------
-// The status as of now: it turns to Game locked at the lock second, without a reload.
+// The status as of now: it turns to Live games at the lock second, without a reload.
 const status = team.status;
 const readOnly = computed(() => isReadOnlyStatus(status.value));
 // The lock (or the end of the games) moves the points on: read them again.
 watch(readOnly, (locked) => {
   if (locked && state.value?.team.saved) void loadScores();
 });
-// Every other move of the game (games final → Check live scores, a completed Turn → Substitutions or Trades open)
+// Every other move of the game (games final → Check results, a completed Turn → Substitutions or Trades open)
 // comes from the server: follow the shared game state (re-read every 60 s and when the tab comes back) and load the
 // team and its points again when the status, Round or Turn changes. The page's own clock covers the lock itself.
 const { state: game } = useGameState();
@@ -174,7 +174,7 @@ const courtSpots = computed(() => courtSpotsOf(ofRole('STARTER')));
 const noRound = computed(() => !state.value?.round);
 /** Save stays off until the team is complete (screen readers hear why). */
 const incomplete = computed(() => !evaluation.value?.complete);
-const CLOSED_TEXT: Record<string, string> = { SUBS_OPEN: 'No trades between Turns', GAME_LOCKED: 'Game locked', CHECK_LIVE_SCORES: 'Final scores being checked' };
+const CLOSED_TEXT: Record<string, string> = { SUBS_OPEN: 'No trades between Turns', GAME_LOCKED: 'Live games', CHECK_LIVE_SCORES: 'Check results' };
 const closedText = computed(() => CLOSED_TEXT[status.value ?? ''] ?? '');
 
 // --- Moves ------------------------------------------------------------------------------------------------
@@ -368,12 +368,6 @@ function moveFromCard(to: number) {
             <p v-else-if="neverSaved" class="bg-(--panel-2) border-l-4 border-(--orange) px-4 py-3">
               New team: pick 10 players (4 guards, 4 forwards, 2 centers) and a head coach for {{ state.team.budget.toFixed(1) }} credits. Trades are unlimited in your first Round.
             </p>
-            <p v-if="status === 'GAME_LOCKED' && !neverSaved" class="bg-[#3a1712] border-l-4 border-[#ff5c5c] px-4 py-3">
-              <strong>Game locked.</strong> Your team is read-only while Turn {{ state.turn?.number }} is played. Live scores update by themselves.
-            </p>
-            <p v-if="status === 'CHECK_LIVE_SCORES' && !neverSaved" class="bg-[#3a2a0e] border-l-4 border-[#f2b53c] px-4 py-3">
-              <strong>Final scores being checked.</strong> Your team stays read-only until Turn {{ state.turn?.number }} is completed; then points and rankings are updated.
-            </p>
             <p v-if="!state.draftsKept && team.canEdit.value" class="text-sm text-(--muted)">Unsaved changes are lost if you leave this page.</p>
             <FormAlert v-if="team.syncError.value" :message="team.syncError.value" />
             <div v-if="evaluation.errors.length" role="alert" class="bg-[#3a1712] border-l-4 border-(--bad) px-3 py-2 text-sm font-semibold">
@@ -389,7 +383,7 @@ function moveFromCard(to: number) {
             <h2 id="squad-h" class="sr-only">Starting five</h2>
             <div class="drag-zone" :class="{ dragging: drag.dragging.value !== null }" @pointerdown="drag.down" @click.capture="drag.click">
               <div class="flex flex-col sm:flex-row gap-2">
-                <!-- Gone while the team is read-only (Game locked, Check live scores); the court keeps its place (ml-16). -->
+                <!-- Gone while the team is read-only (Live games, Check results); the court keeps its place (ml-16). -->
                 <div v-if="!readOnly" class="flex sm:flex-col gap-1 shrink-0" role="toolbar" aria-label="Court tools">
                   <ToolbarMenu
                     label="Captain"

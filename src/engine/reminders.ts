@@ -3,7 +3,7 @@
 // (unique per Round and user) is written before the email goes out, so a reminder is never sent twice, even if a
 // later tick runs while this one is still sending. The tick only claims a batch (inside its advisory lock); the
 // emails go out after the tick's transaction, within a time budget, so a slow or failing Brevo never holds up the
-// lock, the live polls or Check live scores. An email that couldn't be sent gives its row back (with the rest of the
+// lock, the live polls or Check results. An email that couldn't be sent gives its row back (with the rest of the
 // batch), and reminders pause for a few minutes before a later tick tries those users again (until the lock). An
 // address Brevo refuses keeps its row and is skipped, so it can't hold up the users after it.
 import type { Db, DbClient } from '../db.js';

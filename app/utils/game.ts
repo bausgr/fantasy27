@@ -3,16 +3,16 @@ import type { GameStatus } from '~/types/api';
 
 export const STATUS_LABEL: Record<GameStatus, string> = {
   TRADES_OPEN: 'Trades open',
-  GAME_LOCKED: 'Game locked',
-  CHECK_LIVE_SCORES: 'Check live scores',
+  GAME_LOCKED: 'Live games',
+  CHECK_LIVE_SCORES: 'Check results',
   SUBS_OPEN: 'Substitutions open',
 };
 
 /** Shorter labels for phones (the full label stays for screen readers). */
 export const STATUS_SHORT: Record<GameStatus, string> = {
   TRADES_OPEN: 'Trades',
-  GAME_LOCKED: 'Locked',
-  CHECK_LIVE_SCORES: 'Checking',
+  GAME_LOCKED: 'Live',
+  CHECK_LIVE_SCORES: 'Results',
   SUBS_OPEN: 'Subs open',
 };
 
@@ -24,7 +24,7 @@ export const STATUS_TONE: Record<GameStatus, string> = {
   SUBS_OPEN: 'bg-[#f2d13c] text-[#2a1c00]',
 };
 
-/** Game locked and Check live scores: no team changes of any kind. */
+/** Live games and Check results: no team changes of any kind. */
 export const isReadOnlyStatus = (status: GameStatus | null | undefined): boolean => status === 'GAME_LOCKED' || status === 'CHECK_LIVE_SCORES';
 
 /** "1,284.5" (scores) and "61,594" (ranks). */

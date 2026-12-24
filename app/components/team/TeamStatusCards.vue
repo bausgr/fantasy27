@@ -7,7 +7,7 @@ import { formatScore, STATUS_LABEL, STATUS_TONE } from "~/utils/game";
 
 const props = defineProps<{
   state: UserteamState;
-  /** The status as of now (Game locked from the lock second). */
+  /** The status as of now (Live games from the lock second). */
   status: TeamStatus | null;
   evaluation: Evaluation;
   /** Credits left + players at today's prices: the team's total, and the full length of the credits bar. */

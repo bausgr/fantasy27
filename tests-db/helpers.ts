@@ -224,7 +224,7 @@ export class World {
     return team.id;
   }
 
-  /** Locks the Turn, then (as the panel's Complete Turn would) moves to Check live scores and completes it. */
+  /** Locks the Turn, then (as the panel's Complete Turn would) moves to Check results and completes it. */
   async lockAndComplete(turnId: number): Promise<string> {
     await this.c.query(`SELECT f27_lock_turn($1)`, [turnId]);
     await this.status('CHECK_LIVE_SCORES', turnId);

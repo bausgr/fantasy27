@@ -38,6 +38,8 @@ export interface GameState {
   liveGames: number;
   firstGame: { home: PublicGameTeam; away: PublicGameTeam; tipOffAt: string | null } | null;
   sponsor: { text: string; url: string | null } | null;
+  /** Sent only while a season simulation is in progress (never in production): the pages ask more often then. */
+  simulation?: true;
 }
 
 export interface PublicGame {

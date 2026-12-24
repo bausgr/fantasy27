@@ -75,7 +75,7 @@ UPDATE elg_games g SET tip_off_at = x.lock_at + interval '1 minute' * (x.k - 1)
 UPDATE game_settings SET live_enabled = true, live_poll_minutes = 1, live_grace_minutes = 1 WHERE season_code = ':season';
 
 -- 4. History: the real engine over every Round before the target (lock snapshots, performances, scores, ranks,
---    and prices at each Round's end). Each f27_complete_turn needs the Turn current and Check live scores.
+--    and prices at each Round's end). Each f27_complete_turn needs the Turn current and Check results.
 UPDATE game_settings SET current_round_id = (SELECT id FROM rounds WHERE season_code = ':season' AND number = 1),
        current_turn_id = (SELECT t.id FROM turns t JOIN rounds r ON r.id = t.round_id WHERE r.season_code = ':season' AND r.number = 1 ORDER BY t.number LIMIT 1)
  WHERE season_code = ':season';

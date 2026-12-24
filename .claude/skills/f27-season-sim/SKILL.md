@@ -49,7 +49,7 @@ then Run simulation, Continue, End simulation. On the command line: `npm run sim
 
 - At every Trades open and Substitutions open the simulated teams move first, then the run waits as long as Chris
   likes, over restarts and new sessions (the Turn's lock is 30 days ahead). Continue only on his go.
-- Continue: Game locked for 20 seconds with the box scores as live scores, Check live scores for 20 seconds, the Turn
+- Continue: Live games for 20 seconds with the box scores as live scores, Check results for 20 seconds, the Turn
   completes, the next phase opens. An open page refreshes every minute or when its tab gets the focus: reload it to
   see a 20-second phase.
 - Where the real game stands the run ends by itself, as a straight one does.

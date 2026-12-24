@@ -78,7 +78,7 @@ describe('home hero', () => {
     show(gameState({ status: 'GAME_LOCKED' }));
 
     expect(await screen.findByText('Games on')).toBeTruthy();
-    expect(screen.getByText(/The game is locked/)).toBeTruthy();
+    expect(screen.queryByText(/The game is locked/)).toBeNull();
   });
 
   it('never shows Create team to a player who already has 2 teams, not even while the teams load', async () => {

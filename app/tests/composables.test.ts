@@ -1,10 +1,10 @@
 /* eslint-disable vue/one-component-per-file -- each test mounts its own small host component for a composable */
-import { render, screen } from '@testing-library/vue';
+import { cleanup, render, screen } from '@testing-library/vue';
 import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick, ref } from 'vue';
 import { useCountdown } from '~/composables/useCountdown';
-import { GAME_STATE_REFRESH_MS, resetGameState, useGameState } from '~/composables/useGameState';
+import { GAME_STATE_REFRESH_MS, resetGameState, SIMULATION_REFRESH_MS, useGameMoved, useGameState } from '~/composables/useGameState';
 import { usePublicContent } from '~/composables/usePublicContent';
 import { server, url } from './setup';
 
@@ -74,6 +74,7 @@ describe('useGameState', () => {
     );
   });
   afterEach(() => {
+    cleanup(); // unmount before the shared state is reset
     resetGameState();
     vi.useRealTimers();
   });
@@ -131,6 +132,62 @@ describe('useGameState', () => {
     release!();
     expect(await screen.findByText('GAME_LOCKED')).toBeTruthy();
     expect(calls).toBe(2); // one extra read, not one per call
+  });
+
+  it('reads the state every 5 s during a season simulation, and every 60 s again after it', async () => {
+    let simulation = true;
+    server.use(
+      http.get(url('/api/public/game-state'), () => {
+        calls += 1;
+        return HttpResponse.json({ status: 'TRADES_OPEN', statusChangedAt: null, round: null, turn: null, firstGame: null, sponsor: null, ...(simulation && { simulation: true }) });
+      }),
+    );
+    const host = render(Host);
+    await flush();
+    expect(calls).toBe(1);
+
+    simulation = false;
+    vi.advanceTimersByTime(SIMULATION_REFRESH_MS);
+    await flush();
+    expect(calls).toBe(2);
+
+    vi.advanceTimersByTime(SIMULATION_REFRESH_MS);
+    await flush();
+    expect(calls).toBe(2);
+    vi.advanceTimersByTime(GAME_STATE_REFRESH_MS);
+    await flush();
+    expect(calls).toBe(3);
+
+    host.unmount();
+    vi.advanceTimersByTime(GAME_STATE_REFRESH_MS * 2);
+    await flush();
+    expect(calls).toBe(3);
+  });
+
+  it('tells a page that the game moved on, but not at the first read or while nothing changed', async () => {
+    const moved = vi.fn();
+    let turn = 1;
+    server.use(
+      http.get(url('/api/public/game-state'), () =>
+        HttpResponse.json({ status: 'TRADES_OPEN', statusChangedAt: null, round: { number: 2, name: 'Round 2', turnCount: 2 }, turn: { number: turn, lockAt: null, confirmed: false }, firstGame: null, sponsor: null }),
+      ),
+    );
+    const Page = defineComponent({
+      setup() {
+        useGameMoved(moved);
+        return () => h('p', 'page');
+      },
+    });
+    render(Page);
+    await flush();
+    vi.advanceTimersByTime(GAME_STATE_REFRESH_MS);
+    await flush();
+    expect(moved).not.toHaveBeenCalled();
+
+    turn = 2;
+    vi.advanceTimersByTime(GAME_STATE_REFRESH_MS);
+    await flush();
+    expect(moved).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -10,7 +10,7 @@
 //   Round (bench = half his points) and can't move back up, except to undo a change made since the last lock.
 //   The captaincy can move to any starter who hasn't played, also from a captain who has: his points of the Round then
 //   count without the double.
-// - Game locked and Check live scores (Phase 6): nothing changes. A team that has never been saved picks its
+// - Live games and Check results (Phase 6): nothing changes. A team that has never been saved picks its
 //   players only while trades are open.
 
 export type Position = 'G' | 'F' | 'C' | 'HC';

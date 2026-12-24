@@ -20,8 +20,8 @@ export const POSITIONS: readonly { value: GamePosition; label: string }[] = [
 
 export const GAME_STATUS_LABEL: Record<GameStatus, string> = {
   TRADES_OPEN: 'Trades open',
-  GAME_LOCKED: 'Game locked',
-  CHECK_LIVE_SCORES: 'Check live scores',
+  GAME_LOCKED: 'Live games',
+  CHECK_LIVE_SCORES: 'Check results',
   SUBS_OPEN: 'Substitutions open',
 };
 

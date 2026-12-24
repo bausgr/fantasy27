@@ -1,6 +1,6 @@
 <!--
   R16 | T1/2 | TRADES OPEN | 28:13:05 (TBC while the first time isn't confirmed). The countdown shows only while trades or
-  substitutions are open: Game locked shows the live banner (the only pulsing dot), Check live scores a steady amber one.
+  substitutions are open: Live games shows the live banner (the only pulsing dot), Check results a steady amber one.
   The team page shows the status in its own cards, so it hides the label here.
 -->
 <script setup lang="ts">
@@ -41,7 +41,7 @@ const { text, words } = useCountdown(
       <span v-if="state.liveGames" class="hidden md:inline font-semibold normal-case tracking-normal font-[Barlow]"><span class="sr-only">, </span>{{ gamesOn }}</span>
     </span>
     <span v-else-if="checking" class="banner-check px-3 py-1.5 whitespace-nowrap" data-testid="check-banner">
-      <span class="dot-amber" aria-hidden="true"></span><span class="hidden md:inline">All games over</span><span class="md:hidden">Checking scores</span>
+      <span class="dot-amber" aria-hidden="true"></span><span class="hidden md:inline">All games over</span><span class="md:hidden">Check results</span>
     </span>
     <template v-else-if="state.turn">
       <span v-if="!confirmed" class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5" title="Lock time to be confirmed">

@@ -9,6 +9,7 @@ import type { Rankings, TeamPlayerView, TeamView, UserteamList } from '@shared/u
 import CreateTeamLink from '~/components/CreateTeamLink.vue';
 import StatusStrip from '~/components/shell/StatusStrip.vue';
 import { resetGameState } from '~/composables/useGameState';
+import AppLayout from '~/layouts/app.vue';
 import AccountPage from '~/pages/account.vue';
 import HomePage from '~/pages/index.vue';
 import RankingsPage from '~/pages/rankings.vue';
@@ -80,7 +81,7 @@ describe('status strip, Phase 6', () => {
   it('shows a steady amber banner while the final scores are checked', () => {
     render(StatusStrip, { props: { state: gameState({ status: 'CHECK_LIVE_SCORES' }) } });
 
-    expect(screen.getByTestId('status-label').textContent).toContain('Check live scores');
+    expect(screen.getByTestId('status-label').textContent).toContain('Check results');
     const banner = screen.getByTestId('check-banner');
     expect(banner.textContent).toContain('All games over');
     expect(banner.querySelector('.pulse')).toBeNull();
@@ -286,6 +287,82 @@ describe('home while the final scores are checked', () => {
     // Team creation waits for trades to open.
     await user.click(screen.getByRole('button', { name: /Create team/ }));
     expect(screen.getByRole('dialog', { name: 'Team creation is closed' })).toBeTruthy();
+  });
+});
+
+describe('a page left open while a Turn is completed', () => {
+  let state: GameState;
+  let list: UserteamList;
+  const scored = (seasonScore: number, globalRank: number): UserteamList => ({ ...LIST, items: [{ ...LIST.items[0]!, seasonScore, globalRank, roundScore: null, roundRank: null }] });
+
+  beforeEach(() => {
+    vi.stubGlobal('useRoute', () => ({ params: {}, path: '/', fullPath: '/' }));
+    state = gameState({ status: 'CHECK_LIVE_SCORES', turn: { number: 2, lockAt: null, confirmed: false } });
+    list = scored(42.9, 11);
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json(state)),
+      http.get(url('/api/userteams'), () => HttpResponse.json(list)),
+      http.get(url('/api/auth/me'), () => HttpResponse.json({ user: USER })),
+    );
+  });
+  afterEach(() => vi.stubGlobal('useRoute', () => ({ params: { teamId: '42' } })));
+
+  /** The next Round opens; the tab coming back makes the page read the game state at once. */
+  function complete() {
+    state = gameState({ round: { number: 17, name: 'Round 17', turnCount: 2 } });
+    list = scored(80.2, 5);
+    document.dispatchEvent(new Event('visibilitychange'));
+  }
+
+  it('shows the new season total, rank and Leaders on Home without a reload', async () => {
+    let night = 'DORSEY';
+    server.use(
+      http.get(url('/api/public/home'), () =>
+        HttpResponse.json({
+          round: null,
+          leaders: { night: { date: '2026-12-12', items: [{ playerCode: '1', surname: night, firstName: 'Test', teamTag: 'OLY', score: 20 }] }, round: null },
+          news: [],
+        }),
+      ),
+    );
+    render(AppLayout, { slots: { default: HomePage }, global: { plugins: [signedIn()] } });
+
+    const card = await screen.findByTestId('team-scores');
+    expect(card.textContent).toContain('42.9');
+    expect(await screen.findByText(/DORSEY/i)).toBeTruthy();
+
+    night = 'BROOKS';
+    complete();
+    await waitFor(() => expect(screen.getByTestId('team-scores').textContent).toContain('80.2'));
+    expect(screen.getByTestId('team-scores').textContent).not.toContain('42.9');
+    expect(await screen.findByText(/BROOKS/i)).toBeTruthy();
+  });
+
+  it('shows the new ranking and your new rank on Rankings without a reload', async () => {
+    let score = 90.1;
+    server.use(
+      http.get(url('/api/public/rankings'), () =>
+        HttpResponse.json({
+          scope: 'season',
+          round: null,
+          rounds: [],
+          items: [{ rank: 1, teamId: 42, name: 'Downtown Kings', ownerName: 'Maria Georgiou', favouriteTeamTag: null, crestUrl: null, score }],
+          total: 1,
+          page: 1,
+          pageSize: 50,
+          pages: 1,
+        }),
+      ),
+    );
+    render(AppLayout, { slots: { default: RankingsPage }, global: { plugins: [signedIn()] } });
+
+    expect(await screen.findByText('90.1')).toBeTruthy();
+    expect(within(await screen.findByRole('region', { name: 'Your teams' })).getByText('42.9')).toBeTruthy();
+
+    score = 98.1;
+    complete();
+    expect(await screen.findByText('98.1')).toBeTruthy();
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Your teams' })).getByText('80.2')).toBeTruthy());
   });
 });
 
