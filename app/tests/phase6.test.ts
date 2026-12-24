@@ -359,7 +359,7 @@ describe('a page left open while a Turn is completed', () => {
       http.get(url('/api/public/home'), () =>
         HttpResponse.json({
           round: null,
-          leaders: { night: { date: '2026-12-12', items: [{ playerCode: '1', surname: night, firstName: 'Test', teamTag: 'OLY', score: 20 }] }, round: null },
+          leaders: { night: { date: '2026-12-12', score: [{ playerCode: '1', surname: night, firstName: 'Test', teamTag: 'OLY', headshotUrl: null, value: 20 }], points: [], rebounds: [], assists: [] }, round: null },
           news: [],
         }),
       ),

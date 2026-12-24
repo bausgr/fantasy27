@@ -100,7 +100,7 @@ const stat = (over: Record<string, unknown>) => ({
 });
 
 beforeEach(() => {
-  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgGame', 'elgPlayerGameStat', 'news', 'prize', 'contentSection', 'contactMessage']) db[name] = model();
+  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgGame', 'elgPlayerGameStat', 'elgSeasonRoster', 'news', 'prize', 'contentSection', 'contactMessage']) db[name] = model();
   db.$transaction = vi.fn(async (ops: unknown[]) => Promise.all(ops));
   m('turnGame').count.mockResolvedValue(0); // live games of the current Turn (Phase 6)
   clearMemoryCache();
@@ -203,6 +203,11 @@ describe('GET /api/public/home', () => {
     m('elgGame').findMany.mockImplementation(async ({ where }: { where: { date?: Date; gameday?: number } }) =>
       where.date ? [{ gameCode: 'E2026_150' }] : [{ gameCode: 'E2026_150' }, { gameCode: 'E2026_149' }],
     );
+    m('elgSeasonRoster').findMany.mockResolvedValue([
+      { playerCode: 'P1', teamCode: 'BAR', headshotUrl: 'https://media-cdn.cortextech.io/other-club.png' },
+      { playerCode: 'P1', teamCode: 'OLY', headshotUrl: 'https://media-cdn.cortextech.io/p1.png' },
+      { playerCode: 'P2', teamCode: 'PAN', headshotUrl: 'https://evil.example.com/p2.png' },
+    ]);
     m('elgPlayerGameStat').findMany.mockImplementation(async ({ where }: { where: { gameCode: { in: string[] } } }) => {
       const lines = [
         // PIR 10+5+3+2 −1 −1 −(2+1) −0 = 15; home won: 16.5
@@ -228,20 +233,31 @@ describe('GET /api/public/home', () => {
     expect(body.round.turns[0]!.games[0]!.confirmed).toBe(false);
   });
 
-  it('ranks Leaders of the night and of the Round by base score (PIR + 10% on a win)', async () => {
-    const body = await json<{ leaders: { night: { date: string; items: unknown[] }; round: { number: number; items: { playerCode: string; score: number }[] } } }>(
+  it('ranks Leaders of the night and of the Round by base score (PIR + 10% on a win), points, rebounds and assists', async () => {
+    const body = await json<{ leaders: { night: { date: string; score: unknown[]; points: unknown[]; rebounds: unknown[]; assists: unknown[] }; round: { number: number } & Record<'score' | 'points' | 'rebounds' | 'assists', { playerCode: string; value: number }[]> } }>(
       await call('GET', '/api/public/home'),
     );
-    expect(body.leaders.night).toEqual({
-      date: '2026-12-05',
-      items: [
-        { playerCode: 'P1', surname: 'DORSEY', firstName: 'Tyler', teamTag: 'TVO', score: 16.5 },
-        { playerCode: 'P2', surname: 'SLOUKAS', firstName: 'Kostas', teamTag: 'PAN', score: 4 },
-      ],
-    });
-    // Round 15: P1 also lost game 149 on the road (15, no bonus): 16.5 + 15.
-    expect(body.leaders.round.number).toBe(15);
-    expect(body.leaders.round.items[0]).toMatchObject({ playerCode: 'P1', score: 31.5 });
+    const p1 = { playerCode: 'P1', surname: 'DORSEY', firstName: 'Tyler', teamTag: 'TVO', headshotUrl: 'https://media-cdn.cortextech.io/p1.png' };
+    const p2 = { playerCode: 'P2', surname: 'SLOUKAS', firstName: 'Kostas', teamTag: 'PAN', headshotUrl: null };
+    const list = (first: number, second: number) => [{ ...p1, value: first }, { ...p2, value: second }];
+    expect(body.leaders.night).toEqual({ date: '2026-12-05', score: list(16.5, 4), points: list(10, 4), rebounds: list(5, 0), assists: list(3, 0) });
+    // Round 15: P1 also lost game 149 on the road (15, no bonus): 16.5 + 15, and both games' points, rebounds and assists.
+    const { round } = body.leaders;
+    expect(round.number).toBe(15);
+    expect([round.score, round.points, round.rebounds, round.assists].map((l) => l[0])).toEqual([31.5, 20, 10, 6].map((value) => ({ ...p1, value })));
+  });
+
+  it('gives each category its own order', async () => {
+    m('elgPlayerGameStat').findMany.mockResolvedValue([
+      stat({}),
+      stat({ playerCode: 'P2', points: 2, totalRebounds: 9, assistances: 3, player: { name: 'SLOUKAS, KOSTAS' } }),
+      stat({ playerCode: 'P3', points: 2, totalRebounds: 1, assistances: 11, turnovers: 9, player: { name: 'WALKUP, THOMAS' } }),
+    ]);
+    const body = await json<{ leaders: { night: Record<'points' | 'rebounds' | 'assists', { playerCode: string }[]> } }>(await call('GET', '/api/public/home'));
+    const codes = (key: 'points' | 'rebounds' | 'assists') => body.leaders.night[key].map((l) => l.playerCode);
+    expect(codes('points')[0]).toBe('P1');
+    expect(codes('rebounds')).toEqual(['P2', 'P1', 'P3']);
+    expect(codes('assists')[0]).toBe('P3');
   });
 
   it('lists only published news, without admin fields or unsafe image links', async () => {

@@ -55,16 +55,16 @@ const cards = computed(() => {
 
 <template>
   <div class="mx-auto max-w-[872px] px-4 md:px-6 pt-2 pb-6">
-    <NuxtLink :to="`/team/${route.params.teamId}/roster`" class="inline-flex items-center gap-1 text-sm text-(--muted) hover:text-(--text) min-h-11">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Back to my team
+    <NuxtLink :to="`/team/${route.params.teamId}/roster`" class="inline-flex items-center gap-1 text-sm uppercase text-(--muted) hover:text-(--text) min-h-11">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Back
     </NuxtLink>
     <FormAlert v-if="error" :message="error" />
     <p v-else-if="!view" class="text-(--muted)" role="status">Loading the Round…</p>
     <template v-else>
       <h1 class="display font-bold text-4xl leading-none mb-4">{{ view.team.name }}<span class="text-(--muted)"> · {{ view.round.name }}</span></h1>
-      <dl class="grid grid-cols-3 sm:grid-cols-[repeat(auto-fit,minmax(6.25rem,1fr))] gap-3 mb-4">
-        <RoundBox :team-id="view.team.id" :shown="view.round.number" :current="view.currentRound" :rounds="view.playedRounds" />
-        <div v-for="c in cards" :key="c.label" class="slab rounded-[10px] px-3 py-2 min-w-0">
+      <dl class="grid grid-cols-3 sm:flex sm:justify-between gap-3 mb-4">
+        <RoundBox class="sm:w-[4.25rem]" :team-id="view.team.id" :shown="view.round.number" :current="view.currentRound" :rounds="view.playedRounds" />
+        <div v-for="c in cards" :key="c.label" class="slab rounded-[10px] px-3 py-2 min-w-0 sm:min-w-[6.5rem]">
           <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">{{ c.label }}</dt>
           <dd class="num text-3xl leading-tight" :class="c.tone">{{ c.value }}</dd>
         </div>

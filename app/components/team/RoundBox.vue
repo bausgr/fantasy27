@@ -44,7 +44,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointer));
 <template>
   <div
     ref="root"
-    class="slab rounded-[10px] relative px-3 py-2 min-w-0"
+    class="slab rounded-[10px] relative px-2 py-2 min-w-0 text-center"
     :class="{ 'hover:border-(--orange)': rounds.length }"
     data-testid="round-box"
     @focusout="onFocusOut"
