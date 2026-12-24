@@ -6,6 +6,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { invalidate, invalidateOnWrite } from '../lib/cache.js';
 import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
 import { dateOnly, idParam, isForeignKeyError, isNotFound, isUniqueError, optionalDateTime, requiredInt, seasonCode } from '../lib/http.js';
+import { clearEngineCaches } from '../engine/sql.js';
 import { startJob } from '../jobs/runner.js';
 import { buildRoundsAndTurns } from './builders.js';
 import { buildBody, defaultSeason, requiredId, roundStatus, turnStatus } from './fields.js';
@@ -142,7 +143,8 @@ roundsRouter.post('/build', async (req, res) => {
   const { season } = parseOrThrow(buildBody, req.body);
   const job = await startJob(prisma, 'build-rounds', req.user?.id, async (report) => {
     const result = await buildRoundsAndTurns(prisma, season, report);
-    await invalidate('market:');
+    // Lock times and the current Turn may have changed: the settings and game state too, not only the market.
+    await clearEngineCaches();
     return { season, ...result };
   });
   res.status(202).json(job);

@@ -50,21 +50,31 @@ function buildFinished(job: Job) {
   void load();
 }
 
+/**
+ * The edit forms send only what was changed: the engine changes statuses and lock times by itself, so sending back the
+ * ones this page loaded could reopen a locked or completed Turn. (Saving without changes still locks the row.)
+ */
+function changedFields(current: Record<string, string | boolean>, before: Record<string, string | boolean>): Record<string, string | boolean | null> {
+  return Object.fromEntries(Object.entries(current).filter(([key, value]) => String(value) !== String(before[key])));
+}
+
 // Round edit
 const roundOpen = ref(false);
 const editingRound = ref<Round | null>(null);
 const roundForm = ref({ name: '', phase: 'RS', unlimitedTrades: false, status: 'UPCOMING' });
+const roundLoaded = ref({ ...roundForm.value });
 const roundSave = useSubmit();
 function editRound(round: Round) {
   editingRound.value = round;
   roundForm.value = { name: round.name, phase: round.phase, unlimitedTrades: round.unlimitedTrades, status: round.status };
+  roundLoaded.value = { ...roundForm.value };
   roundSave.reset();
   roundOpen.value = true;
 }
 async function submitRound() {
   const round = editingRound.value;
   if (!round) return;
-  const result = await roundSave.run(() => api<Round>(`/api/rounds/${round.id}`, { method: 'PATCH', body: roundForm.value }));
+  const result = await roundSave.run(() => api<Round>(`/api/rounds/${round.id}`, { method: 'PATCH', body: changedFields(roundForm.value, roundLoaded.value) }));
   if (!result.ok) return;
   roundOpen.value = false;
   toast.show(`${result.value.name} saved and locked.`);
@@ -75,17 +85,20 @@ async function submitRound() {
 const turnOpen = ref(false);
 const editingTurn = ref<Turn | null>(null);
 const turnForm = ref({ number: '', gameDate: '', lockAt: '', status: 'UPCOMING' });
+const turnLoaded = ref({ ...turnForm.value });
 const turnSave = useSubmit();
 function editTurn(turn: Turn) {
   editingTurn.value = turn;
   turnForm.value = { number: String(turn.number), gameDate: toDateInput(turn.gameDate), lockAt: toDateTimeLocal(turn.lockAt), status: turn.status };
+  turnLoaded.value = { ...turnForm.value };
   turnSave.reset();
   turnOpen.value = true;
 }
 async function submitTurn() {
   const turn = editingTurn.value;
   if (!turn) return;
-  const body = { ...turnForm.value, lockAt: fromDateTimeLocal(turnForm.value.lockAt) };
+  const body = changedFields(turnForm.value, turnLoaded.value);
+  if ('lockAt' in body) body.lockAt = fromDateTimeLocal(turnForm.value.lockAt);
   const result = await turnSave.run(() => api<Turn>(`/api/turns/${turn.id}`, { method: 'PATCH', body }));
   if (!result.ok) return;
   turnOpen.value = false;
@@ -174,7 +187,7 @@ async function setOutcome(row: TurnGameRow, event: Event) {
         <h2 id="build-title" class="font-semibold text-slate-900">Rounds and Turns · {{ seasonLabel(season.current) }}</h2>
         <p class="mt-1 max-w-3xl text-sm text-slate-600">
           One Round per EuroLeague round; one Turn per game day (Madrid date), numbered in date order. The Turn's lock time is its first tip-off.
-          Rows you edit are locked and the build keeps them. Times are shown in your time zone ({{ timeZone }}).
+          Rows you edit are locked and the build keeps them, as it does Turns that have locked or are completed, with their games. Times are shown in your time zone ({{ timeZone }}).
         </p>
       </div>
       <button type="button" class="btn-primary" :disabled="build.saving.value" @click="startBuild">

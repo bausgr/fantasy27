@@ -421,6 +421,21 @@ describe('game settings', () => {
     expect((await call('PATCH', '/api/game-settings', { sponsorText: 'Sponsor' })).status).toBe(200);
   });
 
+  it('refuses a completed Round as the new current one, but not one that is already current', async () => {
+    const stored = { seasonCode: 'E2026', currentRoundId: 2, currentTurnId: null, status: 'TRADES_OPEN' };
+    mocked('gameSettings').findUnique.mockResolvedValue(stored);
+    mocked('gameSettings').upsert.mockResolvedValue({});
+    mocked('round').findUnique.mockResolvedValue({ seasonCode: 'E2026', status: 'COMPLETED' });
+    const back = await call('PATCH', '/api/game-settings', { currentRoundId: 1 });
+    expect(back.status).toBe(400);
+    expect((await errorBody(back)).fields?.currentRoundId).toEqual(['This Round is completed. Choose another one.']);
+    expect(mocked('gameSettings').upsert).not.toHaveBeenCalled();
+
+    // After the season's last Round it stays the current one: other fields can still be saved.
+    mocked('gameSettings').findUnique.mockResolvedValueOnce(stored).mockResolvedValue(null);
+    expect((await call('PATCH', '/api/game-settings', { sponsorText: 'Sponsor' })).status).toBe(200);
+  });
+
   it("refuses a current Round outside the game's season, also when only the season changes", async () => {
     mocked('gameSettings').findUnique.mockResolvedValue(null);
     mocked('round').findUnique.mockResolvedValue({ seasonCode: 'E2025' });

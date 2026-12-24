@@ -1,4 +1,5 @@
 import type { Db } from '../db.js';
+import { effectiveStatus, isLockedStatus } from '../engine/status.js';
 import type { GamePosition } from '../generated/prisma/client.js';
 import type { JobReport } from '../jobs/runner.js';
 import { DEFAULT_COMPETITION, EUROLEAGUE, positionFromRoster, TURN_TIME_ZONE, type CompetitionRules } from './rules.js';
@@ -101,9 +102,13 @@ export interface ExistingTurn {
   number: number;
   /** YYYY-MM-DD */
   gameDate: string;
-  /** Edited in the admin panel, or already live or completed: number, date and lock time are kept. */
+  /** Edited in the admin panel: number, date and lock time are kept. */
   locked: boolean;
-  /** Holds games the admin moved here: never removed. */
+  /** Locked by the engine or completed: nothing about it or its games changes any more. */
+  started: boolean;
+  /** The game's current Turn (still open): removed only when another open Turn can take its place. */
+  current: boolean;
+  /** Holds games that stay here (moved here by the admin, or now due on a started Turn's day): never removed. */
   hasLockedGames: boolean;
 }
 
@@ -119,11 +124,13 @@ export interface TurnPlan {
 }
 
 /**
- * Matches planned Turns to the stored ones by date. Locked turns keep their number; the others are numbered
- * in date order with the numbers locked turns don't use. Unmatched unlocked turns are removed unless the admin
- * moved games into them.
+ * Matches planned Turns to the stored ones by date. Locked and started turns keep their number; the others are
+ * numbered in date order with the numbers those don't use, always after the started ones (the engine only moves
+ * forward). A started turn gets no planned games. Unmatched turns are removed unless they are locked, started, hold
+ * games that stay, or are the current one with no later open Turn to take over.
  */
 export function reconcileTurns(existing: ExistingTurn[], planned: PlannedTurn[]): TurnPlan {
+  const fixed = (turn: ExistingTurn) => turn.locked || turn.started;
   const byDate = new Map(existing.map((turn) => [turn.gameDate, turn]));
   const matched = new Set<number>();
   type Slot = { date: string; existing?: ExistingTurn; turn: PlannedTurn | null };
@@ -136,13 +143,19 @@ export function reconcileTurns(existing: ExistingTurn[], planned: PlannedTurn[])
   const remove: number[] = [];
   for (const turn of existing) {
     if (matched.has(turn.id)) continue;
-    if (turn.locked || turn.hasLockedGames) slots.push({ date: turn.gameDate, existing: turn, turn: null });
+    if (fixed(turn) || turn.hasLockedGames) slots.push({ date: turn.gameDate, existing: turn, turn: null });
     else remove.push(turn.id);
+  }
+  const current = existing.find((turn) => turn.current);
+  const takesOver = ({ existing: turn }: Slot) => !turn || (!turn.started && turn.number > current!.number);
+  if (current && remove.includes(current.id) && !slots.some(takesOver)) {
+    remove.splice(remove.indexOf(current.id), 1);
+    slots.push({ date: current.gameDate, existing: current, turn: null });
   }
   slots.sort((a, b) => a.date.localeCompare(b.date));
 
-  const taken = new Set(slots.filter((slot) => slot.existing?.locked).map((slot) => slot.existing!.number));
-  let next = 1;
+  const taken = new Set(slots.filter((slot) => slot.existing && fixed(slot.existing)).map((slot) => slot.existing!.number));
+  let next = 1 + Math.max(0, ...existing.filter((turn) => turn.started).map((turn) => turn.number));
   const nextFree = () => {
     while (taken.has(next)) next += 1;
     taken.add(next);
@@ -151,7 +164,7 @@ export function reconcileTurns(existing: ExistingTurn[], planned: PlannedTurn[])
 
   const actions = slots.map((slot): TurnAction => {
     const { existing: turn } = slot;
-    if (turn?.locked) return { kind: 'keep', id: turn.id, number: turn.number, turn: slot.turn };
+    if (turn && fixed(turn)) return { kind: 'keep', id: turn.id, number: turn.number, turn: turn.started ? null : slot.turn };
     const number = nextFree();
     if (!slot.turn) return { kind: 'keep', id: turn!.id, number, turn: null };
     return turn ? { kind: 'update', id: turn.id, number, turn: slot.turn } : { kind: 'create', number, turn: slot.turn };
@@ -166,17 +179,26 @@ export interface BuildRoundsResult {
   turns: number;
   turnsRemoved: number;
   gamesAssigned: number;
+  /** Games that stay where they are: moved by the admin, or in a Turn that has started. */
   lockedGamesKept: number;
-  /** Games whose day belongs to a live or completed Turn they aren't in: the admin assigns them by hand. */
+  /** Games whose day belongs to a started Turn they aren't in: the admin assigns them by hand. */
   gamesToAssign: number;
+  /** The new current Turn ("Round 16, Turn 2"), when the open current Turn's day changed; else null. */
+  currentTurnMoved: string | null;
 }
 
 const dateOnly = (date: Date) => date.toISOString().slice(0, 10);
 const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
 
 /**
- * The "Build Rounds and Turns" job. Rows the admin edited (locked) are kept. So are live and completed Turns, with
- * their games: their lineups or scores already count on them.
+ * The "Build Rounds and Turns" job. Rows the admin edited (locked) are kept, and so are the Turns that have started
+ * (LOCKED or COMPLETED, or the current Turn from its lock time on, even before the tick locks it) with their games:
+ * no game leaves or joins them here. A game due on a started Turn's day stays where it is (or in no Turn), counted in
+ * `gamesToAssign`. A day whose games all sit elsewhere (moved by the admin, or in a started Turn) gets no Turn: an empty
+ * one can't be completed.
+ * While the current Turn is still open, the game follows the schedule: when its games move to another day, or a new
+ * day comes before it, the Round's first open Turn becomes the current one (the engine only moves forward, so it would
+ * never play a Turn it is already past).
  */
 export async function buildRoundsAndTurns(
   db: Db,
@@ -201,6 +223,7 @@ export async function buildRoundsAndTurns(
     gamesAssigned: 0,
     lockedGamesKept: 0,
     gamesToAssign: 0,
+    currentTurnMoved: null,
   };
 
   for (const [index, planned] of plan.entries()) {
@@ -214,48 +237,66 @@ export async function buildRoundsAndTurns(
           result.roundsCreated += 1;
         } else {
           roundId = stored.id;
+          // Holds the Round's Turns until the commit, so the tick can't lock (or a completion score) one meanwhile.
+          // Before the Round's own row, as f27_lock_turn does.
+          await tx.$queryRaw`SELECT id FROM turns WHERE round_id = ${roundId} ORDER BY id FOR UPDATE`;
           if (stored.locked) result.lockedRoundsKept += 1;
           else await tx.round.update({ where: { id: roundId }, data: { phase: planned.phase } });
         }
 
+        const settings = await tx.gameSettings.findUnique({ where: { competition }, select: { currentTurnId: true, status: true } });
+        const now = new Date();
+        const hasStarted = (turn: { id: number; status: string; lockAt: Date | null }) =>
+          turn.status !== 'UPCOMING' ||
+          (settings !== null && turn.id === settings.currentTurnId && isLockedStatus(effectiveStatus({ status: settings.status, currentTurn: turn }, now)));
+
+        // The Round's days without the games that stay in another Turn: one that has started, or the one the admin moved
+        // them to. They must not leave an empty Turn on their own day, nor set its lock time.
+        const assigned = await tx.turnGame.findMany({
+          where: { gameCode: { in: planned.turns.flatMap((t) => t.gameCodes) } },
+          select: { gameCode: true, locked: true, turn: { select: { id: true, status: true, lockAt: true, roundId: true, gameDate: true } } },
+        });
+        const lockedGames = new Set(assigned.filter((row) => row.locked).map((row) => row.gameCode));
+        const startedGames = new Set(assigned.filter((row) => hasStarted(row.turn)).map((row) => row.gameCode));
+        const dayOf = new Map(planned.turns.flatMap((t) => t.gameCodes.map((code) => [code, t.gameDate] as const)));
+        const elsewhere = new Set(
+          assigned
+            .filter((row) => startedGames.has(row.gameCode) || (row.locked && (row.turn.roundId !== roundId || dateOnly(row.turn.gameDate) !== dayOf.get(row.gameCode))))
+            .map((row) => row.gameCode),
+        );
+        result.lockedGamesKept += new Set([...lockedGames, ...startedGames]).size;
+        const plannedTurns = planRounds(games.filter((game) => game.gameday === planned.number && !elsewhere.has(game.gameCode)))[0]?.turns ?? [];
+
         const existing = await tx.turn.findMany({
           where: { roundId },
-          select: { id: true, number: true, gameDate: true, locked: true, status: true, games: { where: { locked: true }, select: { gameCode: true } } },
+          select: { id: true, number: true, gameDate: true, lockAt: true, status: true, locked: true, games: { select: { gameCode: true, locked: true } } },
         });
-        const startedIds = new Set(existing.filter((turn) => turn.status !== 'UPCOMING').map((turn) => turn.id));
+        const current = existing.find((turn) => turn.id === settings?.currentTurnId && !hasStarted(turn));
+        const startedDays = new Set(existing.filter(hasStarted).map((turn) => dateOnly(turn.gameDate)));
+        const refusedGames = new Set(plannedTurns.filter((turn) => startedDays.has(turn.gameDate)).flatMap((turn) => turn.gameCodes));
+        result.gamesToAssign += refusedGames.size;
         const turnPlan = reconcileTurns(
           existing.map((turn) => ({
             id: turn.id,
             number: turn.number,
             gameDate: dateOnly(turn.gameDate),
-            locked: turn.locked || startedIds.has(turn.id),
-            hasLockedGames: turn.games.length > 0,
+            locked: turn.locked,
+            started: hasStarted(turn),
+            current: turn.id === current?.id,
+            hasLockedGames: turn.games.some((game) => game.locked || refusedGames.has(game.gameCode)),
           })),
-          planned.turns,
+          plannedTurns,
         );
 
         if (turnPlan.remove.length > 0) await tx.turn.deleteMany({ where: { id: { in: turnPlan.remove } } });
         result.turnsRemoved += turnPlan.remove.length;
         // Free the numbers of the other turns first so renumbering can't hit the (round_id, number) unique key.
-        const lockedIds = new Set(existing.filter((turn) => turn.locked || startedIds.has(turn.id)).map((turn) => turn.id));
+        const fixedIds = new Set(existing.filter((turn) => turn.locked || hasStarted(turn)).map((turn) => turn.id));
         for (const action of turnPlan.actions) {
-          if (action.kind !== 'create' && !lockedIds.has(action.id)) {
+          if (action.kind !== 'create' && !fixedIds.has(action.id)) {
             await tx.turn.update({ where: { id: action.id }, data: { number: -action.id } });
           }
         }
-
-        // Games the admin moved, and the games of started Turns (also in another Round), stay where they are.
-        const keptGames = new Set(
-          (
-            await tx.turnGame.findMany({
-              where: {
-                gameCode: { in: planned.turns.flatMap((t) => t.gameCodes) },
-                OR: [{ locked: true }, { turn: { status: { not: 'UPCOMING' } } }],
-              },
-              select: { gameCode: true },
-            })
-          ).map((row) => row.gameCode),
-        );
 
         for (const action of turnPlan.actions) {
           let turnId: number;
@@ -270,18 +311,11 @@ export async function buildRoundsAndTurns(
             await tx.turn.update({ where: { id: turnId }, data: { number: action.number, lockAt: action.turn.lockAt } });
           } else {
             turnId = action.id;
-            if (!lockedIds.has(turnId)) await tx.turn.update({ where: { id: turnId }, data: { number: action.number } });
+            if (!fixedIds.has(turnId)) await tx.turn.update({ where: { id: turnId }, data: { number: action.number } });
           }
           result.turns += 1;
           for (const gameCode of action.turn?.gameCodes ?? []) {
-            if (keptGames.has(gameCode)) {
-              result.lockedGamesKept += 1;
-              continue;
-            }
-            if (startedIds.has(turnId)) {
-              result.gamesToAssign += 1;
-              continue;
-            }
+            if (lockedGames.has(gameCode)) continue;
             await tx.turnGame.upsert({
               where: { gameCode },
               create: { gameCode, turnId, competition },
@@ -290,11 +324,30 @@ export async function buildRoundsAndTurns(
             result.gamesAssigned += 1;
           }
         }
+
+        // The current Turn follows the schedule while it is open (deleting its row above cleared it in the settings).
+        // Open Turns that were already before it were passed over on purpose, so they never become current here.
+        if (current) {
+          const passed = existing.filter((turn) => !hasStarted(turn) && turn.number < current.number).map((turn) => turn.id);
+          const first = await tx.turn.findFirst({
+            where: { roundId, status: 'UPCOMING', id: { notIn: passed } },
+            orderBy: { number: 'asc' },
+            select: { id: true, number: true },
+          });
+          if (first && first.id !== current.id) {
+            await tx.gameSettings.updateMany({
+              where: { competition, OR: [{ currentTurnId: current.id }, { currentTurnId: null }] },
+              data: { currentTurnId: first.id },
+            });
+            result.currentTurnMoved = `${planned.name}, Turn ${first.number}`;
+          }
+        }
       },
       { timeout: 30_000 },
     );
     await report(5 + ((index + 1) / plan.length) * 95, `Round ${planned.number} done (${index + 1}/${plan.length})`);
   }
+  if (result.currentTurnMoved) await report(100, `Done. The current Turn is now ${result.currentTurnMoved}.`);
   return result;
 }
 
