@@ -89,10 +89,9 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
           <p class="mt-5 text-lg max-w-[48ch]">Pick five EuroLeague players, a 6th man, a bench and a coach. Every point they score in a real game counts for your team.</p>
         </template>
         <h1 v-else id="hero-title" class="sr-only">EuroLeague fantasy basketball</h1>
-        <div class="mt-6 flex flex-wrap gap-3">
-          <NuxtLink v-if="session.user" to="/team" class="btn btn-orange tag">My team</NuxtLink>
-          <NuxtLink v-else to="/rules" class="btn btn-orange tag">How to play</NuxtLink>
-          <a v-if="home?.round" href="#round-games" class="btn btn-ghost bg-(--ink)/70">Round {{ home.round.number }} games</a>
+        <div class="mt-6 flex flex-wrap gap-3 min-h-11">
+          <NuxtLink v-if="session.checked && !session.user" to="/rules" class="btn btn-orange tag">How to play</NuxtLink>
+          <a v-if="home?.round" href="#round-games" class="btn btn-ghost rounded-md bg-(--ink)/70">Round {{ home.round.number }} games</a>
         </div>
       </div>
 
@@ -151,10 +150,13 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
         <p v-else-if="homeLoading" class="text-(--muted)">Loading…</p>
         <p class="text-sm text-(--muted) mt-3">Fantasy score: PIR plus 10% when the player's team wins.</p>
       </section>
+    </div>
 
-      <section v-if="home?.round" id="round-games" aria-labelledby="round-games-h" class="scroll-mt-20">
-        <h2 id="round-games-h" class="display font-bold text-3xl uppercase mb-4">Round {{ home.round.number }} games</h2>
-        <template v-for="turn in home.round.turns" :key="turn.number">
+    <!-- Large screens: the full page width below Leaders and news, one column per Turn. Smaller ones: between the two, Turn by Turn. -->
+    <section v-if="home?.round" id="round-games" aria-labelledby="round-games-h" class="scroll-mt-20 min-w-0 xl:col-span-2 xl:row-start-2">
+      <h2 id="round-games-h" class="display font-bold text-3xl uppercase mb-4">Round {{ home.round.number }} games</h2>
+      <div class="grid gap-x-6" :class="{ 'xl:grid-cols-2': home.round.turns.length > 1 }">
+        <div v-for="turn in home.round.turns" :key="turn.number" class="min-w-0">
           <h3 class="flex items-baseline gap-3 mb-2 mt-4">
             <span class="display font-bold text-xl uppercase">Turn {{ turn.number }}</span>
             <span class="text-sm text-(--muted)">{{ formatDay(turn.gameDate, { weekday: 'long', day: 'numeric', month: 'long' }) }}</span>
@@ -162,12 +164,12 @@ const beforeLock = computed(() => (state.value?.status === 'SUBS_OPEN' ? 'Make y
           <ul class="grid gap-2">
             <GameChip v-for="game in turn.games" :key="game.gameCode" :game="game" />
           </ul>
-        </template>
-        <p class="text-sm text-(--muted) mt-3">Times are in your time zone.</p>
-      </section>
-    </div>
+        </div>
+      </div>
+      <p class="text-sm text-(--muted) mt-3">Times are in your time zone.</p>
+    </section>
 
-    <section aria-labelledby="news-h" class="min-w-0">
+    <section aria-labelledby="news-h" class="min-w-0 xl:col-start-2 xl:row-start-1">
       <div class="flex items-baseline justify-between mb-4">
         <h2 id="news-h" class="display font-bold text-3xl uppercase">Latest news</h2>
         <NuxtLink to="/news" class="text-sm font-semibold underline underline-offset-4 hover:text-(--orange)">All news</NuxtLink>
