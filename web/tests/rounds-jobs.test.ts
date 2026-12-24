@@ -50,6 +50,38 @@ describe('rounds page', () => {
     await waitFor(() => expect(moves).toEqual(['7/E2026_150']));
     expect(screen.getByRole('status').textContent).toContain('OLY – PAN moved.');
   });
+
+  it('sends only the changed fields of a Round or Turn, never the status it loaded with', async () => {
+    signedIn();
+    const patches: unknown[] = [];
+    server.use(
+      http.get(url('/api/rounds'), () => HttpResponse.json(rounds)),
+      http.patch(url('/api/turns/:id'), async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json(rounds.items[0]!.turns[0]);
+      }),
+      http.patch(url('/api/rounds/:id'), async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json(rounds.items[0]);
+      }),
+    );
+    await renderApp('/rounds');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Round 16 Turn 1', hidden: true }));
+    const turnDialog = await screen.findByRole('dialog', { name: 'Edit Turn 1' });
+    const lock = within(turnDialog).getByLabelText(/^Lock time/);
+    await user.clear(lock);
+    await user.type(lock, '2026-12-09T18:30');
+    await user.click(within(turnDialog).getByRole('button', { name: 'Save Turn' }));
+    await waitFor(() => expect(patches).toEqual([{ lockAt: new Date('2026-12-09T18:30').toISOString() }]));
+
+    await user.click(screen.getByRole('button', { name: 'Edit Round', hidden: true }));
+    const roundDialog = await screen.findByRole('dialog', { name: 'Edit Round 16' });
+    await user.click(within(roundDialog).getByLabelText('Unlimited trades'));
+    await user.click(within(roundDialog).getByRole('button', { name: 'Save Round' }));
+    await waitFor(() => expect(patches[1]).toEqual({ unlimitedTrades: true }));
+  });
 });
 
 describe('jobs page', () => {
