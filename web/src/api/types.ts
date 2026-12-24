@@ -182,6 +182,8 @@ export interface User {
 
 export interface Dashboard {
   season: string;
+  /** Where a season simulation in progress stands (the numbers stop there); null without one. */
+  simulation: { round: string | null; turn: number | null } | null;
   game: {
     configured: boolean;
     seasonCode: string | null;

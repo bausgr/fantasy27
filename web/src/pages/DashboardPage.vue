@@ -32,6 +32,11 @@ const progress = computed(() => {
   <h1 class="sr-only">Dashboard</h1>
   <p v-if="error" class="card p-4 text-sm text-rose-800" role="alert">{{ error }}</p>
   <template v-else-if="data">
+    <p v-if="data.simulation" class="card mb-6 border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+      <strong class="font-semibold">Simulation:</strong>
+      showing the season up to {{ data.simulation.round && data.simulation.turn ? `${data.simulation.round}, Turn ${data.simulation.turn}` : 'the simulated Turn' }}.
+      The last stats sync, the locked rows and the panel's EuroLeague data pages show the real season.
+    </p>
     <section v-if="data.game.status === 'CHECK_LIVE_SCORES'" class="card mb-6 flex flex-wrap items-center justify-between gap-3 border-amber-300 bg-amber-50 p-4" aria-labelledby="checkTitle">
       <div>
         <h2 id="checkTitle" class="font-semibold text-amber-900">Check results</h2>

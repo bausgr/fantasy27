@@ -1,4 +1,4 @@
-// What the public pages show while a season simulation stands at Round 2 Turn 1 (src/game/sim-view.ts), on the real
+// What the public pages and the admin dashboard show while a season simulation stands at Round 2 Turn 1 (src/game/sim-view.ts), on the real
 // schema: box scores exist for both Rounds, but only Round 1 counts. Without a simulation everything counts.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../src/db.js';
@@ -22,6 +22,7 @@ let api: {
   standingsData: typeof import('../src/public/stats-routes.js').standingsData;
   scheduleData: typeof import('../src/public/stats-routes.js').scheduleData;
   loadPlayers: typeof import('../src/userteams/state.js').loadPlayers;
+  dashboardData: typeof import('../src/dashboard/routes.js').dashboardData;
   clear: () => void;
 };
 const turns: Record<string, number> = {};
@@ -63,14 +64,15 @@ beforeAll(async () => {
   await world.settings(roundIds[1]!, turns['2.1']!, 'TRADES_OPEN');
 
   db = (await import('../src/db.js')).prisma;
-  const [home, market, stats, state, cache] = await Promise.all([
+  const [home, market, stats, state, dashboard, cache] = await Promise.all([
     import('../src/public/game-routes.js'),
     import('../src/public/market-routes.js'),
     import('../src/public/stats-routes.js'),
     import('../src/userteams/state.js'),
+    import('../src/dashboard/routes.js'),
     import('../src/lib/cache.js'),
   ]);
-  api = { ...home, ...market, ...stats, ...state, clear: cache.clearMemoryCache };
+  api = { ...home, ...market, ...stats, ...state, ...dashboard, clear: cache.clearMemoryCache };
 }, 60_000);
 
 beforeEach(async () => {
@@ -139,6 +141,30 @@ describe('during a simulation at Round 2 Turn 1, Trades open', () => {
     expect(views[0]!.availabilityStatus).toBe('READY');
   });
 
+  it('admin dashboard: games, recent games, top players and score check stop at Round 1', async () => {
+    const dashboard = await api.dashboardData('E2026');
+    expect(dashboard.simulation).toEqual({ round: 'Round 2', turn: 1 });
+    expect(dashboard.games).toMatchObject({ played: 2, remaining: 2, total: 4, next: { gameday: 2 } });
+    expect(dashboard.recentGames.map((g) => g.gameCode)).toEqual([games['1.2'], games['1.1']]);
+    // Two games each so far: below the minimum of three.
+    expect(dashboard.topPlayers).toEqual([]);
+    // Every test game's score differs from its few stat lines: only the shown ones are listed.
+    expect(dashboard.scoreCheck.count).toBe(2);
+  });
+
+  it('admin dashboard: Check results adds the current Turn', async () => {
+    await world.status('CHECK_LIVE_SCORES');
+    api.clear();
+    const dashboard = await api.dashboardData('E2026');
+    expect(dashboard.games).toMatchObject({ played: 3, remaining: 1 });
+    expect(dashboard.recentGames[0]!.gameCode).toBe(games['2.1']);
+    expect(dashboard.topPlayers.map((p) => p.games)).toEqual([3, 3]);
+  });
+
+  it('admin dashboard: a season that is not the simulated one is left alone', async () => {
+    expect((await api.dashboardData('E2025')).simulation).toBeNull();
+  });
+
   it.each(['GAME_LOCKED', 'SUBS_OPEN'] as const)('%s: the current Turn stays hidden', async (status) => {
     await world.status(status);
     api.clear();
@@ -182,5 +208,14 @@ describe('without a simulation', () => {
     expect(standings.afterRound).toBe(2);
     expect(schedule.rounds.every((r) => r.turns.every((t) => t.games.every((g) => g.played)))).toBe(true);
     expect(team.views[0]!.availabilityStatus).toBe('OUT');
+  });
+
+  it('the admin dashboard counts the whole season', async () => {
+    const dashboard = await api.dashboardData('E2026');
+    expect(dashboard.simulation).toBeNull();
+    expect(dashboard.games).toEqual({ played: 4, remaining: 0, total: 4, next: null });
+    expect(dashboard.recentGames).toHaveLength(4);
+    expect(dashboard.topPlayers.map((p) => p.games)).toEqual([4, 4]);
+    expect(dashboard.scoreCheck.count).toBe(4);
   });
 });
