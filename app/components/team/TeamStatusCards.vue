@@ -1,8 +1,9 @@
-<!-- The builder's status boxes, in one line (the badge below on a phone): credits (left/total), trades (buys this Round/most allowed), the team's Round points instead of the credits unless trades are open, and the game status as a bare badge on the right. The Round, Turn and lock countdown are in the page's status strip. -->
+<!-- The builder's status boxes, in one line (the badge below on a phone): the Round with a menu of the past ones, credits (left/total), trades (buys this Round/most allowed), the team's Round points instead of the credits unless trades are open, and the game status as a bare badge on the right. The Turn and lock countdown are in the page's status strip. -->
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import type { Evaluation, TeamStatus } from "@shared/team-rules";
 import type { UserteamState } from "@shared/userteams";
+import RoundBox from "~/components/team/RoundBox.vue";
 import { formatScore, STATUS_LABEL, STATUS_TONE } from "~/utils/game";
 
 const props = defineProps<{
@@ -10,7 +11,7 @@ const props = defineProps<{
   /** The status as of now (Live games from the lock second). */
   status: TeamStatus | null;
   evaluation: Evaluation;
-  /** Credits left + players at today's prices: the team's total, and the full length of the credits bar. */
+  /** Credits left + players at today's prices: the team's total. */
   value: number;
   /** Slots of the squad that have a player or the coach (0–11). */
   filled: number;
@@ -18,18 +19,23 @@ const props = defineProps<{
   roundScore: number | null;
 }>();
 
-const startBudget = computed(() => props.state.team.budget);
-const spentPct = computed(() => {
-  const total = props.value > 0 ? props.value : startBudget.value;
-  return total > 0
-    ? Math.min(
-        100,
-        Math.max(0, ((total - props.evaluation.bank) / total) * 100),
-      )
-    : 0;
-});
 /** The team's total credits: "100", "101.3". */
 const totalText = computed(() => props.value.toFixed(1).replace(/\.0$/, ""));
+/** The change since the last Round, from its new prices: "+0.8", "−0.5", "0.0" (null: nothing to compare). */
+const change = computed(() => {
+  const n = props.state.creditsChange;
+  if (n === null) return null;
+  const amount = Math.abs(n).toFixed(1);
+  const last = props.state.round ? `Round ${props.state.round.number - 1}` : "last Round";
+  // The total is the same before and after a trade, so today's total less the change is last Round's.
+  const tip = { title: last, from: (props.value - n).toFixed(1), to: props.value.toFixed(1) };
+  if (n === 0) return { text: amount, spoken: `same as ${last}`, tone: "text-(--muted)", tip };
+  return n > 0
+    ? { text: `+${amount}`, spoken: `${amount} more than ${last}`, tone: "text-(--good)", tip }
+    : { text: `−${amount}`, spoken: `${amount} less than ${last}`, tone: "text-(--bad)", tip };
+});
+/** The tooltip on the change: on hover, on keyboard focus and on tap; Esc closes it. */
+const tipOpen = ref(false);
 /** Buys this Round. In the Round the team was created every player and the coach is a buy. */
 const buys = computed(() => {
   const { team, round } = props.state;
@@ -44,37 +50,53 @@ const showScore = computed(() => props.status !== null && props.status !== "TRAD
 
 <template>
   <section aria-label="Team status">
-    <!-- Credits (unless trades are open, the team's points instead: nothing can be bought) and trades side by side from the left edge, the status at the right edge. -->
+    <!-- The Round, credits (unless trades are open, the team's points instead: nothing can be bought) and trades side by side from the left edge, the status at the right edge. -->
     <dl
-      class="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(2,minmax(0,10.5rem))_minmax(7rem,1fr)]"
+      class="grid grid-cols-[4.75rem_minmax(0,1fr)_5.5rem] gap-3 sm:grid-cols-[5.5rem_minmax(0,10.5rem)_6rem_minmax(7rem,1fr)]"
     >
-      <div v-if="showScore" class="slab px-3 xl:max-2xl:px-2 py-2 min-w-0 flex flex-col items-center justify-center text-center">
-        <dt class="text-[11px] font-bold uppercase tracking-wide text-(--muted)">FPT<span class="sr-only"> this Round so far</span></dt>
+      <RoundBox :team-id="state.team.id" :shown="state.round?.number ?? null" :rounds="state.playedRounds" />
+      <div v-if="showScore" class="slab rounded-[10px] px-3 py-2 min-w-0">
+        <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">FPT<span class="sr-only"> this Round so far</span></dt>
         <dd class="num text-3xl leading-tight" data-testid="round-score">{{ roundScore === null ? "–" : formatScore(roundScore) }}</dd>
       </div>
-      <div v-else class="slab px-3 xl:max-2xl:px-2 py-2 min-w-0">
-        <dt class="text-[11px] font-bold uppercase tracking-wide text-(--muted)">Credits</dt>
+      <div v-else class="slab rounded-[10px] px-3 xl:max-2xl:px-2 py-2 min-w-0">
+        <dt class="flex items-baseline justify-between gap-2 h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">
+          Credits
+          <span v-if="change" class="relative" @mouseenter="tipOpen = true" @mouseleave="tipOpen = false">
+            <button
+              type="button"
+              class="num text-sm leading-none normal-case cursor-help p-1.5 -m-1.5"
+              :class="change.tone"
+              aria-describedby="credits-tip"
+              data-testid="credits-change"
+              @focus="tipOpen = true"
+              @blur="tipOpen = false"
+              @click="tipOpen = true"
+              @keydown.esc="tipOpen = false"
+            ><span aria-hidden="true">{{ change.text }}</span><span class="sr-only">{{ change.spoken }}</span></button>
+            <span
+              v-show="tipOpen"
+              id="credits-tip"
+              role="tooltip"
+              class="absolute z-20 bottom-full left-1/2 -translate-x-1/2 pb-2 whitespace-nowrap text-center normal-case tracking-normal"
+            ><span class="block rounded-lg border border-(--line) bg-(--panel-2) px-3 py-1.5 text-xs font-semibold text-(--text) shadow-lg shadow-black/50">{{ change.tip.title }}: {{ change.tip.from }} → {{ change.tip.to }} credits</span></span>
+          </span>
+        </dt>
         <dd class="num text-3xl leading-tight">
           {{ evaluation.bank.toFixed(1) }}<span class="text-lg text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> left of </span>{{ totalText }}</span>
         </dd>
-        <dd aria-hidden="true">
-          <span class="block h-1.5 bg-(--panel-2) mt-1"><span
-            class="block h-full bg-(--orange)"
-            :style="{ width: `${spentPct}%` }"
-          ></span></span>
-        </dd>
       </div>
-      <div class="slab px-3 xl:max-2xl:px-2 py-2 min-w-0 flex flex-col items-center justify-center text-center">
-        <dt class="text-[11px] font-bold uppercase tracking-wide text-(--muted)">Trades</dt>
+      <div class="slab rounded-[10px] px-3 py-2 min-w-0">
+        <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">Trades</dt>
         <dd class="num text-3xl leading-tight">
           {{ buys }}<span class="text-lg text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> of </span>{{ maxBuys }}</span>
         </dd>
       </div>
       <!-- No box or visible title: the badge says it all. -->
-      <div class="col-span-2 sm:col-span-1 min-w-0 flex items-center sm:justify-end">
+      <div class="col-span-3 sm:col-span-1 min-w-0 flex items-center sm:justify-end">
         <dt class="sr-only">Game status</dt>
         <dd v-if="status">
-          <span class="inline-block rounded-lg px-2.5 py-1 text-sm leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[status], { 'status-hop': status === 'SUBS_OPEN' }]" data-testid="team-status">{{ STATUS_LABEL[status] }}</span>
+          <span class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[status], { 'status-hop': status === 'TRADES_OPEN' || status === 'SUBS_OPEN' }]" data-testid="team-status">{{ STATUS_LABEL[status] }}</span>
         </dd>
         <dd v-else class="num text-3xl leading-tight">–</dd>
       </div>

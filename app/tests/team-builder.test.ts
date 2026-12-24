@@ -82,6 +82,8 @@ function state(over: Partial<UserteamState> = {}): UserteamState {
     round: { id: 5, number: 5, name: 'Round 5', unlimitedTrades: false },
     turn: { number: 1, lockAt: null },
     tradesLimit: null,
+    creditsChange: null,
+    playedRounds: [],
     maxPerClub: 4,
     formations: ['2-2-1', '2-1-2', '1-2-2', '3-1-1', '1-3-1', '3-2-0', '2-3-0'],
     playedPlayerIds: [],
@@ -250,6 +252,36 @@ describe('team builder', () => {
     expect(drafts.every((d) => d.slots.length === 11)).toBe(true);
   });
 
+  it('goes back to the Turn 1 lineup and captain during Substitutions open, also after a saved substitution', async () => {
+    const user = userEvent.setup();
+    const locked = fullDraft(3);
+    const starter = locked.slots.find((s) => s.playerId === G[0]!.id)!;
+    const bench = locked.slots.find((s) => s.playerId === G[3]!.id)!;
+    const saved: Draft = {
+      ...locked,
+      slots: locked.slots.map((s) => (s.slot === starter.slot ? { ...s, role: bench.role } : s.slot === bench.slot ? { ...s, role: starter.role } : s)),
+      captainPlayerId: G[1]!.id,
+    };
+    const { drafts } = show(
+      savedState({
+        status: 'SUBS_OPEN',
+        turn: { number: 2, lockAt: null },
+        saved,
+        lockedRoles: locked.slots.map((s) => ({ playerId: s.playerId!, role: s.role })),
+        lockedCaptainId: G[0]!.id,
+      }),
+    );
+
+    const reset = await screen.findByRole('button', { name: 'Reset: back to the Turn 1 lineup' });
+    expect(reset.hasAttribute('disabled')).toBe(false);
+    await user.click(reset);
+    await user.click(await screen.findByRole('button', { name: 'Reset lineup' }));
+    await vi.waitFor(() => expect(drafts).toHaveLength(1), { timeout: 3000 });
+    expect(drafts[0]!.slots.map((s) => [s.playerId, s.role])).toEqual(locked.slots.map((s) => [s.playerId, s.role]));
+    expect(drafts[0]!.captainPlayerId).toBe(G[0]!.id);
+    expect(reset.hasAttribute('disabled')).toBe(true);
+  });
+
   it('offers Random team to a saved team in its first Round only', async () => {
     const user = userEvent.setup();
     const saved = savedState();
@@ -393,6 +425,64 @@ describe('team builder', () => {
     } finally {
       MARKET.players.pop();
     }
+  });
+
+  it.each([
+    [0.8, '+0.8', '0.8 more than Round 4'],
+    [-0.5, '−0.5', '0.5 less than Round 4'],
+    [0, '0.0', 'same as Round 4'],
+  ])('shows the change in credits since last Round (%s)', async (creditsChange, text, spoken) => {
+    show(savedState({ creditsChange }));
+    const change = await screen.findByTestId('credits-change');
+    expect(change.querySelector('[aria-hidden="true"]')!.textContent).toBe(text);
+    expect(within(change).getByText(spoken)).toBeTruthy();
+  });
+
+  it('names the Round and both totals in a tooltip on the credits change', async () => {
+    const user = userEvent.setup();
+    show(savedState({ creditsChange: 0.8 }));
+    const change = await screen.findByTestId('credits-change');
+    const tip = document.getElementById(change.getAttribute('aria-describedby')!)!;
+    expect(tip.style.display).toBe('none');
+    await user.hover(change);
+    expect(tip.style.display).toBe('');
+    expect(tip.textContent).toMatch(/^Round 4: \d+\.\d → \d+\.\d credits$/);
+    await user.click(change);
+    await user.keyboard('{Escape}');
+    expect(tip.style.display).toBe('none');
+  });
+
+  it('lists the completed Rounds under the Round box, each a link to its page', async () => {
+    const user = userEvent.setup();
+    show(savedState({ playedRounds: [{ number: 4, points: 138.5, rank: 2 }, { number: 3, points: 80.2, rank: null }] }));
+    const button = within(await screen.findByTestId('round-box')).getByRole('button', { name: /^5\s*: previous Rounds$/ });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('list', { name: 'Rounds' })).toBeNull();
+    await user.click(button);
+    const links = within(screen.getByRole('list', { name: 'Rounds' })).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/team/7/round/4', '/team/7/round/3']);
+    expect(links[0]!.textContent).toMatch(/Round 4\s*138\.5 FPT\s*2nd/);
+    expect(links[1]!.textContent).toMatch(/Round 3\s*80\.2 FPT\s*–/);
+    // Esc closes it and the focus is back on the button; so does a click elsewhere.
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('list', { name: 'Rounds' })).toBeNull();
+    expect(document.activeElement).toBe(button);
+    await user.click(button);
+    await user.click(screen.getByRole('heading', { level: 1 }));
+    expect(screen.queryByRole('list', { name: 'Rounds' })).toBeNull();
+  });
+
+  it('shows the Round as a plain box before the first Round is completed', async () => {
+    show(state());
+    const box = await screen.findByTestId('round-box');
+    expect(box.textContent).toContain('5');
+    expect(within(box).queryByRole('button')).toBeNull();
+  });
+
+  it('shows no change in credits without a Round to compare with', async () => {
+    show(savedState());
+    await screen.findByRole('region', { name: 'Team status' });
+    expect(screen.queryByTestId('credits-change')).toBeNull();
   });
 
   it('refuses a buy the credits cannot cover, with a pop-up for 3 seconds', async () => {

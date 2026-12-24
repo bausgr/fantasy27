@@ -197,14 +197,12 @@ export async function buildCard(season: string, code: string): Promise<PlayerCar
     hotPlayerIds(season),
   ]);
   const clubs = [...new Set([player.teamCode, ...lines.map((l) => l.teamCode), ...stints.map((s) => s.teamCode)])];
-  const clubGames = asUpcoming(
-    await prisma.elgGame.findMany({
-      where: { seasonCode: season, OR: [{ homeCode: { in: clubs } }, { awayCode: { in: clubs } }] },
-      orderBy: [{ date: 'asc' }, { game: 'asc' }],
-      select: clubGameSelect,
-    }),
-    sim,
-  );
+  const storedGames = await prisma.elgGame.findMany({
+    where: { seasonCode: season, OR: [{ homeCode: { in: clubs } }, { awayCode: { in: clubs } }] },
+    orderBy: [{ date: 'asc' }, { game: 'asc' }],
+    select: clubGameSelect,
+  });
+  const clubGames = asUpcoming(storedGames, sim);
 
   const lineOf = new Map(lines.map((l) => [l.gameCode, l]));
   const priceOf = new Map(prices.map((p) => [p.round.number, p]));
@@ -265,9 +263,10 @@ export async function buildCard(season: string, code: string): Promise<PlayerCar
   }
   games.sort((a, b) => b.date.localeCompare(a.date) || b.round - a.round);
 
-  // A postponed game keeps its old date until the league sets a new one: not a next game before that.
+  // A postponed game keeps its old date until the league sets a new one: not a next game before that. By the stored
+  // dates: during a simulation the shown ones are all in the past.
   const now = new Date();
-  const waitsForDate = (g: (typeof clubGames)[number]) => g.turnGame?.outcome === 'POSTPONED' && (g.tipOffAt ?? g.date) < now;
+  const waitsForDate = new Set(storedGames.filter((g) => g.turnGame?.outcome === 'POSTPONED' && (g.tipOffAt ?? g.date) < now).map((g) => g.gameCode));
   const view = toPlayerView(player, sim);
   const initialValue = num(player.initialValue);
   return {
@@ -277,7 +276,7 @@ export async function buildCard(season: string, code: string): Promise<PlayerCar
     averages: { games: games.filter((g) => !g.dnp).length, season: averageScore(games), last5: averageScore(games, 5), last10: averageScore(games, 10) },
     games,
     next: clubGames
-      .filter((g) => !g.played && g.turnGame?.outcome !== 'CANCELLED' && !waitsForDate(g) && (g.homeCode === player.teamCode || g.awayCode === player.teamCode))
+      .filter((g) => !g.played && g.turnGame?.outcome !== 'CANCELLED' && !waitsForDate.has(g.gameCode) && (g.homeCode === player.teamCode || g.awayCode === player.teamCode))
       .slice(0, NEXT_GAMES)
       .map((g) => ({
         gameCode: g.gameCode,

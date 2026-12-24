@@ -132,6 +132,13 @@ export interface UserteamList {
   maxPerClub: number;
 }
 
+/** A completed Round of a team: a line in the Round box's menu. */
+export interface PlayedRound {
+  number: number;
+  points: number;
+  rank: number | null;
+}
+
 export interface UserteamState {
   team: UserteamSummary & { budget: number; version: number; joinedRoundNumber: number | null };
   /** The saved team; for a team never saved, an empty draft. */
@@ -142,6 +149,10 @@ export interface UserteamState {
   round: { id: number; number: number; name: string; unlimitedTrades: boolean } | null;
   turn: { number: number; lockAt: string | null } | null;
   tradesLimit: number | null;
+  /** Trades open: the change in the team's total credits with the last Round's new prices; null when there is none to compare. */
+  creditsChange: number | null;
+  /** The team's completed Rounds, newest first. */
+  playedRounds: PlayedRound[];
   maxPerClub: number;
   formations: string[];
   /** Players (in this team) whose club has already played in the current Round. */
@@ -341,6 +352,24 @@ export interface TeamOverview {
   seasonScore: number;
   /** Global, then the manager's country (left out when unknown), then the favourite club. */
   leagues: OverviewLeague[];
+}
+
+/** GET /api/userteams/:id/rounds/:number: the own team in one completed Round. */
+export interface TeamRound {
+  team: { id: number; name: string };
+  round: { number: number; name: string };
+  /** The Round the game is in now; null between seasons. */
+  currentRound: number | null;
+  points: number;
+  rank: number | null;
+  /** New players bought in that Round. */
+  tradesUsed: number;
+  /** The change in the team's total credits with that Round's new prices; null when no prices were kept. */
+  creditsChange: number | null;
+  /** The lineup at the Round's last lock, which decides the points of all its Turns. */
+  slots: ScoredSlot[];
+  captainPlayerId: number | null;
+  playedRounds: PlayedRound[];
 }
 
 /** GET /api/userteam-views/:id: another team at its latest lock. */

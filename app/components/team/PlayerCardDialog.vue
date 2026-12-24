@@ -186,8 +186,8 @@ function openGame(code: string) {
         <p v-if="error" role="alert" class="text-sm text-(--bad) font-semibold">{{ error }}</p>
         <div v-else-if="card && tab === 'info'" class="grid gap-5 [&>*]:min-w-0">
           <section :aria-labelledby="`${uid}-next`">
-            <div class="flex items-baseline justify-between mb-2">
-              <h3 :id="`${uid}-next`" class="display font-bold text-2xl">Next {{ card.next.length > 1 ? card.next.length : 'game' }}</h3>
+            <h3 :id="`${uid}-next`" class="sr-only">Next {{ card.next.length > 1 ? card.next.length : 'game' }}</h3>
+            <div class="text-right mb-2">
               <NuxtLink to="/schedule" class="font-semibold text-(--orange) py-2" @click="dialog?.close()">Schedule <span aria-hidden="true">→</span></NuxtLink>
             </div>
             <p v-if="!card.next.length" class="text-sm text-(--muted)">No games scheduled.</p>
@@ -204,12 +204,12 @@ function openGame(code: string) {
           <p v-if="!card.games.length" class="text-sm text-(--muted)">No games played yet.</p>
           <template v-else>
             <section :aria-labelledby="`${uid}-trend`">
-              <h3 :id="`${uid}-trend`" class="display font-bold text-2xl mb-2">Trend</h3>
+              <h3 :id="`${uid}-trend`" class="sr-only">Trend</h3>
               <PlayerTrend :games="card.games" :averages="card.averages" :price="player.price" />
             </section>
             <section :aria-labelledby="`${uid}-stats`">
-              <div class="flex items-baseline justify-between mb-2">
-                <h3 :id="`${uid}-stats`" class="display font-bold text-2xl">Stats</h3>
+              <h3 :id="`${uid}-stats`" class="sr-only">Stats</h3>
+              <div class="text-right mb-2">
                 <NuxtLink to="/stats" class="font-semibold text-(--orange) py-2" @click="dialog?.close()">All stats <span aria-hidden="true">→</span></NuxtLink>
               </div>
               <PlayerHistoryTable :games="card.games" :coach="coach" @open="openGame" />

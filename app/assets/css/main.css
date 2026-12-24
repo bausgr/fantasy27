@@ -156,7 +156,7 @@ dialog::backdrop { background: rgba(10, 6, 4, 0.78); }
 @media (prefers-reduced-motion: no-preference) {
   .tick { animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both; }
   @keyframes tick-in { from { transform: translateY(40%); opacity: 0; } }
-  /* "Substitutions open" on the team pages: a slow, small rise and fall without end (Chris, 2026-12-24; WCAG 2.2.2 asks for a way to pause motion over 5 s: only the reduced-motion setting stops it). */
+  /* "Trades open" and "Substitutions open" on the team pages: a slow, small rise and fall without end (Chris, 2026-12-24; WCAG 2.2.2 asks for a way to pause motion over 5 s: only the reduced-motion setting stops it). */
   .status-hop { animation: status-hop 4.8s ease-in-out infinite; }
   @keyframes status-hop {
     0%, 100% { transform: none; }
@@ -221,7 +221,9 @@ dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: m
 
 /* Player pop-up (design/mockups/player-popup). On a phone it fills the screen: the head scrolls away and the tabs stay;
    from sm up only the panel under the tabs scrolls. */
-dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px)); }
+dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px)); border-radius: 14px; }
+.pc-body { border-radius: 14px; }
+.pc-head dl, .pc-panel .slab { border-radius: 10px; }
 .pc-body { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); }
 .pc-head { background: radial-gradient(ellipse at 20% 0, rgba(255, 178, 102, 0.18), transparent 60%), linear-gradient(135deg, #4a2f1b, #2a1c13); flex: none; }
 .pc-tabs { display: flex; flex: none; background: var(--panel); }
@@ -233,7 +235,7 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 .pc-act-icon { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; }
 /* A light plate, so dark crests (ASVEL) stay visible. */
 .pc-crest { width: 38px; height: 38px; border-radius: 999px; background: var(--text); display: grid; place-items: center; overflow: hidden; flex: none; }
-.pc-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(32px, 1fr); min-width: 100%; }
+.pc-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(32px, 40px); justify-content: safe center; min-width: 100%; }
 .pc-bar-fill, .pc-bar-none { position: absolute; left: 50%; width: 22px; transform: translateX(-50%); }
 .pc-bar-fill { border-radius: 4px 4px 0 0; }
 .pc-bar-fill.negative { border-radius: 0 0 4px 4px; }
@@ -241,6 +243,10 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 .pc-above { background: #7fd88f; }
 .pc-below { background: #b8453f; }
 .pc-even { background: #f2d13c; }
+/* The same three as light boxes with dark text, for the averages. */
+.pc-avg-above { background: #d3f5c4; color: var(--ink); }
+.pc-avg-below { background: #ffd0d4; color: var(--ink); }
+.pc-avg-even { background: #fbf0ae; color: var(--ink); }
 .pc-bar-none { height: 3px; margin-top: -3px; background: var(--muted); opacity: 0.5; }
 .pc-bar:hover .pc-bar-fill { filter: brightness(1.15); }
 /* Wide parts scroll inside themselves. The bar always shows where the browser lets it be styled; iPhones hide theirs,
@@ -272,8 +278,8 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 .pc-table .pc-col-vs { left: 46px; box-shadow: 1px 0 0 var(--line); }
 .pc-table tbody tr:hover > * { background: var(--panel-2); }
 @media (max-width: 639px) {
-  dialog.player-card { margin: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; }
-  .pc-body { height: 100%; max-height: none; overflow-y: auto; }
+  dialog.player-card { margin: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
+  .pc-body { height: 100%; max-height: none; overflow-y: auto; border-radius: 0; }
   .pc-tabs { position: sticky; top: 0; z-index: 5; }
   .pc-panel { overflow: visible; flex: 1 0 auto; }
 }

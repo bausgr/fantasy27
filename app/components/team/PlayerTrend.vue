@@ -1,7 +1,8 @@
 <!--
   Fantasy points per Round as bars, oldest to newest (scrolls to the newest), with the last 5 and last 10 averages.
   Green, red or yellow: his PIR (a coach's points) above, below or equal to his credits in that Round, or to today's
-  price until the Round has one. The value stands over each bar, points below zero hang under the line, a missed game says 0.
+  price until the Round has one; the averages the same, against today's price. The value stands over each bar, points
+  below zero hang under the line, a missed game says 0.
 -->
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
@@ -16,12 +17,22 @@ const TONES = {
   below: { fill: 'pc-below', text: 'below his credits' },
   even: { fill: 'pc-even', text: 'equal to his credits' },
 } as const;
-function toneOf(g: CardGame): keyof typeof TONES {
-  const credits = g.price ?? props.price;
-  const value = g.pir ?? g.score;
+function against(value: number, credits: number | null): keyof typeof TONES {
   if (credits === null || value === credits) return 'even';
   return value > credits ? 'above' : 'below';
 }
+const toneOf = (g: CardGame) => against(g.pir ?? g.score, g.price ?? props.price);
+
+/** The averages, coloured by today's price; plain without an average or a price. */
+const averageBoxes = computed(() =>
+  [
+    { label: 'Last 5 avg', value: props.averages.last5 },
+    { label: 'Last 10 avg', value: props.averages.last10 },
+  ].map((a) => {
+    const tone = a.value === null || props.price === null ? null : against(Number(a.value.toFixed(1)), props.price);
+    return { ...a, box: tone ? `pc-avg-${tone}` : 'bg-(--panel-2)', text: tone ? TONES[tone].text : '' };
+  }),
+);
 
 const PLOT = 112; // px, from the highest to the lowest value
 const LABEL = 20; // px, room for a value over or under its bar
@@ -57,10 +68,10 @@ onMounted(() => {
 
 <template>
   <div class="slab p-3">
-    <dl class="grid grid-cols-2 gap-3 mb-3">
-      <div v-for="a in [{ label: 'Last 5 avg', value: averages.last5 }, { label: 'Last 10 avg', value: averages.last10 }]" :key="a.label" class="bg-(--panel-2) px-3 py-2 flex items-baseline justify-between gap-2">
-        <dt class="text-xs text-(--muted)">{{ a.label }}</dt>
-        <dd class="num text-2xl">{{ fixed(a.value) }}</dd>
+    <dl class="grid grid-cols-[repeat(2,7.5rem)] justify-center gap-4 mb-4 text-center">
+      <div v-for="a in averageBoxes" :key="a.label" :title="a.text || undefined">
+        <dt class="text-xs font-semibold uppercase tracking-wide text-(--muted) mb-1.5">{{ a.label }}</dt>
+        <dd class="rounded-[10px] py-0.5 text-lg font-semibold" :class="a.box">{{ fixed(a.value) }}<span v-if="a.text" class="sr-only">, {{ a.text }}</span></dd>
       </div>
     </dl>
     <div ref="scroller" class="pc-scroll pc-scroll-both overflow-x-auto" tabindex="0" role="region" aria-label="Fantasy points per Round">
@@ -76,8 +87,5 @@ onMounted(() => {
         </li>
       </ol>
     </div>
-    <ul class="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs text-(--muted)" aria-label="Bar colours">
-      <li v-for="t in TONES" :key="t.fill" class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm" :class="t.fill" aria-hidden="true" />{{ games.some((g) => g.pir !== null) ? 'PIR' : 'Points' }} {{ t.text }}</li>
-    </ul>
   </div>
 </template>

@@ -9,7 +9,7 @@ import { loadSimView, type SimView } from '../game/sim-view.js';
 import { splitName } from '../public/game-routes.js';
 import { isAllowedImageUrl } from '../shared/images.js';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Role, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
-import { teamTag, type TeamPlayerView } from '../shared/userteams.js';
+import { teamTag, type PlayedRound, type TeamPlayerView } from '../shared/userteams.js';
 import { NotFound } from '../lib/errors.js';
 import { cached } from '../lib/cache.js';
 import { effectiveStatus } from '../engine/status.js';
@@ -99,6 +99,40 @@ async function lineupAtLastLock(userteamId: number, roundId: number): Promise<{ 
   });
   const lineup = last?.lineup as unknown as { slots: { playerId: number; role: Role }[]; captainPlayerId?: number | null } | undefined;
   return { roles: new Map((lineup?.slots ?? []).map((s) => [s.playerId, s.role])), captainId: lineup?.captainPlayerId ?? null };
+}
+
+/**
+ * How much the team's total credits (bank + squad) changed with the last Round's new prices: the price changes of the
+ * squad at that Round's last lock (trades move credits between the bank and the squad, never the total). Null in the
+ * team's first Round, and outside Trades open, the only time the credits are shown.
+ */
+export async function creditsChange(userteamId: number, setup: TeamSetup): Promise<number | null> {
+  if (setup.status !== 'TRADES_OPEN' || !setup.round || setup.round.number < 2) return null;
+  const last = await prisma.userteamTurn.findFirst({
+    where: { userteamId, turn: { status: 'COMPLETED', round: { seasonCode: setup.settings.seasonCode, number: setup.round.number - 1 } } },
+    orderBy: { turn: { number: 'desc' } },
+    select: { lineup: true, turn: { select: { roundId: true } } },
+  });
+  if (!last) return null;
+  const lineup = last.lineup as unknown as { slots: { playerId: number }[] };
+  return squadPriceChange(last.turn.roundId, lineup.slots.map((s) => s.playerId));
+}
+
+/** The sum of a squad's price changes in a completed Round; null when that Round kept no prices for it. */
+export async function squadPriceChange(roundId: number, playerIds: number[]): Promise<number | null> {
+  const rows = await prisma.playerStatistic.findMany({ where: { roundId, playerId: { in: playerIds } }, select: { priceChange: true } });
+  if (!rows.length) return null;
+  return Math.round(rows.reduce((sum, r) => sum + Number(r.priceChange ?? 0), 0) * 10) / 10;
+}
+
+/** The team's completed Rounds with its points and rank, newest first. */
+export async function playedRounds(userteamId: number, seasonCode: string): Promise<PlayedRound[]> {
+  const rows = await prisma.userteamRound.findMany({
+    where: { userteamId, final: true, score: { not: null }, round: { seasonCode } },
+    orderBy: { round: { number: 'desc' } },
+    select: { score: true, rank: true, round: { select: { number: true } } },
+  });
+  return rows.map((r) => ({ number: r.round.number, points: Number(r.score), rank: r.rank }));
 }
 
 const playerSelect = (seasonCode: string) =>

@@ -13,9 +13,9 @@ import { Conflict, NotFound, Validation, parseOrThrow } from '../lib/errors.js';
 import { idParam, isUniqueError } from '../lib/http.js';
 import { effectiveStatus } from '../engine/status.js';
 import { evaluate, isLockedStatus, type Draft, type Evaluation } from '../shared/team-rules.js';
-import { createTeamSchema, deleteTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, type SaveResult, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
+import { createTeamSchema, deleteTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, type SaveResult, type TeamRound, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
 import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
-import { buildContext, draftPlayerIds, findOwnTeam, lateJoin, loadPlayers, teamSetup, type RoundBase, type UserteamRow } from './state.js';
+import { buildContext, creditsChange, draftPlayerIds, findOwnTeam, lateJoin, loadPlayers, playedRounds, squadPriceChange, teamSetup, type RoundBase, type UserteamRow } from './state.js';
 import { LATEST_ROUND, latestWithLive, liveTurnTotals, loadOverview, roundWithLive } from './overview.js';
 import { closedFor, createTeam, deactivateTeam, LOCKED, RuleError, saveTeam } from './save.js';
 
@@ -151,10 +151,12 @@ async function loadTeamState(userId: number, team: UserteamRow): Promise<Usertea
   const [setup, stored] = await Promise.all([teamSetup(team), getDraft(team.id)]);
   const key = windowKey(setup.settings);
   let draft = stored && stored.windowKey === key && stored.draft.baseVersion === team.version ? stored.draft : null;
-  const [{ ctx, views }, list, joined] = await Promise.all([
+  const [{ ctx, views }, list, joined, change, rounds] = await Promise.all([
     buildContext(team, setup, draft),
     summaries(userId, setup.budget),
     team.joinedRoundId ? prisma.round.findUnique({ where: { id: team.joinedRoundId }, select: { number: true } }) : null,
+    creditsChange(team.id, setup),
+    playedRounds(team.id, team.seasonCode),
   ]);
   let evaluation: Evaluation = evaluate(draft ?? setup.saved, ctx);
   // A stored draft that no longer passes (prices moved, a player deactivated) is dropped.
@@ -173,6 +175,8 @@ async function loadTeamState(userId: number, team: UserteamRow): Promise<Usertea
     round: setup.round,
     turn: turn ? { number: turn.number, lockAt: turn.lockAt ? new Date(turn.lockAt).toISOString() : null } : null,
     tradesLimit: setup.tradesLimit,
+    creditsChange: change,
+    playedRounds: rounds,
     maxPerClub: ctx.maxPerClub,
     formations: [...ctx.formations],
     playedPlayerIds: [...ctx.played],
@@ -264,6 +268,58 @@ userteamsRouter.get('/:id/scores', async (req, res) => {
     roundScore: liveTotal === null ? stored : tenth((stored ?? 0) + liveTotal),
     roundRank: roundRow?.rank ?? null,
     final: roundRow?.final ?? false,
+  };
+  res.json(result);
+});
+
+/**
+ * GET /:id/rounds/:number: the own team in one completed Round: points, rank, the trades, the credits
+ * change, and the lineup at the Round's last lock with every player's points.
+ */
+userteamsRouter.get('/:id/rounds/:number', async (req, res) => {
+  const team = await findOwnTeam(req.user!.id, teamId(req.params.id));
+  const number = idParam.safeParse(req.params.number);
+  const played = number.success
+    ? await prisma.userteamRound.findFirst({
+        where: { userteamId: team.id, final: true, score: { not: null }, round: { seasonCode: team.seasonCode, number: number.data } },
+        select: { roundId: true, score: true, rank: true, tradesUsed: true, round: { select: { number: true, name: true } } },
+      })
+    : null;
+  if (!played) throw new NotFound('This team has no completed Round with that number.');
+  const [settings, turns, rounds] = await Promise.all([
+    loadGameSettings(),
+    prisma.turn.findMany({
+      where: { roundId: played.roundId, status: 'COMPLETED' },
+      orderBy: { number: 'asc' },
+      select: { id: true, number: true, userteamTurns: { where: { userteamId: team.id }, select: { lineup: true } } },
+    }),
+    playedRounds(team.id, team.seasonCode),
+  ]);
+  const last = turns.filter((t) => t.userteamTurns.length > 0).at(-1);
+  if (!last) throw new NotFound('This team has no lineup in that Round.');
+  const lineup = last.userteamTurns[0]!.lineup as unknown as Lineup;
+  const playerIds = lineup.slots.map((s) => s.playerId);
+  const [scores, { views }, earlier, change] = await Promise.all([
+    turnScores(last.id),
+    loadPlayers(team.seasonCode, playerIds),
+    earlierTurnPoints(team.id, played.roundId, last.number, lineup),
+    squadPriceChange(played.roundId, playerIds),
+  ]);
+  const byId = new Map(views.map((v) => [v.id, v]));
+  const result: TeamRound = {
+    team: { id: team.id, name: team.name },
+    round: played.round,
+    currentRound: settings.currentRound?.number ?? null,
+    points: Number(played.score),
+    rank: played.rank,
+    tradesUsed: played.tradesUsed,
+    creditsChange: change,
+    slots: lineupScores(lineup, scores).slots.map((s) => {
+      const before = earlier.get(s.playerId);
+      return { slot: s.slot, position: s.position, role: s.role, player: byId.get(s.playerId) ?? null, base: s.base, points: s.points, dnp: s.dnp, earlier: before ?? null, ...roundPointsOf(s, before) };
+    }),
+    captainPlayerId: lineup.captainPlayerId,
+    playedRounds: rounds,
   };
   res.json(result);
 });

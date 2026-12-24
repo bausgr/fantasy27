@@ -15,6 +15,7 @@ let c: Client;
 let db: Db;
 let world: World;
 let api: {
+  gameState: typeof import('../src/public/game-routes.js').gameState;
   homeData: typeof import('../src/public/game-routes.js').homeData;
   loadMarket: typeof import('../src/public/market-routes.js').loadMarket;
   buildCard: typeof import('../src/public/market-routes.js').buildCard;
@@ -134,6 +135,28 @@ describe('during a simulation at Round 2 Turn 1, Trades open', () => {
     const schedule = await api.scheduleData();
     const played = schedule.rounds.map((r) => r.turns.flatMap((t) => t.games.map((g) => [g.played, g.homeScore])));
     expect(played).toEqual([[[true, 90], [true, 90]], [[false, null], [false, null]]]);
+  });
+
+  it('shows the real tip-offs, not the ones the simulation moved', async () => {
+    const real = await one<{ at: Date }>(c, `SELECT tip_off_at AS at FROM elg_games WHERE game_code = $1`, [games['2.1']]);
+    try {
+      await c.query(`UPDATE elg_games SET tip_off_at = now() + interval '30 days' WHERE game_code = $1`, [games['2.1']]);
+      const [state, home, card, stats, schedule] = await Promise.all([
+        api.gameState(),
+        api.homeData(),
+        api.buildCard('E2026', 'G1'),
+        api.buildSeasonStats('E2026'),
+        api.scheduleData(),
+      ]);
+      const iso = real.at.toISOString();
+      expect(new Date(state.firstGame!.tipOffAt!).toISOString()).toBe(iso);
+      expect(new Date(home.round!.turns[0]!.games[0]!.tipOffAt!).toISOString()).toBe(iso);
+      expect(card!.next[0]!.date).toBe(iso);
+      expect(stats.games.find((g) => g.code === games['2.1'])!.tipOffAt).toBe(iso);
+      expect(schedule.rounds[1]!.turns[0]!.games[0]!.tipOffAt).toBe(iso);
+    } finally {
+      await c.query(`UPDATE elg_games SET tip_off_at = $2 WHERE game_code = $1`, [games['2.1'], real.at]);
+    }
   });
 
   it('the team page shows everyone as Ready', async () => {
