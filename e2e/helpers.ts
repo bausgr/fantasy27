@@ -1,6 +1,6 @@
 // Shared by the specs: page error watch (console errors, uncaught errors, CSP violations), the axe check, sign-in.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, type TestInfo } from '@playwright/test';
+import { expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
 import { e2ePassword } from './accounts.js';
 
 /** Starts collecting errors on a page; call the returned function to assert there were none. `allow` lists
@@ -37,6 +37,22 @@ export function watchErrors(page: Page, allow: readonly string[] = []): () => vo
     for (const key of refused) if (!allow.includes(`403 ${key}`)) errors.push(`response: 403 ${key} (not retried successfully)`);
     expect(errors, 'console errors, uncaught errors or CSP violations').toEqual([]);
   };
+}
+
+/** Requests a test may need: more than any single page test makes. */
+const ALLOWANCE_NEEDED = 60;
+/**
+ * Waits for the next minute when the API's limit (300 requests a minute per IP) is nearly used up: the whole run comes
+ * from one address, so a fast run would otherwise answer 429 in tests that have nothing to do with the limit.
+ */
+export async function requestAllowance(request: APIRequestContext, testInfo: TestInfo): Promise<void> {
+  const res = await request.get('/api/public/config');
+  const [, remaining, reset] = /remaining=(\d+), reset=(\d+)/.exec(res.headers()['ratelimit'] ?? '') ?? [];
+  expect(reset, 'the API reports its request limit').toBeDefined();
+  if (Number(remaining) >= ALLOWANCE_NEEDED) return;
+  const wait = (Number(reset) + 1) * 1000;
+  testInfo.setTimeout(testInfo.timeout + wait);
+  await new Promise((resolve) => setTimeout(resolve, wait));
 }
 
 /** The page has shown its data: an h1, and no "Loading…" text left. (Not networkidle: the app keeps polling the game state.) */

@@ -5,7 +5,7 @@
 // it runs after team.spec, which gives the e2e player a saved team.
 import { expect, test, type Page } from '@playwright/test';
 import { E2E_ADMIN, E2E_PLAYER } from './accounts.js';
-import { settled, signInAdmin, signInPlayer } from './helpers.js';
+import { requestAllowance, settled, signInAdmin, signInPlayer } from './helpers.js';
 
 /** Tabs through the page and returns the stops whose focus can't be seen (no outline, no box-shadow). */
 async function invisibleFocus(page: Page, stops = 40): Promise<string[]> {
@@ -29,6 +29,8 @@ async function invisibleFocus(page: Page, stops = 40): Promise<string[]> {
   return missing;
 }
 
+test.beforeEach(({ request }, testInfo) => requestAllowance(request, testInfo));
+
 const PUBLIC = ['/', '/stats', '/schedule', '/standings', '/rankings', '/rules', '/contact', '/login', '/signup'];
 
 for (const path of PUBLIC) {
@@ -50,14 +52,11 @@ test('team builder: player card dialog by keyboard @desktop-only', async ({ page
   await expect(page).not.toHaveURL(/\/login/);
   await page.goto('/team');
   await settled(page);
-  const teamLink = page.getByRole('link', { name: /E2E Fast Break/ }).first();
-  if (await teamLink.count()) {
-    await teamLink.click();
-    await settled(page);
-  }
-  // The e2e player has a team after team.spec; otherwise there is nothing to open here.
+  // team.spec runs first and saves this team (running this file alone fails here).
+  await page.getByRole('link', { name: /E2E Fast Break/ }).first().click();
+  await expect(page.getByRole('heading', { level: 1, name: 'E2E Fast Break' })).toBeVisible();
   const open = page.getByRole('button', { name: /^Open .+ player card$/ }).first();
-  test.skip((await open.count()) === 0, 'No saved team (run team.spec first).');
+  await expect(open).toBeVisible();
   await open.focus();
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog');
