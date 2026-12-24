@@ -631,18 +631,19 @@ describe('Lineups page', () => {
     expect(within(nav).getByRole('link', { name: /Alpha against Delta/ }).getAttribute('aria-current')).toBe('true');
     expect(within(nav).getByRole('link', { name: /Bravo against Charlie, TBC/ })).toBeTruthy();
 
-    const alpha = screen.getByRole('region', { name: 'Alpha' });
-    const lists = within(alpha).getAllByRole('list');
+    // One title for both clubs, each club's players in a list of its own under it.
+    const alpha = (part: string) => within(screen.getByRole('region', { name: part })).getByRole('list', { name: 'Alpha' });
     // Starters: G Kovač 11, G Papadakis 10, C Diallo 12; Johnson (F) is Out, so the most valuable fit player left
-    // (Walker IV, G) takes a forward spot. Johnson goes to the bench.
-    expect(within(lists[0]!).getAllByRole('button').map((b) => b.textContent)).toEqual([
+    // (Walker IV, G) takes a forward spot. Nobody of Alpha is left for the bench; Johnson is listed apart, under Out.
+    expect(within(alpha('Starting five')).getAllByRole('button').map((b) => b.textContent)).toEqual([
       expect.stringContaining('Kovac'),
       expect.stringContaining('Papadakis'),
       expect.stringContaining('Walker IV'),
       expect.stringContaining('Diallo'),
     ]);
-    expect(within(lists[1]!).getByRole('button').textContent).toContain('Johnson');
-    expect(within(lists[1]!).getByText('Out')).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Starting five', 'Out']);
+    expect(within(alpha('Out')).getByRole('button').textContent).toContain('Johnson');
+    expect(within(alpha('Out')).getByText('Out')).toBeTruthy();
   });
 });
 
