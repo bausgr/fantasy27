@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api, ApiError } from '@/api/client';
-import type { GamePlayer, InjuriesResponse, InjuryPlayer, InjuryRow, Job, Page } from '@/api/types';
+import type { AvailabilityStatus, GamePlayer, InjuriesResponse, InjuryPlayer, InjuryRow, Job, Page } from '@/api/types';
 import AvailabilityBar from '@/components/AvailabilityBar.vue';
 import JobProgress from '@/components/JobProgress.vue';
 import LoadState from '@/components/LoadState.vue';
 import { useClubTag } from '@/composables/useTeams';
 import { formatDateTime } from '@/lib/format';
+import { AVAILABILITY } from '@/lib/game';
 import { useToastStore } from '@/stores/toast';
 
 // The basketnews injury report: each run replaces the report below and sets the availability of every player the
@@ -23,6 +24,9 @@ async function load() {
   try {
     data.value = await api<InjuriesResponse>('/api/injuries');
     loadError.value = null;
+    // The chosen team and status stay chosen unless the new report doesn't have them.
+    if (!data.value.rows.some((r) => r.teamName === team.value)) team.value = '';
+    if (!data.value.rows.some((r) => r.status === status.value)) status.value = '';
     if (data.value.settings) {
       form.enabled = data.value.settings.injuryScraperEnabled;
       form.minutes = data.value.settings.injuryScraperMinutes;
@@ -77,13 +81,37 @@ function finished(job: Job) {
 }
 
 // ---- The report ----
+// The team filter goes by the report's own heading, so a heading we don't know can be chosen too.
 const unmatchedOnly = ref(false);
-const rows = computed(() => (data.value?.rows ?? []).filter((r) => !unmatchedOnly.value || r.player === null));
+const team = ref('');
+const status = ref<AvailabilityStatus | ''>('');
+const inTeam = (r: InjuryRow) => team.value === '' || r.teamName === team.value;
+const inStatus = (r: InjuryRow) => status.value === '' || r.status === status.value;
+const candidates = computed(() => (data.value?.rows ?? []).filter((r) => !unmatchedOnly.value || r.player === null));
+const rows = computed(() => candidates.value.filter((r) => inTeam(r) && inStatus(r)));
+// Each list holds every team or status of the report, with the rows choosing it would show: its numbers follow the
+// other filters (so 0 is possible), not its own.
+const teamOptions = computed(() => {
+  const fits = candidates.value.filter(inStatus);
+  const names = [...new Set((data.value?.rows ?? []).map((r) => r.teamName))];
+  return { all: fits.length, items: names.map((name) => ({ name, count: fits.filter((r) => r.teamName === name).length })) };
+});
+/** Worst status first. */
+const statusOptions = computed(() => {
+  const fits = candidates.value.filter(inTeam);
+  const listed = [...AVAILABILITY].reverse().filter((a) => data.value?.rows.some((r) => r.status === a.value));
+  return { all: fits.length, items: listed.map(({ value, label }) => ({ value, label, count: fits.filter((r) => r.status === value).length })) };
+});
+const emptyText = computed(() => {
+  if (!data.value?.rows.length) return 'No report yet. Run it once with “Run now”.';
+  if (status.value) return 'No player fits these filters.';
+  return team.value ? 'Every row of this team is matched.' : 'Every row is matched.';
+});
 const unmatchedCount = computed(() => (data.value?.rows ?? []).filter((r) => r.player === null).length);
 
 // Matching a row by hand: the club's game players, loaded once per club.
 const clubPlayers = ref<Record<string, GamePlayer[]>>({});
-const choice = ref<Record<number, string>>({});
+const choice = ref<Record<number, string | undefined>>({});
 const matching = ref<number | null>(null);
 async function loadClub(teamCode: string) {
   if (clubPlayers.value[teamCode] || !data.value?.settings) return;
@@ -192,9 +220,25 @@ async function handBack(player: InjuryPlayer) {
   <section v-if="data?.settings" class="card min-w-0" aria-labelledby="inj-report">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
       <h2 id="inj-report" class="font-semibold text-slate-900">Latest report</h2>
-      <label class="flex items-center gap-2 text-sm text-slate-700">
-        <input v-model="unmatchedOnly" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Unmatched only
-      </label>
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div class="flex items-center gap-2">
+          <label for="inj-team" class="text-sm font-medium text-slate-700">Team</label>
+          <select id="inj-team" v-model="team" class="field w-64">
+            <option value="">All teams ({{ teamOptions.all }})</option>
+            <option v-for="t in teamOptions.items" :key="t.name" :value="t.name">{{ t.name }} ({{ t.count }})</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="inj-status" class="text-sm font-medium text-slate-700">Status</label>
+          <select id="inj-status" v-model="status" class="field w-52">
+            <option value="">All statuses ({{ statusOptions.all }})</option>
+            <option v-for="s in statusOptions.items" :key="s.value" :value="s.value">{{ s.label }} ({{ s.count }})</option>
+          </select>
+        </div>
+        <label class="flex items-center gap-2 text-sm text-slate-700">
+          <input v-model="unmatchedOnly" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Unmatched only
+        </label>
+      </div>
     </div>
     <!-- relative: the sr-only labels in the table are positioned against this box, so they scroll with it instead of
          widening the page on phones. -->
@@ -238,7 +282,8 @@ async function handBack(player: InjuryPlayer) {
                   @focus="loadClub(row.teamCode ?? '')"
                   @pointerdown="loadClub(row.teamCode ?? '')"
                 >
-                  <option value="">Choose a {{ clubTag(row.teamCode) }} player…</option>
+                  <!-- undefined, not '': a row has no choice yet, and the select shows the option equal to it. -->
+                  <option :value="undefined">Choose a {{ clubTag(row.teamCode) }} player…</option>
                   <option v-for="p in clubPlayers[row.teamCode ?? ''] ?? []" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
                 </select>
                 <button type="submit" class="btn-secondary" :disabled="!choice[row.id] || matching === row.id">Match</button>
@@ -251,7 +296,7 @@ async function handBack(player: InjuryPlayer) {
         :loading="false"
         :error="null"
         :empty="rows.length === 0"
-        :empty-text="unmatchedOnly ? 'Every row is matched.' : 'No report yet. Run it once with “Run now”.'"
+        :empty-text="emptyText"
       />
     </div>
   </section>
