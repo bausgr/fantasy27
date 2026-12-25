@@ -14,8 +14,8 @@ const AWAY = 'M2.5 13.5 21 7.5l-1.5-2.4-6 2L7 3.5 5.2 4.6l4.4 4.4-4.4 1.5-2-1.6-
   <span v-if="!fixtures?.length">No game</span>
   <span v-else-if="stacked" class="inline-flex gap-x-2">
     <span v-for="g in fixtures" :key="`${g.turn}-${g.opponentTag}`" class="flex flex-col items-center leading-tight">
-      <span class="num !font-medium !not-italic text-base !leading-[18px] sm:text-lg sm:!leading-5 text-(--text)">T{{ g.turn }}</span>
-      <span class="venue !leading-[14px]">
+      <span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T{{ g.turn }}</span>
+      <span class="venue !leading-3">
         <svg :width="size" :height="size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path :d="g.home ? HOME : AWAY" />
         </svg>

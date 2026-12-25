@@ -90,27 +90,49 @@ body {
 .hero-pause:hover { background: var(--panel-2); }
 @media (min-width: 768px) { .hero-pause { bottom: 10px; } }
 
-/* Team pages: a brighter grey court (use with .court). */
+/* The team overview's header: a brighter grey court (use with .court). */
 .court-warm {
   background:
     radial-gradient(ellipse at 50% 45%, rgba(190, 235, 255, 0.12), transparent 65%),
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 48px),
     linear-gradient(180deg, #4a535b, #2e343a);
 }
+/* The team's court: a 3D maple half court as a picture with nothing around it (rendered by design/mockups/court-look/render.mjs), scaled
+   with the box's height, so the lines keep their distance from the middle at every width; a narrow box cuts the near corners. */
+.court-maple { position: relative; overflow: hidden; container-type: size; height: 460px; background: url('~/assets/court/maple.webp') 50% 0 / auto 100% no-repeat; --edge: 3.1rem; }
+@media (min-width: 640px) { .court-maple { height: 480px; --edge: 3.8rem; } }
+/* Where the starters stand (courtSpotsOf): centers just inside the baseline, forwards on the three-point line, guards at the bottom.
+   --x: the distance from the middle, in the court's height (cqh) like the picture. --edge keeps a token inside a narrow court. */
+.spot { position: absolute; left: 50%; translate: -50% -50%; isolation: isolate; }
+.spot::after { content: ''; position: absolute; z-index: -1; inset: auto 3% -8px; height: 16px; border-radius: 50%; background: rgba(0, 0, 0, 0.5); filter: blur(6px); }
+.spot-c { top: 33%; --x: 17cqh; }
+.spot-f { top: 59%; --x: 33cqh; }
+.spot-g { top: 85.5%; --x: 25cqh; }
+.spot-left { left: max(var(--edge), 50% - var(--x)); }
+.spot-right { left: min(100% - var(--edge), 50% + var(--x)); }
+@container (min-width: 620px) {
+  .spot-c { --x: 18cqh; }
+  .spot-g { --x: 38cqh; }
+}
+/* On light wood: a dark disc in an empty slot, and a dark edge behind the ice-blue focus and drop outlines. */
+.court-maple .token-empty { background: rgba(16, 18, 20, 0.8); border-color: var(--muted); color: var(--text); }
+.court-maple .token-plate { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+.court-maple :focus-visible, .court-maple .token-target, .court-maple .token-picked { box-shadow: 0 0 0 7px rgba(16, 18, 20, 0.8); }
+.court-maple .token-target, .court-maple .token-picked { border-radius: 8px; }
 /* The builder's 6th man, coach and bench slots: rows as high as a full token, so an empty slot moves nothing. */
-.reserve-grid { display: grid; grid-auto-rows: minmax(8.2rem, auto); gap: 2.25rem 1.5rem; }
+.reserve-grid { display: grid; grid-auto-rows: minmax(7rem, auto); gap: 2.25rem 1.5rem; }
 @media (min-width: 1536px) { .reserve-grid { column-gap: 2.5rem; } }
 /* 6th man and coach: room between their two panels (side by side on a phone). */
 .reserve-grid:not(.pale-slot) { column-gap: 2.25rem; }
-.reserve-grid > li { position: relative; display: grid; place-items: center; min-width: 104px; }
-@media (min-width: 640px) { .reserve-grid { grid-auto-rows: minmax(8.6rem, auto); } .reserve-grid > li { min-width: 126px; } }
+.reserve-grid > li { position: relative; display: grid; place-items: center; min-width: 92px; }
+@media (min-width: 640px) { .reserve-grid { grid-auto-rows: minmax(7.2rem, auto); } .reserve-grid > li { min-width: 112px; } }
 /* A pale panel behind the 6th man, one behind the coach, and one behind all four bench players, a little larger than the slots (no layout change). */
 .pale-slot { position: relative; isolation: isolate; }
 .pale-slot::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 10px; background: rgba(230, 242, 248, 0.11); }
 /* The coach: a little darker. */
 .pale-slot-dim::before { background: rgba(230, 242, 248, 0.06); }
 /* The lower part of a name plate (price and next game, or points): the colours reversed, dark on light; the same height on every plate. */
-.token-details { --text: var(--ink); --muted: var(--muted-on-light); --line: #c0c8ce; background: #eff2f4; color: var(--text); height: 2.5rem; }
+.token-details { --text: var(--ink); --muted: var(--muted-on-light); --line: #c0c8ce; background: #eff2f4; color: var(--text); height: 2rem; }
 .token-score { font-weight: 700; font-style: normal; }
 
 .btn {

@@ -43,8 +43,8 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
     <button
       type="button"
       :disabled="!canTrade"
-      class="rounded-full border-2 border-dashed border-(--muted)/60 grid place-items-center display font-bold text-(--muted) hover:border-(--orange) hover:text-(--text) cursor-pointer disabled:cursor-not-allowed"
-      :class="compact ? 'w-12 h-12 sm:w-14 sm:h-14 text-lg' : 'w-16 h-16 sm:w-20 sm:h-20 text-2xl'"
+      class="token-empty rounded-full border-2 border-dashed border-(--muted)/60 grid place-items-center display font-bold text-(--muted) hover:border-(--orange) hover:text-(--text) cursor-pointer disabled:cursor-not-allowed"
+      :class="compact ? 'w-12 h-12 text-lg' : 'w-16 h-16 sm:w-20 sm:h-20 text-2xl'"
       :aria-label="`Empty ${POSITION_NAME[place.position]} slot: find a ${POSITION_NAME[place.position]}`"
       @click="emit('find', place.position)"
     >
@@ -52,8 +52,8 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
     </button>
     <span class="text-xs text-(--muted) bg-(--ink)/80 px-2">Empty</span>
   </div>
-  <div v-else class="flex flex-col items-center" :class="[compact ? 'w-[104px] sm:w-[126px]' : 'w-[112px] sm:w-[150px]', { 'token-picked': picked, 'token-target': target, 'token-over': over, 'token-grab': movable }]" :data-slot="place.slot">
-    <div class="relative">
+  <div v-else class="flex flex-col items-center" :class="[compact ? 'w-[92px] sm:w-[112px]' : 'w-[112px] sm:w-[150px]', { 'token-picked': picked, 'token-target': target, 'token-over': over, 'token-grab': movable }]" :data-slot="place.slot">
+    <div class="relative" data-tip-host>
       <button
         type="button"
         class="block rounded-full overflow-hidden ring-2 cursor-pointer"
@@ -80,7 +80,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
     </div>
     <!-- Name above, details below: two areas of the same width and height. The plate opens the card too, for the pointer only: the photo is the button for the keyboard and screen readers. -->
     <div class="token-plate mt-1 w-full rounded-md overflow-hidden bg-(--ink) cursor-pointer grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]" data-testid="token-plate" @click="emit('open', player)">
-      <p class="display font-bold leading-tight px-2 truncate text-center self-center" :class="compact ? 'text-[13px] sm:text-[15px]' : 'text-sm sm:text-base'"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
+      <p class="display font-bold leading-tight px-1 truncate text-center self-center" :class="compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
       <!-- The player's status as a colour (green: Ready); a coach is always available. Not Ready: the injury badge already says it. -->
       <AvailabilityLine v-if="place.position === 'HC'" class="!h-[3px]" status="READY" label="Ready" />
       <AvailabilityLine v-else class="!h-[3px]" :aria-hidden="player.availabilityStatus !== 'READY' || undefined" :status="player.availabilityStatus" :label="player.availability" />
@@ -91,11 +91,11 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       </p>
       <div v-else class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
         <span class="flex flex-col items-center">
-          <span class="num !font-medium !not-italic" :class="compact ? 'text-base !leading-[18px] sm:text-lg sm:!leading-5' : 'text-lg !leading-5 sm:text-xl sm:!leading-6'">{{ player.price?.toFixed(1) ?? '–' }}</span>
-          <span class="text-[10px] sm:text-[11px] !leading-[14px] font-bold tracking-wider text-(--muted)"><span aria-hidden="true">CR</span><span class="sr-only">credits</span></span>
+          <span class="num !font-medium !not-italic" :class="compact ? 'text-[15px] !leading-4 sm:text-base sm:!leading-[17px]' : 'text-lg !leading-5 sm:text-xl sm:!leading-6'">{{ player.price?.toFixed(1) ?? '–' }}</span>
+          <span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)"><span aria-hidden="true">CR</span><span class="sr-only">credits</span></span>
         </span>
-        <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] sm:text-[11px] text-(--muted)">
-          <FixtureTag :fixtures="fixtures" stacked :size="11" />
+        <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)">
+          <FixtureTag :fixtures="fixtures" stacked :size="10" />
         </span>
       </div>
     </div>

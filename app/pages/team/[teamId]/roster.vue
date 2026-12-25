@@ -4,7 +4,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Position, Role, Slot } from '@shared/team-rules';
 import { roundPointsInRole, type Market, type MarketFixture, type MarketPlayer, type TeamPlayerView } from '@shared/userteams';
-import CourtLines from '~/components/CourtLines.vue';
 import FormAlert from '~/components/FormAlert.vue';
 import MarketPanel from '~/components/team/MarketPanel.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
@@ -421,9 +420,8 @@ function moveFromCard(to: number) {
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4v6h6M4.5 15a8 8 0 1 0 1.9-8.3L4 10" /></svg>
                   </button>
                 </div>
-                <div class="court court-warm rounded-[10px] border border-(--line) sm:flex-1 min-w-0 h-[440px] sm:h-[520px]" :class="{ 'sm:ml-16': readOnly }">
-                  <CourtLines />
-                  <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" class="absolute -translate-x-1/2 -translate-y-1/2" :class="spot">
+                <div class="court-maple sm:flex-1 min-w-0" :class="{ 'sm:ml-16': readOnly }">
+                  <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" :class="spot">
                     <PlayerToken
                       :place="slot"
                       :player="playerOf(slot)"

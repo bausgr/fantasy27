@@ -6,7 +6,6 @@
 import { computed, useId } from 'vue';
 import type { Position, Role, Slot } from '@shared/team-rules';
 import type { MarketFixture, ScoredSlot, TeamPlayerView } from '@shared/userteams';
-import CourtLines from '~/components/CourtLines.vue';
 import PlayerToken from '~/components/team/PlayerToken.vue';
 import { courtSpotsOf } from '~/utils/team';
 
@@ -38,9 +37,8 @@ function open(player: TeamPlayerView) {
 <template>
   <section :aria-labelledby="headingId" class="min-w-0">
     <h2 :id="headingId" class="sr-only">Starting five</h2>
-    <div class="court court-warm rounded-[10px] border border-(--line) h-[440px] sm:h-[520px]">
-      <CourtLines />
-      <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" class="absolute -translate-x-1/2 -translate-y-1/2" :class="spot">
+    <div class="court-maple">
+      <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" :class="spot">
         <PlayerToken
           :place="asSlot(slot)"
           :player="shown(slot)"
