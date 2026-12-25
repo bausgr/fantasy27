@@ -416,6 +416,46 @@ describe('New players page', () => {
     expect(await screen.findByText('Every game player has a price.')).toBeTruthy();
   });
 
+  it('follows a season simulation: names the Round, compares it with the one before, and never asks the EuroLeague', async () => {
+    signedIn();
+    const none = { added: [], moved: [], left: [], returned: [], coaches: [], positions: [], missingPosition: [], lockedMoved: [], lockedLeft: [], failedClubs: [] };
+    let round = 3;
+    let changes: object = {
+      ...none,
+      added: [{ playerCode: 'S1', name: 'JOINED, ONE', teamCode: 'BAS', price: 8.2 }, { playerCode: 'S2', name: 'JOINED, TWO', teamCode: 'BAS', price: null }],
+      left: [{ playerCode: 'L1', name: 'GONE, ONE', teamCode: 'BAS' }],
+    };
+    let starts = 0;
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page([newPlayer(1, null)]))),
+      http.get(url('/api/game-players/simulated-round'), () => HttpResponse.json({ round })),
+      http.get(url('/api/game-players/simulated-round/changes'), () => HttpResponse.json({ round, changes })),
+      http.post(url('/api/game-players/check-new'), () => {
+        starts += 1;
+        return HttpResponse.json({ error: 'no' }, { status: 409 });
+      }),
+    );
+    await renderApp('/missing-prices');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Simulation: Round 3.')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Check for new players' });
+    await user.click(button);
+    const result = await screen.findByRole('region', { name: 'Result of the check' });
+    expect(result.textContent).toMatch(/Round 3 compared with Round 2/);
+    expect(result.textContent).toMatch(/2 players joined/);
+    expect(result.textContent).toMatch(/JOINED, ONE \(BAS, 8\.2/);
+    expect(result.textContent).toMatch(/JOINED, TWO \(BAS, no price yet\)/);
+    expect(result.textContent).toMatch(/1 player left/);
+    expect(result.textContent).not.toMatch(/now inactive/);
+
+    round = 4;
+    changes = none;
+    await user.click(button);
+    expect(await screen.findByText('No changes: the squads are the same as in Round 3.')).toBeTruthy();
+    expect(screen.getByText('Simulation: Round 4.')).toBeTruthy();
+    expect(starts).toBe(0);
+  });
+
   it('Check for new players runs only on a click, names every change and reloads the list', async () => {
     signedIn();
     let added = false;

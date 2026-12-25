@@ -616,6 +616,8 @@ export interface ChangedPlayer {
   name: string;
   teamCode: string;
   fromTeamCode?: string;
+  /** During a season simulation: the stored price, null = none yet. */
+  price?: number | null;
 }
 
 /** The `changes` of that job's result (src/game/builders.ts, PlayerChanges). */

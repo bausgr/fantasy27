@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
 import type { ChangedPlayer, GamePlayer, Job, PlayerChanges } from '@/api/types';
 import FormMessage from '@/components/FormMessage.vue';
@@ -12,7 +12,7 @@ import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
 import { useClubTag, useTeams } from '@/composables/useTeams';
 import { seasonLabel } from '@/lib/format';
-import { POSITIONS } from '@/lib/game';
+import { credits, POSITIONS } from '@/lib/game';
 import { useSeasonStore } from '@/stores/season';
 
 // Every game player of the season without a price: they stay out of the market until they have one. A saved price
@@ -45,9 +45,35 @@ const jobId = ref<number | null>(null);
 const checking = ref(false);
 const changes = ref<PlayerChanges | null>(null);
 
+// During a season simulation the list already shows the simulated Round's squads, and the check compares them with the
+// Round before, from the stored rosters: it only reports.
+const simulatedRound = ref<number | null>(null);
+/** The simulated Round of the result on screen; null = a check with the EuroLeague. */
+const resultRound = ref<number | null>(null);
+/** False until we know which of the two checks the button runs. */
+const modeKnown = ref(false);
+const mode = useSubmit();
+async function loadMode() {
+  const result = await mode.run(() => api<{ round: number | null }>('/api/game-players/simulated-round'));
+  if (!result.ok) return;
+  simulatedRound.value = result.value.round;
+  modeKnown.value = true;
+}
+onMounted(loadMode);
+
+async function checkSimulatedRound() {
+  const result = await check.run(() => api<{ round: number; changes: PlayerChanges }>('/api/game-players/simulated-round/changes'));
+  if (!result.ok) return;
+  simulatedRound.value = resultRound.value = result.value.round;
+  changes.value = result.value.changes;
+  void reload();
+}
+
 async function startCheck() {
   changes.value = null;
   jobId.value = null;
+  resultRound.value = null;
+  if (simulatedRound.value !== null) return checkSimulatedRound();
   const result = await check.run(() => api<Job>('/api/game-players/check-new', { method: 'POST' }));
   if (!result.ok) return;
   checking.value = true;
@@ -62,19 +88,26 @@ function checkFinished(job: Job) {
   void reload();
 }
 
-const withClub = (p: ChangedPlayer) => `${p.name} (${p.fromTeamCode ? `${clubTag(p.fromTeamCode)} → ` : ''}${clubTag(p.teamCode)})`;
+const withClub = (p: ChangedPlayer) => `${p.name} (${p.fromTeamCode ? `${clubTag(p.fromTeamCode)} → ` : ''}${clubTag(p.teamCode)}${p.price === undefined ? '' : p.price === null ? ', no price yet' : `, ${credits(p.price)}`})`;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const done = computed(() => {
   const c = changes.value;
   if (!c) return [];
+  const simulated = resultRound.value !== null;
   return [
-    { title: `${count(c.added.length, 'new player', 'new players')} added`, players: c.added },
+    { title: simulated ? `${count(c.added.length, 'player', 'players')} joined` : `${count(c.added.length, 'new player', 'new players')} added`, players: c.added },
     { title: `${count(c.moved.length, 'player', 'players')} changed club`, players: c.moved },
-    { title: `${count(c.left.length, 'player', 'players')} left, now inactive`, players: c.left },
+    { title: `${count(c.left.length, 'player', 'players')} left${simulated ? '' : ', now inactive'}`, players: c.left },
     { title: `${count(c.returned.length, 'player', 'players')} active again`, players: c.returned },
     { title: count(c.coaches.length, 'new head coach', 'new head coaches'), players: c.coaches },
     { title: `${count(c.positions.length, 'player', 'players')} changed position`, players: c.positions },
   ].filter((group) => group.players.length > 0);
+});
+const nothingText = computed(() => {
+  if (attention.value.length) return 'No changes made.';
+  if (resultRound.value === 1) return 'Round 1 is the start of the season: there is no earlier Round to compare with.';
+  if (resultRound.value !== null) return `No changes: the squads are the same as in Round ${resultRound.value - 1}.`;
+  return "No changes: the game players match the EuroLeague's rosters.";
 });
 const attention = computed(() => {
   const c = changes.value;
@@ -97,20 +130,26 @@ const attention = computed(() => {
           <h2 id="mp-title" class="font-semibold text-slate-900">
             Missing prices · {{ seasonLabel(season.current) }}<template v-if="data"> · {{ data.total }}</template>
           </h2>
-          <p class="mt-1 max-w-3xl text-sm text-slate-600">
+          <p v-if="simulatedRound !== null" class="mt-1 max-w-3xl text-sm text-slate-600">
+            <span class="font-medium text-slate-900">Simulation: Round {{ simulatedRound }}.</span>
+            Players of this Round's squads with no price. The price you enter is also their initial value. It doesn't lock the player, so the next
+            simulation can still use them. “Check for new players” compares this Round's squads with the Round before, from your own data, during Trades open only.
+          </p>
+          <p v-else class="mt-1 max-w-3xl text-sm text-slate-600">
             Game players with no price. They show in the market as soon as they have one. The price you enter is also their initial value, and the row
             is locked, so the build leaves it alone. “Check for new players” compares the clubs' rosters with the EuroLeague's, during Trades open only.
           </p>
         </div>
-        <button type="button" class="btn-primary shrink-0" :disabled="check.saving.value || checking" @click="startCheck">
+        <button type="button" class="btn-primary shrink-0" :disabled="!modeKnown || check.saving.value || checking" @click="startCheck">
           <i class="fa-solid fa-user-plus" aria-hidden="true"></i>Check for new players
         </button>
       </div>
-      <FormMessage :message="check.message.value" />
+      <FormMessage :message="check.message.value || mode.message.value" />
       <JobProgress :job-id="jobId" label="Check for new players" @finished="checkFinished" />
       <div aria-live="polite">
         <section v-if="changes" class="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" aria-label="Result of the check">
-          <p v-if="!done.length" class="font-medium text-slate-900">{{ attention.length ? 'No changes made.' : "No changes: the game players match the EuroLeague's rosters." }}</p>
+          <p v-if="resultRound !== null && resultRound > 1 && done.length">Round {{ resultRound }} compared with Round {{ resultRound - 1 }}. The simulation has already updated the squads.</p>
+          <p v-if="!done.length" class="font-medium text-slate-900">{{ nothingText }}</p>
           <div v-for="group in done" :key="group.title">
             <h3 class="font-medium text-slate-900">{{ group.title }}</h3>
             <p>{{ group.players.map(withClub).join(', ') }}</p>

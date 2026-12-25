@@ -3,7 +3,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../src/db.js';
 import type { ApiRosterEntry } from '../src/euroleague/schemas.js';
-import { buildGamePlayers, checkNewPlayers } from '../src/game/builders.js';
+import { buildGamePlayers, checkNewPlayers, simulatedRoundChanges } from '../src/game/builders.js';
+import { applyRoundSquads, saveOriginalState } from '../src/sim/world.js';
 import { createFakeApi } from '../tests/fakes.js';
 import { connect, pirLine, reset, rows, World, type Client } from './helpers.js';
 import { testPrisma } from './prisma.js';
@@ -159,4 +160,56 @@ describe('Check for new players', () => {
     ).rejects.toThrow('locked now');
     expect(await stored()).toMatchObject([{ code: 'KEEP', active: true }]);
   });
+});
+
+it('compares a simulated Round with the one before, from the roster dates, as the simulation places the squads', async () => {
+  // Real locks: Round 1 300 h ago, Round 2 200 h ago, Round 3 100 h ago.
+  for (const [n, hours] of [[1, -300], [2, -200], [3, -100]] as const) await w.turn(await w.round(n), 1, hours);
+  await w.player('STAY', 'AAA', 'G', 9);
+  await w.player('JOIN', 'AAA', 'G', 8.2);
+  await w.player('NOPRICE', 'AAA', 'G', null);
+  await w.player('LEFT', 'AAA', 'G', null, false);
+  await w.player('MOVE', 'BBB', 'F', 7);
+  await w.player('HIDDEN', 'AAA', 'G', 4, false);
+  await w.player('CNEW', 'AAA', 'HC', 6);
+  await c.query(`UPDATE players SET locked = true WHERE player_code = 'HIDDEN'`);
+  await w.roster('STAY', 'AAA', 'J', -5000, null, 1);
+  await w.roster('JOIN', 'AAA', 'J', -150, null, 1);
+  await w.roster('NOPRICE', 'AAA', 'J', -150, null, 1);
+  await w.roster('LEFT', 'AAA', 'J', -5000, -150, 1);
+  await w.roster('MOVE', 'AAA', 'J', -5000, -150, 2);
+  await w.roster('MOVE', 'BBB', 'J', -150, null, 2);
+  await w.roster('HIDDEN', 'AAA', 'J', -150, null, 1);
+  await w.roster('COLD', 'AAA', 'E', -5000, -150);
+  await w.roster('CNEW', 'AAA', 'E', -150, null);
+  await c.query('DROP SCHEMA IF EXISTS f27_sim CASCADE');
+  try {
+    await saveOriginalState(db, 'E2026');
+    await applyRoundSquads(db, 'E2026', 2);
+    const squad = () => rows<{ code: string }>(c, `SELECT player_code AS code FROM players WHERE active AND position <> 'HC' ORDER BY 1`);
+    const before = (await squad()).map((r) => r.code);
+    await applyRoundSquads(db, 'E2026', 3);
+    const after = (await squad()).map((r) => r.code);
+    // The simulation moved the locks: the comparison must use the saved ones.
+    await c.query(`UPDATE turns SET lock_at = now() + interval '30 days'`);
+
+    const three = await simulatedRoundChanges(db, 'E2026', 3);
+    const who = (code: string, teamCode: string) => expect.objectContaining({ playerCode: code, teamCode });
+    expect(three.added).toEqual([
+      expect.objectContaining({ playerCode: 'JOIN', teamCode: 'AAA', price: 8.2 }),
+      expect.objectContaining({ playerCode: 'NOPRICE', teamCode: 'AAA', price: null }),
+    ]);
+    expect(three.left).toEqual([who('LEFT', 'AAA')]);
+    expect(three.moved).toEqual([expect.objectContaining({ playerCode: 'MOVE', fromTeamCode: 'AAA', teamCode: 'BBB' })]);
+    expect(three.coaches).toEqual([who('CNEW', 'AAA')]);
+    // The same players the simulation itself switched on and off.
+    expect(three.added.map((p) => p.playerCode)).toEqual(after.filter((code) => !before.includes(code)));
+    expect(three.left.map((p) => p.playerCode)).toEqual(before.filter((code) => !after.includes(code)));
+
+    const two = await simulatedRoundChanges(db, 'E2026', 2);
+    expect([two.added, two.left, two.moved, two.coaches]).toEqual([[], [], [], []]);
+    expect((await simulatedRoundChanges(db, 'E2026', 1)).added).toEqual([]);
+  } finally {
+    await c.query('DROP SCHEMA IF EXISTS f27_sim CASCADE');
+  }
 });

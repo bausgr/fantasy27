@@ -10,8 +10,9 @@ import { simulationRunning, startJob } from '../jobs/runner.js';
 import { effectiveStatus } from '../engine/status.js';
 import { seasonClubs } from '../engine/sync-routes.js';
 import { engineApi } from '../engine/ticker.js';
+import { simulationAllowedHere } from '../sim/guard.js';
 import { scratchExists } from '../sim/liveness.js';
-import { buildGamePlayers, checkNewPlayers } from './builders.js';
+import { buildGamePlayers, checkNewPlayers, simulatedRoundChanges } from './builders.js';
 import { matchInitialValues, MAX_CSV_LENGTH, parseInitialValues } from './csv.js';
 import {
   availabilityStatus,
@@ -106,6 +107,29 @@ gamePlayersRouter.get('/', async (req, res) => {
   res.json({ items: rows.map(toDto), ...pageInfo(total, q.page, q.pageSize) });
 });
 
+/** A season simulation is going, paused or stopped halfway (only ever on a local database). */
+const inSimulation = async (): Promise<boolean> => simulationAllowedHere().ok && (await scratchExists(prisma));
+
+/** The Round the simulation stands at (the Missing prices page follows it); null when there is no simulation. */
+gamePlayersRouter.get('/simulated-round', async (_req, res) => {
+  const round = (await inSimulation()) ? ((await loadGameSettings()).currentRound?.number ?? null) : null;
+  res.json({ round });
+});
+
+/**
+ * "Check for new players" during a simulation: who joined, left or changed club since the Round before, from the stored
+ * roster dates. Reads only: the EuroLeague has today's rosters, and the simulation has already put the squads in place.
+ */
+gamePlayersRouter.get('/simulated-round/changes', async (_req, res) => {
+  if (!(await inSimulation())) throw new Conflict('The season simulation has ended. Reload the page to check with the EuroLeague.');
+  if (await simulationRunning(prisma)) throw new Conflict('The season simulation is making a move. Check again when it has finished.');
+  const { status, currentTurn, currentRound, seasonCode: season } = await loadGameSettings();
+  if (!currentRound || effectiveStatus({ status, currentTurn }) !== 'TRADES_OPEN') {
+    throw new Conflict('You can check for new players only during Trades open, between Rounds.');
+  }
+  res.json({ round: currentRound.number, changes: await simulatedRoundChanges(prisma, season, currentRound.number) });
+});
+
 gamePlayersRouter.get('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   const row = id.success ? await prisma.player.findUnique({ where: { id: id.data }, include }) : null;
@@ -169,10 +193,14 @@ gamePlayersRouter.patch('/:id', async (req, res) => {
   if (!stored) throw new NotFound('Game player not found.');
   const availabilityChanged = body.availabilityStatus !== undefined && body.availabilityStatus !== stored.availabilityStatus;
   // A status set by hand sticks: the injury scraper leaves ADMIN players alone until they are handed back.
+  // A price given during a simulation doesn't lock the row: the player may have left his club since, and a locked,
+  // inactive player is kept out of the next simulation (applyRoundSquads).
+  const onlyPrice = Object.keys(body).every((key) => key === 'price' || key === 'initialValue');
+  const keepUnlocked = ifNoPrice && onlyPrice && (await inSimulation());
   const data = {
     ...body,
     ...(availabilityChanged && { availabilityUpdatedAt: new Date(), availabilitySource: 'ADMIN' as const }),
-    locked: true,
+    ...(!keepUnlocked && { locked: true }),
   };
   try {
     if (ifNoPrice) {
