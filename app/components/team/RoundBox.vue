@@ -1,13 +1,14 @@
 <!--
   The Round box, first in a team page's row of boxes (inside its <dl>): the Round on the page, and a menu with the team's
-  completed Rounds. Each is a link to that Round's page. Nothing completed yet: a plain box.
+  completed Rounds. Each is a link to that Round's page. Nothing completed yet: a plain box. `bare`: part of a box it
+  shares with others, so without a background and border of its own.
 -->
 <script setup lang="ts">
 import { onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import type { PlayedRound } from '@shared/userteams';
 import { formatScore, ordinal } from '~/utils/game';
 
-const { teamId, shown, current = null, rounds } = defineProps<{
+const { teamId, shown, current = null, rounds, bare = false } = defineProps<{
   teamId: number;
   /** The Round on the page. */
   shown: number | null;
@@ -15,6 +16,7 @@ const { teamId, shown, current = null, rounds } = defineProps<{
   current?: number | null;
   /** The team's completed Rounds, newest first. */
   rounds: readonly PlayedRound[];
+  bare?: boolean;
 }>();
 
 const id = useId();
@@ -44,8 +46,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointer));
 <template>
   <div
     ref="root"
-    class="slab rounded-[10px] relative px-2 py-2 min-w-0 text-center"
-    :class="{ 'hover:border-(--orange)': rounds.length }"
+    class="relative px-2 py-2 min-w-0 text-center"
+    :class="bare ? { 'rounded-l-[9px] hover:bg-(--raise)': rounds.length } : ['slab rounded-[10px]', { 'hover:border-(--orange)': rounds.length }]"
     data-testid="round-box"
     @focusout="onFocusOut"
     @keydown.esc="onEscape"

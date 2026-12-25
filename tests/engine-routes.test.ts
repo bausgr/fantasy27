@@ -170,6 +170,50 @@ describe('/api/engine (Turn control)', () => {
     expect(await json(await call('GET', '/api/engine/turn', undefined, 'admin'))).toMatchObject({ canComplete: false, blockers: ['E2026_2: no final stats yet.'] });
   });
 
+  describe('GET /turn during a season simulation', () => {
+    const real = '2026-09-24T16:00:00.000Z';
+    type Body = { status: string; canComplete: boolean; blockers: string[]; simulation: unknown; turn: { lockAt: string }; games: Record<string, unknown>[] };
+    const turnIn = async (status: string) => {
+      const moved = new Date('2099-01-24T10:47:00Z');
+      settings = settingsRow({ status, currentTurn: { id: 7, number: 1, status: 'UPCOMING', roundId: 3, lockAt: moved } });
+      const games = turnGames([new Date(), new Date()]);
+      for (const g of games) g.game.tipOffAt = moved;
+      m('turnGame').findMany.mockResolvedValue(games);
+      (db.$queryRaw as Fn).mockImplementation(async (sql: TemplateStringsArray) => {
+        const text = sql.join('?');
+        if (text.includes('AS exists')) return [{ exists: true }];
+        if (text.includes('saved_state')) {
+          return [['lock', '7'], ['tip', 'E2026_1'], ['tip', 'E2026_2']].map(([kind, key]) => ({ kind, key, at: new Date(real) }));
+        }
+        if (text.includes('valuation')) return [{ game_code: 'E2026_2', n: 1 }];
+        return [];
+      });
+      return json<Body>(await call('GET', '/api/engine/turn', undefined, 'admin'));
+    };
+
+    it.each(['TRADES_OPEN', 'SUBS_OPEN'])('%s: no result yet, at the real times', async (status) => {
+      const body = await turnIn(status);
+      expect(body).toMatchObject({ status, canComplete: false, simulation: { round: 'Round 16', turn: 1 }, turn: { lockAt: real } });
+      expect(body.blockers).toEqual(['E2026_1: no final stats yet.', 'E2026_2: no final stats yet.']);
+      for (const g of body.games) {
+        expect(g).toMatchObject({ tipOffAt: real, homeScore: null, awayScore: null, played: false, finalAt: null, statsFinalAt: null, statsSyncedAt: null, pirMismatches: 0 });
+      }
+    });
+
+    it('Live games: the score, but nothing final', async () => {
+      const body = await turnIn('GAME_LOCKED');
+      expect(body.canComplete).toBe(false);
+      for (const g of body.games) expect(g).toMatchObject({ homeScore: 80, awayScore: 75, played: false, finalAt: null, statsFinalAt: null, pirMismatches: 0 });
+    });
+
+    it('Check results: the final scores and checks, and the Turn can be completed', async () => {
+      const body = await turnIn('CHECK_LIVE_SCORES');
+      expect(body).toMatchObject({ canComplete: true, blockers: [], turn: { lockAt: real } });
+      expect(body.games.map((g) => [g['homeScore'], g['pirMismatches'], g['tipOffAt']])).toEqual([[80, 0, real], [80, 1, real]]);
+      expect(body.games.every((g) => g['statsFinalAt'] !== null)).toBe(true);
+    });
+  });
+
   it('POST /complete-turn: 409 unless Check results', async () => {
     settings = settingsRow({ status: 'GAME_LOCKED' });
     const res = await call('POST', '/api/engine/complete-turn', { turnId: 7 }, 'admin');
@@ -346,12 +390,69 @@ describe('POST /api/game-players/check-new', () => {
   });
 });
 
+/** The first locks of Rounds 15 and 16, as roundSquadChanges reads them. */
+const LOCKS = [{ number: 15, at: new Date('2026-12-10T18:00:00Z') }, { number: 16, at: new Date('2026-12-17T18:00:00Z') }];
+
+describe('GET /api/game-players/squad-changes', () => {
+  const get = (query = '', who: 'admin' | 'me' = 'admin') => call('GET', `/api/game-players/squad-changes${query}`, undefined, who);
+  type Body = { round: number | null; latest: number | null; changes: { added: unknown[] } | null };
+  const since = new Date('2026-12-15T00:00:00Z');
+  /** `simulation`: f27_sim exists. */
+  const answer = (locks: unknown[], simulation = false) =>
+    (db.$queryRaw as Fn).mockImplementation(async (sql: TemplateStringsArray) => {
+      const text = sql.join('');
+      if (text.includes('to_reg')) return [{ exists: simulation }];
+      if (text.includes('min(')) return locks;
+      return [{ coach: false, id: 9, code: 'N1', name: 'NEW, ONE', club: 'BAS', before: null, since, initial_value: 8.2, price: 8.4 }];
+    });
+  beforeEach(() => {
+    settings = settingsRow();
+    m('round').findFirst.mockResolvedValue(null);
+  });
+
+  it('is for admins only', async () => {
+    expect((await get('', 'me')).status).toBe(403);
+  });
+
+  it.each([false, true])('shows the current Round by default, in any game status (simulation: %s)', async (simulation) => {
+    answer(LOCKS, simulation);
+    const res = await get();
+    expect(res.status).toBe(200);
+    const body = await json<Body>(res);
+    expect(body).toMatchObject({ round: 16, latest: 16 });
+    expect(body.changes!.added).toEqual([{ id: 9, playerCode: 'N1', name: 'NEW, ONE', teamCode: 'BAS', since: since.toISOString(), initialValue: 8.2, price: 8.4 }]);
+  });
+
+  it('shows an earlier Round, and never one the game has not reached', async () => {
+    answer([{ number: 14, at: new Date('2026-12-03T18:00:00Z') }, LOCKS[0]]);
+    expect(await json(await get('?round=15'))).toMatchObject({ round: 15, latest: 16 });
+    expect((await get('?round=17')).status).toBe(404);
+    expect((await get('?round=x')).status).toBe(400);
+  });
+
+  it('has nothing to compare without a lock time, and no Round before the season starts', async () => {
+    answer([LOCKS[0]]);
+    expect(await json(await get())).toEqual({ round: 16, latest: 16, changes: null });
+    clearMemoryCache();
+    settings = settingsRow({ currentRound: null, currentTurn: null });
+    expect(await json(await get())).toEqual({ round: null, latest: null, changes: null });
+  });
+
+  it("offers another season's Rounds up to the last started one", async () => {
+    m('round').findFirst.mockResolvedValue({ number: 16 });
+    answer(LOCKS);
+    expect(await json(await get('?season=E2025'))).toMatchObject({ round: 16, latest: 16 });
+    expect(m('round').findFirst.mock.calls[0]![0].where).toMatchObject({ seasonCode: 'E2025' });
+  });
+});
+
 describe('GET /api/game-players/simulated-round', () => {
   const open = (over: Record<string, unknown> = {}) =>
     settingsRow({ status: 'TRADES_OPEN', currentTurn: { id: 7, number: 1, status: 'UPCOMING', roundId: 3, lockAt: new Date(Date.now() + 86_400_000) }, ...over });
   const get = (path = '', who: 'admin' | 'me' = 'admin') => call('GET', `/api/game-players/simulated-round${path}`, undefined, who);
   const simulating = (rows: unknown[] = []) =>
-    (db.$queryRaw as Fn).mockImplementation(async (sql: TemplateStringsArray) => (sql.join('').includes('to_regnamespace') ? [{ exists: true }] : rows));
+    (db.$queryRaw as Fn).mockImplementation(async (sql: TemplateStringsArray) =>
+      sql.join('').includes('to_reg') ? [{ exists: true }] : sql.join('').includes('min(') ? LOCKS : rows);
 
   it('is for admins only', async () => {
     expect((await get('', 'me')).status).toBe(403);
@@ -368,12 +469,12 @@ describe('GET /api/game-players/simulated-round', () => {
 
   it('reports the changes without starting a job or writing', async () => {
     settings = open();
-    simulating([{ coach: false, code: 'N1', name: 'NEW, ONE', club: 'BAS', before: null, price: 8.2 }]);
+    simulating([{ coach: false, id: 9, code: 'N1', name: 'NEW, ONE', club: 'BAS', before: null, since: null, initial_value: 8.2, price: 8.2 }]);
     const res = await get('/changes');
     expect(res.status).toBe(200);
     const body = await json<{ round: number; changes: { added: unknown[] } }>(res);
     expect(body.round).toBe(16);
-    expect(body.changes.added).toEqual([{ playerCode: 'N1', name: 'NEW, ONE', teamCode: 'BAS', price: 8.2 }]);
+    expect(body.changes.added).toEqual([{ id: 9, playerCode: 'N1', name: 'NEW, ONE', teamCode: 'BAS', since: null, initialValue: 8.2, price: 8.2 }]);
     expect(m('job').create).not.toHaveBeenCalled();
   });
 

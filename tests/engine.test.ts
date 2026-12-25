@@ -49,6 +49,29 @@ beforeEach(() => {
 
 // ---------------------------------------------------------------------------
 
+describe('clearEngineCaches', () => {
+  it('clears the settings before the data built from them, so no request can store the old status again', async () => {
+    const order: string[] = [];
+    vi.doMock('../src/lib/cache.js', () => ({
+      invalidate: async (prefix: string) => {
+        order.push(`${prefix} start`);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        order.push(`${prefix} end`);
+      },
+    }));
+    vi.resetModules();
+    try {
+      const { clearEngineCaches } = await import('../src/engine/sql.js');
+      await clearEngineCaches();
+    } finally {
+      vi.doUnmock('../src/lib/cache.js');
+      vi.resetModules();
+    }
+    expect(order.slice(0, 2)).toEqual(['settings: start', 'settings: end']);
+    expect(order.filter((o) => o.endsWith('end')).sort()).toEqual(['live: end', 'market: end', 'public: end', 'rank: end', 'settings: end']);
+  });
+});
+
 describe('effectiveStatus: the exact-second lock', () => {
   const lockAt = new Date('2026-12-17T19:30:00Z');
   it('locks an open status at the lock second, not a millisecond before', () => {

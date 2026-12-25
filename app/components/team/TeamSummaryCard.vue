@@ -68,7 +68,7 @@ const timeLeft = computed(() => (parts.value && parts.value.days >= 2 ? `${parts
         <span v-if="game.round" class="rounded-lg bg-(--panel-2) px-2 sm:px-3 py-1.5"><span aria-hidden="true">R{{ game.round.number }}</span><span class="sr-only">Round {{ game.round.number }}</span></span>
         <span v-if="game.round && turn" class="rounded-lg bg-(--panel) px-2 sm:px-3 py-1.5"><span aria-hidden="true">T{{ turn.number }}/{{ game.round.turnCount }}</span><span class="sr-only">, Turn {{ turn.number }} of {{ game.round.turnCount }}</span></span>
       </span>
-      <span class="rounded-lg px-3 py-1.5 whitespace-nowrap" :class="STATUS_TONE[game.status]">{{ STATUS_LABEL[game.status] }}</span>
+      <span class="rounded-lg px-3 py-1.5 whitespace-nowrap" :class="[STATUS_TONE[game.status], { 'banner-live': game.status === 'GAME_LOCKED' }]"><span v-if="game.status === 'GAME_LOCKED'" class="live-dot lg pulse" aria-hidden="true"></span>{{ STATUS_LABEL[game.status] }}</span>
       <span v-if="parts" class="text-right" role="timer" :aria-label="`Locks in ${words}`"><span class="num text-lg tabular-nums">{{ timeLeft }}</span></span>
     </div>
 

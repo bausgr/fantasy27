@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api, ApiError } from '@/api/client';
-import type { AvailabilityStatus, GamePlayer, InjuriesResponse, InjuryPlayer, InjuryRow, Job, Page } from '@/api/types';
+import type { AvailabilityStatus, GamePlayer, InjuriesResponse, InjuryPlayer, InjuryRow, Job, Page, SimPoint } from '@/api/types';
 import AvailabilityBar from '@/components/AvailabilityBar.vue';
 import JobProgress from '@/components/JobProgress.vue';
 import LoadState from '@/components/LoadState.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import { useClubTag } from '@/composables/useTeams';
 import { formatDateTime } from '@/lib/format';
 import { AVAILABILITY } from '@/lib/game';
@@ -38,6 +39,17 @@ async function load() {
   }
 }
 onMounted(load);
+
+// The report isn't simulated (older ones aren't stored): the page only says so. Without an answer the note is left out.
+const simulation = ref<SimPoint | null>(null);
+onMounted(async () => {
+  try {
+    const { round } = await api<{ round: number | null }>('/api/game-players/simulated-round');
+    simulation.value = round === null ? null : { round: `Round ${round}`, turn: null };
+  } catch {
+    simulation.value = null;
+  }
+});
 
 // ---- The switch and the interval (game settings) ----
 // v-model on a number input gives a number (or '' when emptied; the server answers "Enter a number.").
@@ -157,6 +169,9 @@ async function handBack(player: InjuryPlayer) {
 
 <template>
   <h1 class="sr-only">Injuries</h1>
+  <SimulationNote :simulation="simulation">
+    <template #lead>this is today's real report, not that of {{ simulation?.round }}: older ones aren't stored. The game shows these statuses during the simulation too.</template>
+  </SimulationNote>
   <section class="card space-y-4 p-5" aria-labelledby="inj-title">
     <div>
       <h2 id="inj-title" class="font-semibold text-slate-900">Injury report</h2>

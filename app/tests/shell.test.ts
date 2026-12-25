@@ -54,7 +54,8 @@ describe('StatusStrip', () => {
   it('shows LIVE and no countdown while the game is locked', () => {
     render(StatusStrip, { props: { state: state({ status: 'GAME_LOCKED' }) } });
 
-    expect(screen.getByTestId('status-label').textContent).toContain('Live games');
+    expect(screen.queryByTestId('status-label')).toBeNull();
+    expect(screen.getByTestId('live-banner').textContent).toContain('Live');
     expect(screen.getByText('Live')).toBeTruthy();
     expect(screen.queryByRole('timer')).toBeNull();
   });

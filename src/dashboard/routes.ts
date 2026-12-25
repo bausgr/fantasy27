@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
-import { loadSimView, notHidden, type SimView } from '../game/sim-view.js';
+import { loadSimView, notHidden, shownLock, type SimView } from '../game/sim-view.js';
 import { seasonCode } from '../lib/http.js';
 
 /** GET /api/seasons and GET /api/dashboard. */
@@ -29,7 +29,8 @@ dashboardRouter.get('/dashboard', async (req, res) => {
 
 /**
  * Everything the dashboard shows. During a season simulation the games, top players, recent games and score check stop
- * at the simulated Turn, as on the public pages (src/game/sim-view.ts); the last sync and the locked rows stay real.
+ * at the simulated Turn, as on the public pages (src/game/sim-view.ts), and the next lock is the real one of that Turn;
+ * the last sync and the locked rows stay real.
  */
 export async function dashboardData(season: string) {
   const settings = await prisma.gameSettings.findUnique({
@@ -107,7 +108,8 @@ export async function dashboardData(season: string) {
       seasonCode: settings?.seasonCode ?? null,
       status: settings?.status ?? null,
       statusChangedAt: settings?.statusChangedAt ?? null,
-      nextLock,
+      // Found by its stored time (the simulation moves it into the future), shown with its real one.
+      nextLock: nextLock && { ...nextLock, lockAt: shownLock(nextLock, sim) },
     },
     scoreCheck,
     newMessages,

@@ -433,7 +433,7 @@ describe('player pop-up', () => {
       ['1', '@ RMB', '–', '–', '−4.0', '20:41', '10'],
     ]);
     expect(screen.getByText('+1.2')).toBeTruthy();
-    expect(screen.getByText('38%')).toBeTruthy();
+    expect(screen.getByText('Popularity').parentElement!.textContent).toContain('38%');
     expect(screen.getByText('@ PAO')).toBeTruthy();
     expect(screen.getByText('TBC')).toBeTruthy();
     // The trend, oldest first, in words for screen readers.
@@ -501,8 +501,9 @@ describe('player pop-up', () => {
 
   it('shows a head coach by his results, and says when there is nothing yet or the request fails', async () => {
     const coach = { ...VIEWED, position: 'HC' as const };
-    const user = await open({ ...CARD, player: coach, pickedPct: null, games: [cardGame(2, { score: 10, pir: null, stats: null })] }, coach);
+    const user = await open({ ...CARD, player: coach, pickedPct: 17, games: [cardGame(2, { score: 10, pir: null, stats: null })] }, coach);
     expect((await screen.findByRole('table', { name: /Round by Round/ })).textContent).toContain('W 90–80');
+    expect(screen.getByText('17%')).toBeTruthy();
     await user.click(screen.getByRole('tab', { name: 'Game' }));
     expect(screen.getByText(/Win by 10\./)).toBeTruthy();
     cleanup();

@@ -61,24 +61,21 @@ describe('teams page', () => {
   it('shows field errors from the API next to the field', async () => {
     signedIn();
     server.use(
-      http.get(url('/api/teams'), () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 20, pages: 1 })),
-      http.post(url('/api/teams'), () =>
-        HttpResponse.json({ error: 'Team OLY already exists.', fields: { code: ['Already in use.'] } }, { status: 409 }),
+      http.get(url('/api/teams'), () => HttpResponse.json({ items: [team('OLY', 'Olympiacos')], total: 1, page: 1, pageSize: 20, pages: 1 })),
+      http.patch(url('/api/teams/OLY'), () =>
+        HttpResponse.json({ error: 'Please check the form.', fields: { website: ['Enter a full URL.'] } }, { status: 400 }),
       ),
     );
     await renderApp('/teams');
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole('button', { name: 'Add team' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add team' });
-    await user.type(within(dialog).getByLabelText(/^Code/), 'OLY');
-    await user.type(within(dialog).getByLabelText(/^Name/), 'Olympiacos');
+    await user.click(await screen.findByRole('button', { name: 'Edit Olympiacos' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit team · OLY' });
     await user.click(within(dialog).getByRole('button', { name: 'Save team' }));
 
-    expect((await within(dialog).findByRole('alert')).textContent).toContain('Team OLY already exists.');
-    const code = within(dialog).getByLabelText(/^Code/);
-    expect(code.getAttribute('aria-invalid')).toBe('true');
-    expect(within(dialog).getByText('Already in use.')).toBeTruthy();
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('Please check the form.');
+    expect(within(dialog).getByLabelText(/^Website/).getAttribute('aria-invalid')).toBe('true');
+    expect(within(dialog).getByText('Enter a full URL.')).toBeTruthy();
   });
 
   it('unlocks a locked team', async () => {

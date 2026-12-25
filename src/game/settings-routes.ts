@@ -8,6 +8,7 @@ import { parseOrThrow, Validation } from '../lib/errors.js';
 import { isForeignKeyError, optionalHttpUrl, optionalText, requiredInt, seasonCode } from '../lib/http.js';
 import { decimal41, defaultSeason, gameStatus, num, optionalId } from './fields.js';
 import { DEFAULT_COMPETITION } from './rules.js';
+import { assertNoSimulation, loadAdminSim } from './sim-view.js';
 
 /** /api/game-settings: one row per competition (EuroLeague for now). */
 export const gameSettingsRouter = Router();
@@ -94,11 +95,20 @@ const settingsFields = z
   .partial();
 
 gameSettingsRouter.get('/', async (_req, res) => {
-  res.json(await loadGameSettings());
+  res.json(await settingsPage());
 });
+
+/** The settings and, during a season simulation, where it stands. */
+const settingsPage = async () => ({ ...(await loadGameSettings()), simulation: (await loadAdminSim()).point });
+
+/** What a season simulation moves on by itself: set by hand meanwhile, it would lose its place. */
+const SIMULATED_FIELDS = ['seasonCode', 'currentRoundId', 'currentTurnId', 'status'] as const;
 
 gameSettingsRouter.patch('/', async (req, res) => {
   const body = parseOrThrow(settingsFields, req.body);
+  if (SIMULATED_FIELDS.some((field) => body[field] !== undefined)) {
+    await assertNoSimulation('The season, Round, Turn and game status can be changed');
+  }
   const stored = await prisma.gameSettings.findUnique({ where: { competition: DEFAULT_COMPETITION } });
 
   // The current Round and Turn must be in the game's season, and the Turn must belong to the Round.
@@ -147,5 +157,5 @@ gameSettingsRouter.patch('/', async (req, res) => {
     await invalidate('rank:');
     await invalidate('live:');
   }
-  res.json(await loadGameSettings());
+  res.json(await settingsPage());
 });

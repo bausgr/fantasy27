@@ -6,7 +6,7 @@ import { clearMemoryCache } from '../src/lib/cache.js';
 const db = vi.hoisted(() => ({ $queryRaw: vi.fn() }));
 vi.mock('../src/db.js', () => ({ prisma: db }));
 
-import { asUpcoming, loadSimView, notHidden, shownTipOff } from '../src/game/sim-view.js';
+import { asUpcoming, loadSimView, notHidden, shownLock, shownTipOff } from '../src/game/sim-view.js';
 
 beforeEach(() => {
   clearMemoryCache();
@@ -33,13 +33,13 @@ describe('loadSimView', () => {
     expect(db.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
-  it('lists the hidden games and the real tip-offs of a simulation, and keeps the answer', async () => {
+  it('lists the hidden games and the real tip-offs and lock times of a simulation, and keeps the answer', async () => {
     db.$queryRaw
       .mockResolvedValueOnce([{ exists: true }])
       .mockResolvedValueOnce([{ game_code: 'E2026_9' }])
       .mockResolvedValueOnce([{ exists: true }])
-      .mockResolvedValueOnce([{ game_code: 'E2026_9', tip_off_at: new Date('2026-10-02T17:45:00Z') }, { game_code: 'E2026_10', tip_off_at: null }]);
-    const view = { active: true, hidden: ['E2026_9'], tipOffs: { E2026_9: '2026-10-02T17:45:00.000Z', E2026_10: null } };
+      .mockResolvedValueOnce([{ kind: 'tip', key: 'E2026_9', at: new Date('2026-10-02T17:45:00Z') }, { kind: 'tip', key: 'E2026_10', at: null }, { kind: 'lock', key: '7', at: new Date('2026-10-02T17:00:00Z') }]);
+    const view = { active: true, hidden: ['E2026_9'], tipOffs: { E2026_9: '2026-10-02T17:45:00.000Z', E2026_10: null }, locks: { 7: '2026-10-02T17:00:00.000Z' } };
     expect(await loadSimView('E2026')).toEqual(view);
     expect(await loadSimView('E2026')).toEqual(view);
     expect(db.$queryRaw).toHaveBeenCalledTimes(4);
@@ -47,7 +47,7 @@ describe('loadSimView', () => {
 
   it('works before the run has saved the tip-offs', async () => {
     db.$queryRaw.mockResolvedValueOnce([{ exists: true }]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ exists: false }]);
-    expect(await loadSimView('E2026')).toEqual({ active: true, hidden: [], tipOffs: {} });
+    expect(await loadSimView('E2026')).toEqual({ active: true, hidden: [], tipOffs: {}, locks: {} });
   });
 });
 
@@ -67,6 +67,13 @@ describe('game dates', () => {
   it('are the stored ones without a simulation, or for a game it did not save', () => {
     expect(asUpcoming([game], { active: false, hidden: [] })).toEqual([game]);
     expect(shownTipOff({ gameCode: 'E2026_77', tipOffAt: moved }, view)).toEqual(moved);
+  });
+  it('lock times: the real one during a simulation, else the stored one', () => {
+    const locks = { active: true, hidden: [], locks: { 7: real, 8: null } };
+    expect(shownLock({ id: 7, lockAt: moved }, locks)).toEqual(new Date(real));
+    expect(shownLock({ id: 8, lockAt: moved }, locks)).toBeNull();
+    expect(shownLock({ id: 9, lockAt: moved }, locks)).toEqual(moved);
+    expect(shownLock({ id: 7, lockAt: moved }, { active: false, hidden: [] })).toEqual(moved);
   });
 });
 

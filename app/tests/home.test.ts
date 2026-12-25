@@ -107,6 +107,9 @@ describe('home hero', () => {
     show(gameState({ status: 'GAME_LOCKED' }));
 
     expect(await screen.findByText('Games on')).toBeTruthy();
+    expect(document.querySelector('.live-dot.signal')).toBeTruthy();
+    // The Round and Turn are in the status strip: here for screen readers only.
+    expect(screen.getByRole('heading', { level: 1, name: 'Round 17, Turn 1 of 2' }).className).toBe('sr-only');
     expect(screen.queryByText(/The game is locked/)).toBeNull();
   });
 

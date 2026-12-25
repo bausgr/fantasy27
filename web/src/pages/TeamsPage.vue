@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import { api } from '@/api/client';
 import type { Team } from '@/api/types';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import FetchButton from '@/components/FetchButton.vue';
 import FormField from '@/components/FormField.vue';
 import FormMessage from '@/components/FormMessage.vue';
 import LoadState from '@/components/LoadState.vue';
@@ -45,13 +46,11 @@ const KEYS = FIELDS.map(([key]) => key);
 
 const editing = ref<Team | null>(null);
 const formOpen = ref(false);
-const code = ref('');
 const form = ref<Record<FieldKey, string>>(textForm(null, KEYS));
 const save = useSubmit();
 
-function openForm(team: Team | null) {
+function openForm(team: Team) {
   editing.value = team;
-  code.value = '';
   form.value = textForm(team, KEYS);
   save.reset();
   formOpen.value = true;
@@ -65,14 +64,11 @@ function refresh() {
 
 async function submit() {
   const team = editing.value;
-  const result = await save.run(() =>
-    team
-      ? api<Team>(`/api/teams/${encodeURIComponent(team.code)}`, { method: 'PATCH', body: form.value })
-      : api<Team>('/api/teams', { method: 'POST', body: { ...form.value, code: code.value } }),
-  );
+  if (!team) return;
+  const result = await save.run(() => api<Team>(`/api/teams/${encodeURIComponent(team.code)}`, { method: 'PATCH', body: form.value }));
   if (!result.ok) return;
   formOpen.value = false;
-  toast.show(team ? `${result.value.name} saved and locked.` : `${result.value.name} added.`);
+  toast.show(`${result.value.name} saved and locked.`);
   refresh();
 }
 
@@ -106,7 +102,7 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <h1 class="sr-only">Teams</h1>
+  <h1 class="sr-only">Raw teams</h1>
   <section class="card min-w-0">
     <div class="flex flex-wrap items-end gap-3 border-b border-slate-200 p-4">
       <div class="min-w-48 flex-1">
@@ -121,7 +117,14 @@ async function confirmDelete() {
           <option value="false">Synced</option>
         </select>
       </div>
-      <button type="button" class="btn-primary" @click="openForm(null)"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add team</button>
+      <FetchButton
+        class="w-full"
+        part="teams"
+        label="Clubs"
+        hint="The clubs of the game's season. Edited (locked) rows are kept."
+        :disabled="Boolean(data?.simulation)"
+        @fetched="refresh"
+      />
     </div>
     <div class="relative overflow-x-auto">
       <table class="w-full text-sm">
@@ -158,13 +161,12 @@ async function confirmDelete() {
   <ModalDialog
     v-model:open="formOpen"
     size="lg"
-    :title="editing ? `Edit team · ${editing.tvCode || editing.code}` : 'Add team'"
-    :description="editing ? 'Saving locks this team so the sync keeps your values.' : 'Teams added here are locked; the sync never overwrites them.'"
+    :title="`Edit team · ${editing?.tvCode || editing?.code}`"
+    description="Saving locks this team so the sync keeps your values."
     @submit="submit"
   >
     <FormMessage :message="save.message.value" />
     <div class="grid gap-4 sm:grid-cols-2">
-      <FormField v-if="!editing" v-model="code" label="Code" hint="2–10 letters or digits, e.g. OLY" :error="save.errors.value['code']" required />
       <FormField
         v-for="[key, label] in FIELDS"
         :key="key"

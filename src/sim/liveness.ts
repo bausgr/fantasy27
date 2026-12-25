@@ -68,8 +68,10 @@ export async function clearDeadSimulation(db: Db, now = new Date()): Promise<num
 
 /** Where a run with pauses stands: all a later step needs. */
 export interface SimProgress {
-  /** MOVES: this Turn still has to be opened (or its teams' moves were cut short). OPEN: it waits for its owner's go. */
+  /** MOVES: this Turn still has to be opened. OPEN: it waits for its owner's go. */
   phase: 'MOVES' | 'OPEN';
+  /** The simulated teams have made this Turn's moves, but the lock is still to come (a step that died in between). */
+  moved?: boolean;
   turnId: number;
   round: number;
   turn: number;

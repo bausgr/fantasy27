@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/vue';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
@@ -412,15 +412,76 @@ describe('team builder', () => {
     expect(screen.getAllByText(/ sold\./).length).toBeGreaterThan(0);
   });
 
-  it('lists the players by credits, highest first, with only their club and opponent', async () => {
-    const top = player('C', 15);
+  it('marks a player who is not Ready with the injury badge in the list, never a head coach', async () => {
+    const hurt = player('C', 15, { availabilityStatus: 'OUT', availability: 'Out' });
+    const coach = player('HC', 14, { availabilityStatus: 'OUT', availability: 'Out' });
+    const fit = player('C', 13);
+    MARKET.players.push(hurt, coach, fit);
+    try {
+      show(state());
+      await screen.findByRole('button', { name: `Buy Player${hurt.id} for 15.0 credits` });
+      const rows = within(screen.getByRole('list', { name: 'Player list' })).getAllByRole('listitem');
+      expect(within(rows[0]!).getByTestId('injury-badge').textContent).toContain('Availability: Out');
+      expect(within(rows[1]!).queryByTestId('injury-badge')).toBeNull();
+      expect(within(rows[2]!).queryByTestId('injury-badge')).toBeNull();
+    } finally {
+      MARKET.players.splice(-3);
+    }
+  });
+
+  it('shows the status and the injury comment in a tooltip on the injury badge: hover, keyboard focus and tap', async () => {
+    const hurt = player('C', 15, { availabilityStatus: 'OUT', availability: 'Out', availabilityNote: 'Out indefinitely (knee)' });
+    MARKET.players.push(hurt);
+    try {
+      show(state());
+      await screen.findByRole('button', { name: `Buy Player${hurt.id} for 15.0 credits` });
+      const row = within(screen.getByRole('list', { name: 'Player list' })).getAllByRole('listitem')[0]!;
+      const badge = within(row).getByTestId('injury-badge');
+      const tooltip = () => screen.queryByRole('tooltip');
+
+      await fireEvent.pointerEnter(badge, { pointerType: 'mouse' });
+      expect(tooltip()!.textContent).toMatch(/Out\s*Out indefinitely \(knee\)/);
+      await fireEvent.keyDown(window, { key: 'Escape' });
+      expect(tooltip()).toBeNull();
+
+      const user = userEvent.setup();
+      const open = within(row).getAllByRole('button')[0]!;
+      for (let i = 0; i < 40 && document.activeElement !== open; i++) await user.tab();
+      expect(document.activeElement).toBe(open);
+      expect(tooltip()).not.toBeNull();
+      await user.tab();
+      expect(tooltip()).toBeNull();
+
+      // Open by keyboard focus already: a tap keeps it, a second one closes it.
+      await user.tab({ shift: true });
+      expect(tooltip()).not.toBeNull();
+      await fireEvent.pointerDown(badge, { pointerType: 'touch' });
+      await fireEvent.click(badge);
+      expect(tooltip()).not.toBeNull();
+      await fireEvent.click(badge);
+      expect(tooltip()).toBeNull();
+
+      // A tap shows the status and leaves the card closed; a tap elsewhere closes it.
+      await fireEvent.pointerDown(badge, { pointerType: 'touch' });
+      await fireEvent.click(badge);
+      expect(tooltip()).not.toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await fireEvent.pointerDown(document.body, { pointerType: 'touch' });
+      expect(tooltip()).toBeNull();
+    } finally {
+      MARKET.players.pop();
+    }
+  });
+
+  it('lists the players by credits, highest first, with their club, opponent, average and popularity', async () => {
+    const top = player('C', 15, { avgScore: 21.4, pickedPct: 37 });
     MARKET.players.push(top);
     try {
       show(state());
       await screen.findByRole('button', { name: `Buy Player${top.id} for 15.0 credits` });
       const rows = within(screen.getByRole('list', { name: 'Player list' })).getAllByRole('listitem');
       expect(within(rows[0]!).getByRole('button', { name: `Buy Player${top.id} for 15.0 credits` })).toBeTruthy();
-      expect(rows[0]!.textContent).not.toMatch(/avg score|picked by/);
+      expect(rows[0]!.textContent).toMatch(/Average fantasy points\s*21\.4\s*POP\s*Popularity\s*37%/);
       expect(screen.queryByLabelText('Sort by')).toBeNull();
     } finally {
       MARKET.players.pop();
@@ -546,7 +607,9 @@ describe('team builder', () => {
   it('shows a locked game read-only', async () => {
     show(savedState({ status: 'GAME_LOCKED' }));
 
-    expect((await screen.findByTestId('team-status')).textContent).toBe('Live games');
+    const label = await screen.findByTestId('team-status');
+    expect(label.textContent).toBe('Live games');
+    expect(label.querySelector('.live-dot.pulse[aria-hidden="true"]')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull();
     expect(document.querySelector('.token-grab')).toBeNull();
     // No × on the court, the bench or the coach.
@@ -595,15 +658,17 @@ describe('team builder, Phase 6', () => {
   }
 
   it('shows live points on the court while the game is locked', async () => {
-    show(savedState({ status: 'GAME_LOCKED' }), lockedScores());
+    show(savedState({ status: 'GAME_LOCKED', playedPlayerIds: fullDraft(3).slots.map((s) => s.playerId!) }), lockedScores());
 
     const captain = await courtToken(G[0]!.id);
     await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('30.0'));
     expect(within((await courtToken(F[0]!.id)) as HTMLElement).getByTestId('token-points').textContent).toBe('Round points: 0FPT');
     // The team's live total takes the place of Credits.
     expect(screen.getByTestId('round-score').textContent).toBe('46.0');
-    // Not played yet: the price stays. No table of points under the bench.
-    expect(within((await courtToken(C[0]!.id)) as HTMLElement).queryByTestId('token-points')).toBeNull();
+    // His game hasn't tipped off: price, Turn and opponent stay, though the Turn is locked. No table of points under the bench.
+    const center = (await courtToken(C[0]!.id)) as HTMLElement;
+    expect(within(center).queryByTestId('token-points')).toBeNull();
+    expect(within(center).queryByText('Played')).toBeNull();
     expect(screen.queryByRole('table', { name: /score/ })).toBeNull();
     const status = screen.getByRole('region', { name: 'Team status' });
     expect(within(status).getByTestId('team-status').textContent).toBe('Live games');
@@ -630,6 +695,30 @@ describe('team builder, Phase 6', () => {
       tickLocked = true;
       await vi.advanceTimersByTimeAsync(61_000);
       await waitFor(() => expect(screen.queryAllByTestId('token-points').some((t) => t.textContent?.includes('30.0'))).toBe(true));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('moves the FPT box and the player\'s points together while the games are on, without a reload', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const before = lockedScores();
+      // The next live scores: the captain goes from 30.0 to 36.4, the team from 46.0 to 52.4.
+      const slots = before.current!.slots.map((x) => (x.player?.id === G[0]!.id ? { ...x, base: 18.2, points: 36.4, roundPoints: 36.4 } : x));
+      const after: TeamScores = { ...before, turns: [{ number: 1, status: 'LOCKED', score: 52.4, live: true }], current: { ...before.current!, total: 52.4, slots }, roundScore: 52.4 };
+      let polled = false;
+      show(savedState({ status: 'GAME_LOCKED' }));
+      server.use(http.get(url('/api/userteams/7/scores'), () => HttpResponse.json(polled ? after : before)));
+
+      const captain = (await courtToken(G[0]!.id)) as HTMLElement;
+      await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('46.0'));
+      expect(within(captain).getByTestId('token-points').textContent).toContain('30.0');
+
+      polled = true;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('52.4'));
+      expect(within(captain).getByTestId('token-points').textContent).toContain('36.4');
     } finally {
       vi.useRealTimers();
     }

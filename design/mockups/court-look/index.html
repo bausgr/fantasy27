@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Court look: pick one</title>
+<link rel="stylesheet" href="app.css">
+<style>
+@import url('../../../node_modules/@fontsource/ibm-plex-sans/400.css');@import url('../../../node_modules/@fontsource/ibm-plex-sans/600.css');@import url('../../../node_modules/@fontsource/ibm-plex-sans-condensed/700.css');
+main{max-width:1240px;margin:0 auto;padding:24px}.bar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
+.bar button{min-height:48px;padding:0 18px;background:var(--panel-2);color:var(--text);border:0;font:700 1.05rem var(--font-display);cursor:pointer}.bar button[aria-pressed=true]{background:var(--orange);color:var(--on-orange)}
+.views{display:flex;flex-wrap:wrap;gap:28px;margin-top:16px}h2{font-size:.85rem;color:var(--muted);margin:0 0 8px;font-weight:600}iframe{border:0;display:block}#note{min-height:3em;color:var(--muted);margin:0}
+</style>
+<main><h1 class="display" style="font-size:1.8rem;font-weight:700;margin:0">Court look</h1>
+<div class="bar" role="group" aria-label="Court look"></div><p id="note" aria-live="polite"></p>
+<div class="views"><div><h2>Desktop</h2><iframe id="d" title="Court on desktop" width="760" height="524"></iframe></div><div><h2>Phone</h2><iframe id="p" title="Court on a phone" width="358" height="444"></iframe></div></div></main>
+<script>
+const L=[['today','Today','The court as it is now.'],['flat','1. Flat maple','Seen from straight above: real maple boards, official FIBA lines, light on the varnish.'],['maple','2. 3D maple','The same maple floor in 3D: it runs away towards a real basket, with its shadow and reflection, and a dark arena behind it.'],['night','3. 3D dark wood','The same 3D court with a grey-stained floor and an ice-blue key, closest to the app’s dark look.']];
+const bar=document.querySelector('.bar');
+function show(k){const l=L.find(x=>x[0]===k)||L[2];for(const b of bar.children)b.setAttribute('aria-pressed',b.dataset.k===l[0]);note.textContent=l[2];d.src=p.src='court.html?look='+l[0];history.replaceState(null,'','#'+l[0]);}
+for(const [k,t] of L){const b=document.createElement('button');b.type='button';b.dataset.k=k;b.textContent=t;b.onclick=()=>show(k);bar.append(b);}
+addEventListener('keydown',e=>{if(e.key!=='ArrowRight'&&e.key!=='ArrowLeft')return;const i=L.findIndex(l=>'#'+l[0]===location.hash);show(L[(i+(e.key==='ArrowRight'?1:L.length-1))%L.length][0]);});
+show(location.hash.slice(1)||'maple');
+</script></html>

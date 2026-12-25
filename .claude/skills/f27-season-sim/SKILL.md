@@ -43,16 +43,25 @@ database). It asks for confirmation and takes no backup.
 
 ## Playing along (a run with pauses)
 
-Only when Chris asks to play along; otherwise runs go straight through. On the panel: tick "Stop at every open phase",
+Only when Chris asks to play along; otherwise runs go straight through. On the panel: tick "Stop at every game mode",
 then Run simulation, Continue, End simulation. On the command line: `npm run sim -- --pauses --manual "Bausada1"`, then
-`npm run sim -- --continue` for each step. Prefer the panel: it clears the dev server's caches itself.
+`npm run sim -- --continue` for each move. Prefer the panel: it clears the dev server's caches itself.
 
-- At every Trades open and Substitutions open the simulated teams move first, then the run waits as long as Chris
-  likes, over restarts and new sessions (the Turn's lock is 30 days ahead). Continue only on his go.
-- Continue: Live games for 20 seconds with the box scores as live scores, Check results for 20 seconds, the Turn
-  completes, the next phase opens. An open page refreshes every minute or when its tab gets the focus: reload it to
-  see a 20-second phase.
-- Where the real game stands the run ends by itself, as a straight one does.
+- The run waits in every game mode as long as Chris likes, over restarts and new sessions; nothing moves by itself.
+  Continue only on his go. Each Continue is one move:
+  - Trades open or Substitutions open → Live games: first every simulated team makes its moves, then every team is
+    locked and the box scores show as live scores. So Chris saves his own team before he clicks Continue.
+  - Live games → Check results: the games are over.
+  - Check results → the next open mode: the app evaluates players and teams and updates the rankings (after a Round's
+    last Turn the prices too). No team moves at the opening.
+- The simulated teams' moves: with trades open a random number of trades, from none to all they have left of the 4 this
+  Round (0 to 11 while trades are unlimited; a team never saved picks its 11), then swaps for about half the teams,
+  sometimes a formation, and a captain; with substitutions open swaps only, for about half the teams. All through the
+  app's rules (bank, trades, positions, players per club) and its save code.
+- Teams change only in the open modes (the Turn's lock is 30 days ahead there); in Live games and Check results nobody
+  can change one. Open pages follow within about 5 seconds.
+- Where the real game stands the run ends by itself, as a straight one does; the simulated teams have made their moves
+  there.
 - End simulation (or `--restore-times`) puts the originals back and leaves the game at that Round. Its real lock time
   has passed, so the dev server's ticker locks it at once: afterwards run again, or restore the backup with Chris's yes.
 - A step that failed can be continued: it picks up where the game is. If the dev server restarted during a step, wait

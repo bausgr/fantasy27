@@ -80,12 +80,12 @@ describe('status strip, Phase 6', () => {
     expect(screen.queryByRole('timer')).toBeNull();
   });
 
-  it('shows a steady amber banner while the final scores are checked', () => {
+  it('shows only a steady amber banner while the final scores are checked', () => {
     render(StatusStrip, { props: { state: gameState({ status: 'CHECK_LIVE_SCORES' }) } });
 
-    expect(screen.getByTestId('status-label').textContent).toContain('Check results');
+    expect(screen.queryByTestId('status-label')).toBeNull();
     const banner = screen.getByTestId('check-banner');
-    expect(banner.textContent).toContain('All games over');
+    expect(banner.textContent).toContain('All games over, checking results');
     expect(banner.querySelector('.pulse')).toBeNull();
     expect(screen.queryByTestId('live-banner')).toBeNull();
     expect(screen.queryByRole('timer')).toBeNull();
@@ -268,6 +268,7 @@ describe('another team, read-only', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Downtown Kings' })).toBeTruthy();
     expect(screen.getByText('Maria Georgiou')).toBeTruthy();
+    expect((await screen.findByText('Live games')).querySelector('.live-dot.pulse[aria-hidden="true"]')).toBeTruthy();
     expect(screen.queryByText('Read-only')).toBeNull();
     expect(screen.queryByText(/^Lineup at the Turn/)).toBeNull();
     expect(screen.getByText('2,048.6')).toBeTruthy();
@@ -305,9 +306,10 @@ describe('home while the final scores are checked', () => {
     const user = userEvent.setup();
 
     expect(await screen.findByText('being checked')).toBeTruthy();
-    expect(screen.getByText(/then points and rankings are updated and substitutions open/)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Round 16, Turn 1 of 2' }).className).toBe('sr-only');
+    expect(screen.queryByText(/then points and rankings are updated/)).toBeNull();
     const scores = await screen.findByTestId('team-scores');
-    expect(scores.textContent).toContain('Round R16 so far');
+    expect(scores.textContent).toMatch(/^R16(?! so far)/);
     expect(scores.textContent).toContain('96.4');
     expect(scores.textContent).toContain('1,284.5');
     expect(scores.textContent).toContain('61,594');
@@ -341,6 +343,23 @@ describe('a page left open while a Turn is completed', () => {
     document.dispatchEvent(new Event('visibilitychange'));
   }
 
+  it('moves the Round and the season total together on the Home card while the games are on', async () => {
+    const live = (points: number, seasonScore: number): UserteamList => ({ ...LIST, items: [{ ...LIST.items[0]!, seasonScore, latestRound: { number: 16, points, rank: null, live: true, final: false } }] });
+    list = live(9.1, 309.1);
+    state = gameState({ status: 'GAME_LOCKED', turn: { number: 2, lockAt: null, confirmed: false } });
+    server.use(http.get(url('/api/public/home'), () => HttpResponse.json({ round: null, leaders: { night: null, round: null }, news: [] })));
+    render(HomePage, { global: { plugins: [signedIn()] } });
+    expect(await screen.findByText('309.1')).toBeTruthy();
+    expect(screen.getByText('9.1')).toBeTruthy();
+
+    list = live(5.5, 305.5);
+    await waitFor(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(screen.getByText('305.5')).toBeTruthy();
+    });
+    expect(screen.getByText('5.5')).toBeTruthy();
+  });
+
   it('keeps the last Round played on the Home card once the next one opens', async () => {
     list = { ...LIST, items: [{ ...LIST.items[0]!, roundScore: null, roundRank: null, latestRound: { number: 16, points: 88.1, rank: 3, live: false, final: true } }] };
     state = gameState({ round: { number: 17, name: 'Round 17', turnCount: 2 } });
@@ -348,7 +367,7 @@ describe('a page left open while a Turn is completed', () => {
     render(HomePage, { global: { plugins: [signedIn()] } });
 
     const card = await screen.findByTestId('team-scores');
-    expect(card.textContent).toContain('Round R1688.1');
+    expect(card.textContent).toMatch(/(?<!Round )R1688\.1/);
     expect(card.textContent).not.toContain('so far');
     expect(screen.queryByText(/Team value/)).toBeNull();
   });

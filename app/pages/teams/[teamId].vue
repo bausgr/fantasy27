@@ -58,7 +58,7 @@ const cards = computed(() => {
 
 <template>
   <div class="mx-auto max-w-[872px] px-4 md:px-6 py-6">
-    <NuxtLink to="/rankings" class="inline-flex items-center gap-1 text-sm text-(--muted) hover:text-(--text) min-h-11">
+    <NuxtLink to="/rankings" class="inline-flex items-center gap-1 text-sm uppercase text-(--muted) hover:text-(--text) min-h-11">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Global League
     </NuxtLink>
     <FormAlert v-if="error" :message="error" />
@@ -70,7 +70,7 @@ const cards = computed(() => {
           <h1 class="display font-bold text-4xl leading-none truncate">{{ view.team.name }}</h1>
           <p class="text-(--muted) mt-1">{{ view.team.ownerName }}</p>
         </div>
-        <span v-if="game?.status" class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[game.status], { 'status-hop': game.status === 'TRADES_OPEN' || game.status === 'SUBS_OPEN' }]">{{ STATUS_LABEL[game.status] }}</span>
+        <span v-if="game?.status" class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[game.status], { 'status-hop': game.status === 'TRADES_OPEN' || game.status === 'SUBS_OPEN', 'banner-live': game.status === 'GAME_LOCKED' }]"><span v-if="game.status === 'GAME_LOCKED'" class="live-dot lg pulse" aria-hidden="true"></span>{{ STATUS_LABEL[game.status] }}</span>
       </div>
       <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
         <div v-for="c in cards" :key="c.label" class="slab px-3 py-2 min-w-0 flex flex-col items-center justify-center text-center">

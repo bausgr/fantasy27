@@ -87,6 +87,8 @@ export interface TeamPlayerView {
   active: boolean;
   availabilityStatus: string;
   availability: string;
+  /** The injury report's comment on that status (the injury badge's tooltip); left out when there is none or the status was set by hand. */
+  availabilityNote?: string;
   /** Hot badge: his score beat his own price in each of the last 3 completed Rounds (Phase 6). */
   hot?: boolean;
 }
@@ -109,7 +111,7 @@ export interface UserteamSummary {
   /** Bank + the squad at today's prices. */
   value: number;
   saved: boolean;
-  /** Phase 6: points so far this season, and the Global League rank (null until the first completed Turn). */
+  /** Phase 6: points so far this season (a live Turn's too), and the Global League rank (null until the first completed Turn). */
   seasonScore: number;
   globalRank: number | null;
   /** The current Round's points and rank (provisional until the Round is completed). */
@@ -188,7 +190,7 @@ export interface MarketFixture {
 }
 
 export interface MarketPlayer extends TeamPlayerView {
-  /** Average base score over the season's played games; null before his first game. */
+  /** Average base score over the season's played games (a head coach: over his club's); null before the first game. */
   avgScore: number | null;
   games: number;
   /** Share of saved userteams holding him, 0–100 (whole numbers). */
@@ -268,8 +270,8 @@ export interface PlayerCard {
   player: TeamPlayerView;
   /** The season's price change so far (price − initial value). */
   gain: number | null;
-  /** Share of saved teams holding him, in %; null for head coaches. */
-  pickedPct: number | null;
+  /** Share of saved teams holding him, 0–100 (whole numbers). */
+  pickedPct: number;
   /** Average score per game played (DNP left out): season, last 5, last 10. */
   averages: { games: number; season: number | null; last5: number | null; last10: number | null };
   /** Newest first. */
@@ -348,7 +350,7 @@ export interface OverviewLeague {
 export interface TeamOverview {
   team: { id: number; name: string; saved: boolean; favouriteTeamTag: string | null; crestUrl: string | null };
   round: LatestRound | null;
-  /** Points of the season's completed Turns. */
+  /** Points of the season so far: completed Turns plus the live one. */
   seasonScore: number;
   /** Global, then the manager's country (left out when unknown), then the favourite club. */
   leagues: OverviewLeague[];
@@ -362,7 +364,7 @@ export interface TeamRound {
   currentRound: number | null;
   points: number;
   rank: number | null;
-  /** New players bought in that Round. */
+  /** New players bought in that Round: the whole squad (11) in the one the team joined. */
   tradesUsed: number;
   /** The change in the team's total credits with that Round's new prices; null when no prices were kept. */
   creditsChange: number | null;

@@ -11,14 +11,21 @@ import { startJob } from '../jobs/runner.js';
 import { buildRoundsAndTurns } from './builders.js';
 import { buildBody, defaultSeason, requiredId, roundStatus, turnStatus } from './fields.js';
 import { DEFAULT_COMPETITION } from './rules.js';
+import { loadSimView, notDuringSimulation, shownLock, shownTipOff, type SimPoint, type SimView } from './sim-view.js';
+
+/**
+ * View-only during a season simulation (Chris, 2026-12-25): the page shows the real times, but the stored ones are
+ * moved. A real lock time saved now would lock its Turn at once, and the end of the simulation puts the originals back.
+ */
+const viewOnlyInSimulation = notDuringSimulation('Rounds and Turns can be changed');
 
 /** /api/rounds: Rounds (matchdays) with their Turns (game days) and games. */
 export const roundsRouter = Router();
-roundsRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'), invalidateOnWrite('market:'));
+roundsRouter.use(requireAuth, requireAdmin, viewOnlyInSimulation, invalidateOnWrite('public:'), invalidateOnWrite('market:'));
 
 /** /api/turns: Turns, and moving a game to another Turn. */
 export const turnsRouter = Router();
-turnsRouter.use(requireAuth, requireAdmin, invalidateOnWrite('public:'), invalidateOnWrite('market:'));
+turnsRouter.use(requireAuth, requireAdmin, viewOnlyInSimulation, invalidateOnWrite('public:'), invalidateOnWrite('market:'));
 
 const roundQuery = z.object({ season: seasonCode.optional() });
 
@@ -43,6 +50,19 @@ const roundInclude = { turns: { include: turnInclude, orderBy: { number: 'asc' }
 /** Whole season (≈ 40 rounds): no paging. Also lists the season's games that sit in no Turn. */
 roundsRouter.get('/', async (req, res) => {
   const { season = defaultSeason() } = parseOrThrow(roundQuery, req.query, 'Invalid filters.');
+  res.json(await roundsData(season));
+});
+
+/**
+ * The season's Rounds. During a season simulation of that season: the real lock times and tip-offs, and a game counts
+ * as played only once the simulation has reached it (src/game/sim-view.ts).
+ */
+export async function roundsData(season: string) {
+  const settings = await prisma.gameSettings.findUnique({
+    where: { competition: DEFAULT_COMPETITION },
+    select: { seasonCode: true, currentRound: { select: { name: true } }, currentTurn: { select: { number: true } } },
+  });
+  const sim: SimView = settings?.seasonCode === season ? await loadSimView(season) : { active: false, hidden: [] };
   const [items, unassigned] = await Promise.all([
     prisma.round.findMany({
       where: { competition: DEFAULT_COMPETITION, seasonCode: season },
@@ -55,8 +75,26 @@ roundsRouter.get('/', async (req, res) => {
       orderBy: [{ gameday: 'asc' }, { game: 'asc' }],
     }),
   ]);
-  res.json({ season, items, unassigned });
-});
+  if (!sim.active) return { season, items, unassigned, simulation: null };
+
+  const hidden = new Set(sim.hidden);
+  const simulation: SimPoint = { round: settings?.currentRound?.name ?? null, turn: settings?.currentTurn?.number ?? null };
+  return {
+    season,
+    items: items.map((round) => ({
+      ...round,
+      turns: round.turns.map((turn) => ({
+        ...turn,
+        lockAt: shownLock(turn, sim),
+        games: turn.games
+          .map((row) => ({ ...row, game: { ...row.game, tipOffAt: shownTipOff({ gameCode: row.gameCode, tipOffAt: row.game.tipOffAt }, sim), played: row.game.played && !hidden.has(row.gameCode) } }))
+          .sort((a, b) => (a.game.tipOffAt?.getTime() ?? Infinity) - (b.game.tipOffAt?.getTime() ?? Infinity) || a.gameCode.localeCompare(b.gameCode)),
+      })),
+    })),
+    unassigned: unassigned.map((game) => ({ ...game, tipOffAt: shownTipOff(game, sim) })),
+    simulation,
+  };
+}
 
 roundsRouter.get('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);

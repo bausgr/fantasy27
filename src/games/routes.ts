@@ -1,14 +1,13 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { ElgGame, Prisma } from '../generated/prisma/client.js';
 import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { asUpcoming, loadAdminSim, notDuringSimulation, type AdminSim } from '../game/sim-view.js';
 import {
   dateOnly,
   formError,
-  isForeignKeyError,
   isNotFound,
-  isUniqueError,
   listQuery,
   optionalDateTime,
   optionalInt,
@@ -19,7 +18,10 @@ import {
 } from '../lib/http.js';
 
 export const gamesRouter = Router();
-gamesRouter.use(requireAuth, requireAdmin);
+// No create route: rows come from the EuroLeague API only (src/engine/sync-routes.ts, npm run sync).
+// During a season simulation: a game it has not reached yet is still to play, at its real tip-off, and the pages are
+// view-only (a form filled with the hidden results would save them over the real ones).
+gamesRouter.use(requireAuth, requireAdmin, notDuringSimulation('Games can be changed'));
 
 const codeParam = z.string().trim().min(1).max(30);
 const time = z.preprocess(
@@ -54,14 +56,6 @@ const gameFields = z.object({
   homeOtPoints: z.coerce.number().int().min(0, 'Must be 0 or more.').max(200).optional(),
   awayOtPoints: z.coerce.number().int().min(0, 'Must be 0 or more.').max(200).optional(),
 });
-const createSchema = gameFields
-  .extend({
-    seasonCode,
-    game: z.coerce.number().int().min(1).max(10_000),
-    homeCode: z.string().trim().min(1, 'Choose the home team.').max(10),
-    awayCode: z.string().trim().min(1, 'Choose the away team.').max(10),
-  })
-  .refine((g) => g.homeCode !== g.awayCode, { message: 'Home and away must differ.', path: ['awayCode'] });
 const updateSchema = gameFields.partial();
 
 const gameQuery = listQuery.extend({
@@ -88,6 +82,19 @@ async function scoresFor(gameCodes: string[]) {
   return scores;
 }
 
+/** Filter on "played" as the page shows it: during a simulation, a game not reached yet counts as not played. */
+function playedFilter(played: boolean | undefined, sim: AdminSim): Prisma.ElgGameWhereInput {
+  if (played === undefined || sim.hidden.length === 0) return { played };
+  return played ? { played, gameCode: { notIn: sim.hidden } } : { OR: [{ played }, { gameCode: { in: sim.hidden } }] };
+}
+
+/** A game as the page shows it: during a simulation, nothing of the result of a game not reached yet. */
+function shownGame<T extends ElgGame>(game: T, sim: AdminSim): T {
+  const [shown] = asUpcoming([game], sim);
+  if (!sim.hidden.includes(game.gameCode)) return shown!;
+  return { ...shown!, homeOtPoints: 0, awayOtPoints: 0, gameStatus: null, statsSyncedAt: null };
+}
+
 gamesRouter.get('/', async (req, res) => {
   const q = gameQuery.safeParse(req.query);
   if (!q.success) {
@@ -95,12 +102,13 @@ gamesRouter.get('/', async (req, res) => {
     return;
   }
   const { search, season, round, team, played, locked, page, pageSize } = q.data;
+  const sim = await loadAdminSim(season);
   const where: Prisma.ElgGameWhereInput = {
     seasonCode: season,
     round,
-    played,
     locked,
     AND: [
+      playedFilter(played, sim),
       ...(team ? [{ OR: [{ homeCode: team }, { awayCode: team }] }] : []),
       ...(search
         ? [
@@ -119,14 +127,15 @@ gamesRouter.get('/', async (req, res) => {
     prisma.elgGame.count({ where }),
     prisma.elgGame.findMany({
       where,
-      orderBy: [{ date: 'desc' }, { game: 'desc' }],
+      // Newest first; during a simulation the season from its first Round on.
+      orderBy: sim.active ? [{ gameday: 'asc' }, { date: 'asc' }, { game: 'asc' }] : [{ date: 'desc' }, { game: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
   ]);
-  const scores = await scoresFor(games.map((g) => g.gameCode));
-  const items = games.map((g) => ({ ...g, score: scores[g.gameCode] ?? null }));
-  res.json({ items, ...pageInfo(total, page, pageSize) });
+  const scores = await scoresFor(games.map((g) => g.gameCode).filter((code) => !sim.hidden.includes(code)));
+  const items = games.map((g) => ({ ...shownGame(g, sim), score: scores[g.gameCode] ?? null }));
+  res.json({ items, ...pageInfo(total, page, pageSize), simulation: sim.point });
 });
 
 gamesRouter.get('/:code', async (req, res) => {
@@ -148,30 +157,10 @@ gamesRouter.get('/:code', async (req, res) => {
     res.status(404).json({ error: 'Game not found.' });
     return;
   }
-  const sum = (home: boolean) => game.stats.filter((s) => s.isHome === home).reduce((t, s) => t + s.points, 0);
-  res.json({ ...game, score: game.stats.length ? { home: sum(true), away: sum(false) } : null });
-});
-
-gamesRouter.post('/', async (req, res) => {
-  const body = createSchema.safeParse(req.body);
-  if (!body.success) {
-    res.status(400).json(formError(body.error));
-    return;
-  }
-  const gameCode = `${body.data.seasonCode}_${body.data.game}`;
-  try {
-    res.status(201).json(await prisma.elgGame.create({ data: { ...body.data, gameCode, locked: true } }));
-  } catch (err) {
-    if (isUniqueError(err)) {
-      res.status(409).json({ error: `Game ${gameCode} already exists.`, fields: { game: ['Already in use this season.'] } });
-      return;
-    }
-    if (isForeignKeyError(err)) {
-      res.status(400).json({ error: 'Unknown team code.', fields: { homeCode: ['Check the team codes.'] } });
-      return;
-    }
-    throw err;
-  }
+  const sim = await loadAdminSim(game.seasonCode);
+  const stats = sim.hidden.includes(game.gameCode) ? [] : game.stats;
+  const sum = (home: boolean) => stats.filter((s) => s.isHome === home).reduce((t, s) => t + s.points, 0);
+  res.json({ ...shownGame(game, sim), stats, score: stats.length ? { home: sum(true), away: sum(false) } : null, simulation: sim.point });
 });
 
 gamesRouter.patch('/:code', async (req, res) => {

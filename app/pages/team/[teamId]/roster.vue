@@ -4,7 +4,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Position, Role, Slot } from '@shared/team-rules';
 import { roundPointsInRole, type Market, type MarketFixture, type MarketPlayer, type TeamPlayerView } from '@shared/userteams';
-import CourtLines from '~/components/CourtLines.vue';
 import FormAlert from '~/components/FormAlert.vue';
 import MarketPanel from '~/components/team/MarketPanel.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
@@ -339,7 +338,7 @@ function moveFromCard(to: number) {
 
 <template>
   <div class="mx-auto max-w-[1360px] px-4 md:px-6 pt-2 pb-6">
-    <NuxtLink :to="`/team/${route.params.teamId}`" class="inline-flex items-center gap-1 text-sm text-(--muted) hover:text-(--text) min-h-11">
+    <NuxtLink :to="`/team/${route.params.teamId}`" class="inline-flex items-center gap-1 text-sm uppercase text-(--muted) hover:text-(--text) min-h-11">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Team overview
     </NuxtLink>
     <FormAlert v-if="team.loadError.value" :message="team.loadError.value" />
@@ -421,14 +420,12 @@ function moveFromCard(to: number) {
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4v6h6M4.5 15a8 8 0 1 0 1.9-8.3L4 10" /></svg>
                   </button>
                 </div>
-                <div class="court court-warm rounded-[10px] border border-(--line) sm:flex-1 min-w-0 h-[440px] sm:h-[520px]" :class="{ 'sm:ml-16': readOnly }">
-                  <CourtLines />
-                  <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" class="absolute -translate-x-1/2 -translate-y-1/2" :class="spot">
+                <div class="court-maple sm:flex-1 min-w-0" :class="{ 'sm:ml-16': readOnly }">
+                  <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" :class="spot">
                     <PlayerToken
                       :place="slot"
                       :player="playerOf(slot)"
                       :captain="slot.playerId !== null && slot.playerId === draft.captainPlayerId"
-                      :played="isPlayed(slot)"
                       :movable="movable(slot)"
                       :picked="drag.dragging.value === slot.slot"
                       :target="isTarget(slot)"
@@ -456,7 +453,6 @@ function moveFromCard(to: number) {
                         :place="s"
                         :player="playerOf(s)"
                         :captain="false"
-                        :played="isPlayed(s)"
                         :movable="movable(s)"
                         :picked="drag.dragging.value === s.slot"
                         :target="isTarget(s)"
@@ -476,7 +472,6 @@ function moveFromCard(to: number) {
                         :place="s"
                         :player="playerOf(s)"
                         :captain="false"
-                        :played="false"
                         :movable="false"
                         :picked="false"
                         :target="false"
@@ -500,7 +495,6 @@ function moveFromCard(to: number) {
                         :place="s"
                         :player="playerOf(s)"
                         :captain="false"
-                        :played="isPlayed(s)"
                         :movable="movable(s)"
                         :picked="drag.dragging.value === s.slot"
                         :target="isTarget(s)"

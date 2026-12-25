@@ -7,6 +7,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import FormField from '@/components/FormField.vue';
 import FormMessage from '@/components/FormMessage.vue';
 import LockBadge from '@/components/LockBadge.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import StatLineDialog from '@/components/StatLineDialog.vue';
 import { useSubmit } from '@/composables/useSubmit';
 import { useClubTag } from '@/composables/useTeams';
@@ -91,6 +92,7 @@ const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${clubTag(l
   </nav>
   <p v-if="loadError" class="card p-4 text-sm text-rose-800" role="alert">{{ loadError }}</p>
   <template v-else-if="player">
+    <SimulationNote :simulation="player.simulation">Roster stints, games and averages stop there. The profile can still be changed.</SimulationNote>
     <section class="card flex flex-wrap items-center gap-4 p-5">
       <div class="min-w-0 flex-1 basis-56">
         <h1 class="truncate text-xl font-bold text-slate-900">{{ player.name }}</h1>
@@ -163,7 +165,7 @@ const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${clubTag(l
             </table>
             <p v-if="!player.rosters.length" class="px-5 py-6 text-center text-sm text-slate-600">No roster stints.</p>
           </div>
-          <p class="border-t border-slate-200 px-5 py-3 text-xs text-slate-600">Edit stints on the <RouterLink :to="{ path: '/rosters', query: { search: player.code } }" class="font-medium text-brand-700 hover:underline">Rosters page</RouterLink>.</p>
+          <p class="border-t border-slate-200 px-5 py-3 text-xs text-slate-600">Edit stints on the <RouterLink :to="{ path: '/rosters', query: { search: player.code } }" class="font-medium text-brand-700 hover:underline">Raw rosters page</RouterLink>.</p>
         </section>
 
         <section class="card min-w-0" aria-labelledby="logTitle">
@@ -194,7 +196,7 @@ const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${clubTag(l
                   <td class="td text-right font-semibold">{{ line.valuation }}</td>
                   <td class="td"><LockBadge :locked="line.locked" /></td>
                   <td class="td text-right">
-                    <button type="button" class="icon-btn" :aria-label="`Edit stats for ${opponent(line)} on ${formatShortDate(line.game?.date)}`" @click="editLine(line)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+                    <button v-if="!player.simulation" type="button" class="icon-btn" :aria-label="`Edit stats for ${opponent(line)} on ${formatShortDate(line.game?.date)}`" @click="editLine(line)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
                   </td>
                 </tr>
               </tbody>
@@ -208,7 +210,6 @@ const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${clubTag(l
     <StatLineDialog
       v-model:open="lineOpen"
       :line="editingLine"
-      :game-code="editingLine?.gameCode ?? ''"
       @saved="lineChanged('Stat line saved and locked.')"
       @deleted="lineChanged('Stat line deleted.')"
     />

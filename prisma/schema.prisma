@@ -962,7 +962,7 @@ model InjuryReport {
   status       AvailabilityStatus
   statusText   String             @map("status_text")
   roundText    String?            @map("round_text")
-  /// Admin only: the app shows no injury note.
+  /// Shown in the player app in the injury badge's tooltip (Chris, 2026-12-25).
   comments     String?
   /// The matched game player (null: unmatched, listed on the admin Injuries page).
   playerId     Int?               @map("player_id")

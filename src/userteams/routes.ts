@@ -16,7 +16,7 @@ import { evaluate, isLockedStatus, type Draft, type Evaluation } from '../shared
 import { createTeamSchema, deleteTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, type SaveResult, type TeamRound, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
 import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
 import { buildContext, creditsChange, draftPlayerIds, findOwnTeam, lateJoin, loadPlayers, playedRounds, squadPriceChange, teamSetup, type RoundBase, type UserteamRow } from './state.js';
-import { LATEST_ROUND, latestWithLive, liveTurnTotals, loadOverview, roundWithLive } from './overview.js';
+import { LATEST_ROUND, latestWithLive, liveTurnTotals, loadOverview, roundWithLive, seasonWithLive } from './overview.js';
 import { closedFor, createTeam, deactivateTeam, LOCKED, RuleError, saveTeam } from './save.js';
 
 export const userteamsRouter = Router();
@@ -59,7 +59,7 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
       bank,
       value: tenth(bank + squad),
       saved: t.firstSavedAt !== null,
-      seasonScore: Number(t.seasonScore),
+      seasonScore: seasonWithLive(Number(t.seasonScore), live.get(t.id)),
       globalRank: t.globalRank,
       // The stored Round score covers completed Turns; a live Turn adds its live points (as on the team page).
       roundScore: roundWithLive(round?.score === null || round?.score === undefined ? null : Number(round.score), live.get(t.id)),
@@ -266,6 +266,7 @@ userteamsRouter.get('/:id/scores', async (req, res) => {
     current,
     // The stored Round score covers completed Turns; a live Turn adds its live points (no live rank).
     roundScore: liveTotal === null ? stored : tenth((stored ?? 0) + liveTotal),
+    seasonScore: seasonWithLive(empty.seasonScore, liveTotal),
     roundRank: roundRow?.rank ?? null,
     final: roundRow?.final ?? false,
   };
@@ -312,7 +313,8 @@ userteamsRouter.get('/:id/rounds/:number', async (req, res) => {
     currentRound: settings.currentRound?.number ?? null,
     points: Number(played.score),
     rank: played.rank,
-    tradesUsed: played.tradesUsed,
+    // In the Round the team joined every player and the coach was a buy (as in the builder); stored are only the changes after its first save.
+    tradesUsed: team.joinedRoundId === played.roundId ? lineup.slots.length : played.tradesUsed,
     creditsChange: change,
     slots: lineupScores(lineup, scores).slots.map((s) => {
       const before = earlier.get(s.playerId);

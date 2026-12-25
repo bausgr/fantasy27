@@ -1,9 +1,10 @@
-<!-- The player market, most expensive first: search, position chips, club and max price, then Buy (price; dimmed when he costs too much, and it opens his card) or Sell per row. -->
+<!-- The player market, most expensive first: search, position chips, club and max price, each row with his average and the share of teams that have him (AVG FPT and POP), then Buy (price; dimmed when he costs too much, and it opens his card) or Sell per row. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Market, MarketPlayer, TeamPlayerView } from '@shared/userteams';
 import AvailabilityBar from '~/components/AvailabilityBar.vue';
 import HotBadge from '~/components/team/HotBadge.vue';
+import InjuryBadge from '~/components/team/InjuryBadge.vue';
 import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import { fullName, matchupLabel, shortName } from '~/utils/team';
 
@@ -17,6 +18,9 @@ const search = ref('');
 const club = ref('');
 const maxPrice = ref<number | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
+
+/** Not Ready: the injury badge at the end of his name row. */
+const isHurt = (p: MarketPlayer) => p.position !== 'HC' && p.availabilityStatus !== 'READY';
 
 const priceCeiling = computed(() => Math.ceil(Math.max(0, ...(props.market?.players.map((p) => p.price ?? 0) ?? [0]))));
 const maxShown = computed(() => maxPrice.value ?? priceCeiling.value);
@@ -99,11 +103,15 @@ defineExpose({ focusSearch });
         <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer" @click="emit('open', p)">
           <span class="sr-only">{{ 'Open player card: ' }}</span>
           <PlayerPhoto :url="p.headshotUrl" :crest="p.position === 'HC' ? p.crestUrl : null" :label="p.position" size="md" />
-          <span class="min-w-0">
-            <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate">{{ fullName(p) }}</span><HotBadge v-if="p.hot" small /></span>
-            <!-- A head coach is always available. -->
-            <AvailabilityBar line :status="p.position === 'HC' ? 'READY' : p.availabilityStatus" :label="p.position === 'HC' ? 'Ready' : p.availability" />
-            <span class="block text-xs text-(--muted)">{{ matchupLabel(p.teamTag, market?.fixtures[p.teamCode]) }}</span>
+          <span class="min-w-0 flex-1">
+            <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate text-sm uppercase">{{ fullName(p) }}</span><HotBadge v-if="p.hot" small /><InjuryBadge v-if="isHurt(p)" class="ml-auto shrink-0" :status="p.availabilityStatus" :label="p.availability" :note="p.availabilityNote" /></span>
+            <!-- A head coach is always available. Not Ready: the injury badge already says it. -->
+            <AvailabilityBar line stretch :aria-hidden="isHurt(p) || undefined" :status="p.position === 'HC' ? 'READY' : p.availabilityStatus" :label="p.position === 'HC' ? 'Ready' : p.availability" />
+            <span class="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-(--muted)">
+              <span>{{ matchupLabel(p.teamTag, market?.fixtures[p.teamCode]) }}</span>
+              <span title="Average fantasy points per game"><span aria-hidden="true">AVG<span class="max-sm:hidden"> FPT</span></span><span class="sr-only">Average fantasy points</span> <span class="font-semibold text-(--text) tabular-nums">{{ p.avgScore?.toFixed(1) ?? '–' }}</span></span>
+              <span title="Popularity: the share of teams that have him"><span aria-hidden="true">POP</span><span class="sr-only">Popularity</span> <span class="font-semibold text-(--text) tabular-nums">{{ p.pickedPct }}%</span></span>
+            </span>
           </span>
         </button>
         <button v-if="inTeam.has(p.id)" type="button" :disabled="!canTrade" class="btn btn-ghost !min-h-11 w-20" :aria-label="`Sell ${shortName(p)}`" @click="emit('sell', p)">Sell</button>

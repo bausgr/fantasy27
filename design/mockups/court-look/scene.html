@@ -1,0 +1,132 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000}</style>
+<script type="importmap">{"imports":{"three":"/three/three.module.js"}}</script>
+<script type="module">
+// The 3D half court behind the mockup images (render.mjs takes the pictures). Metres, FIBA measures: x across, z from the baseline towards half court.
+import * as THREE from 'three';
+const PX = 125, X0 = -14, Z0 = -5, W = 28, H = 25; // the floor texture: pixels per metre, area
+const LOOKS = {
+  maple: { wood: [219, 158, 100], vary: 0.095, seam: 0.2, key: '#12475e', apron: '#10303f', line: '#fbfaf5', sky: '#0b1014', key3d: 2.5, fill: 0.95 },
+  night: { wood: [92, 92, 94], vary: 0.14, seam: 0.36, key: '#0f4f68', apron: '#0d1f29', line: '#dff4fd', sky: '#080c10', key3d: 3.0, fill: 0.95 },
+};
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+/** Strip flooring: boards of random length and tone, long wavy grain, thin seams; the paint goes over it and lets the grain through. */
+function floorCanvas(look) {
+  const w = W * PX, h = H * PX, r = rng(27);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  const img = g.createImageData(w, h), d = img.data, strip = 10; // 8 cm boards
+  for (let sx = 0; sx < w; sx += strip) {
+    let y = -Math.floor(r() * 200);
+    while (y < h) {
+      const len = Math.floor((0.5 + r() * 1.7) * PX), end = y + len;
+      const tone = 1 + (r() - 0.5) * 2 * look.vary * (r() < 0.12 ? 1.5 : 0.75), warm = (r() - 0.5) * 9;
+      const cols = Array.from({ length: strip }, () => (r() - 0.5) * 0.09), f = 0.004 + r() * 0.01, ph = r() * 9, amp = 1 + r() * 2.2;
+      for (let yy = Math.max(0, y); yy < Math.min(h, end); yy++) {
+        const wave = Math.sin(yy * f + ph) * amp;
+        for (let k = 0; k < strip && sx + k < w; k++) {
+          const a = k + wave, i0 = Math.floor(a), t = a - i0, m = (n) => cols[((n % strip) + strip) % strip];
+          let v = tone * (1 + m(i0) * (1 - t) + m(i0 + 1) * t + (r() - 0.5) * 0.025);
+          if (k === 0) v *= 1 - look.seam; else if (yy - y < 2) v *= 1 - look.seam * 1.1;
+          const p = (yy * w + sx + k) * 4;
+          d[p] = look.wood[0] * v + warm; d[p + 1] = look.wood[1] * v + warm * 0.5; d[p + 2] = look.wood[2] * v; d[p + 3] = 255;
+        }
+      }
+      y = end;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  g.setTransform(PX, 0, 0, PX, -X0 * PX, -Z0 * PX);
+  const paint = (color, alpha, fn) => { g.globalAlpha = alpha; g.fillStyle = color; g.beginPath(); fn(); g.fill('evenodd'); g.globalAlpha = 1; };
+  paint(look.apron, 0.93, () => { g.rect(X0, Z0, W, H); g.rect(-7.5, 0, 15, 28); });
+  paint(look.key, 0.88, () => g.rect(-2.45, 0, 4.9, 5.8));
+  paint(look.key, 0.88, () => g.arc(0, 14, 1.8, 0, 7));
+  g.strokeStyle = look.line; g.globalAlpha = 0.95; g.lineWidth = 0.06;
+  const line = (fn) => { g.beginPath(); fn(); g.stroke(); };
+  g.lineWidth = 0.08; line(() => g.rect(-7.5, 0, 15, 28)); g.lineWidth = 0.06;
+  line(() => g.rect(-2.45, 0, 4.9, 5.8));
+  line(() => g.arc(0, 5.8, 1.8, 0, Math.PI));
+  const cz = 1.575, a = Math.asin(Math.sqrt(6.75 ** 2 - 6.6 ** 2) / 6.75);
+  line(() => { g.moveTo(-6.6, 0); g.lineTo(-6.6, cz + 6.75 * Math.sin(a)); g.arc(0, cz, 6.75, Math.PI - a, a, true); g.lineTo(6.6, 0); });
+  line(() => { g.moveTo(-1.25, 1.2); g.lineTo(-1.25, cz); g.arc(0, cz, 1.25, Math.PI, 0, true); g.lineTo(1.25, 1.2); });
+  line(() => { g.moveTo(-7.5, 14); g.lineTo(7.5, 14); });
+  line(() => g.arc(0, 14, 1.8, 0, 7));
+  for (const s of [-1, 1]) for (const z of [1.75, 3, 3.85, 4.7]) line(() => { g.moveTo(s * 2.45, z); g.lineTo(s * 2.6, z); });
+  return c;
+}
+
+/** Stanchion, padded base, glass backboard, rim and net. */
+function hoop() {
+  const G = new THREE.Group(), std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...o });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; G.add(m); return m; };
+  const dark = std('#1b2328', { metalness: 0.3 }), white = std('#f4f7f8'), orange = std('#ff5a1f', { roughness: 0.35, emissive: '#7a1f00', emissiveIntensity: 0.5 });
+  add(new THREE.BoxGeometry(1.1, 0.9, 1.5), std('#123f54', { roughness: 0.8 }), 0, 0.45, -2.5);
+  const beam = (a, b, t) => { const v = b.clone().sub(a), m = add(new THREE.BoxGeometry(t, t, v.length()), dark, 0, 0, 0); m.position.copy(a).add(b).multiplyScalar(0.5); m.lookAt(b); };
+  beam(new THREE.Vector3(0, 0.8, -2.6), new THREE.Vector3(0, 3.1, -1.5), 0.24);
+  beam(new THREE.Vector3(0, 3.1, -1.6), new THREE.Vector3(0, 3.3, 1.1), 0.2);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.05, 0.03), new THREE.MeshStandardMaterial({ color: '#cfeefa', transparent: true, opacity: 0.2, roughness: 0.05 }));
+  glass.position.set(0, 3.425, 1.2); G.add(glass);
+  const frame = (w, h, t, y, z) => { add(new THREE.BoxGeometry(w, t, 0.05), white, 0, y + h / 2, z); add(new THREE.BoxGeometry(w, t, 0.05), white, 0, y - h / 2, z); for (const s of [-1, 1]) add(new THREE.BoxGeometry(t, h + t, 0.05), white, (s * w) / 2, y, z); };
+  frame(1.8, 1.05, 0.05, 3.425, 1.2); frame(0.59, 0.45, 0.045, 3.3, 1.22);
+  add(new THREE.BoxGeometry(1.84, 0.1, 0.09), std('#123f54'), 0, 2.88, 1.2);
+  add(new THREE.BoxGeometry(0.16, 0.1, 0.18), orange, 0, 3.03, 1.29);
+  const rim = add(new THREE.TorusGeometry(0.225, 0.017, 12, 48), orange, 0, 3.05, 1.575); rim.rotation.x = Math.PI / 2;
+  const n = 14, rows = [[0.22, 3.04], [0.19, 2.93], [0.155, 2.82], [0.13, 2.72], [0.125, 2.62]], pts = [];
+  const P = (row, i) => { const [r, y] = rows[row], t = ((i + (row % 2) / 2) / n) * Math.PI * 2; return new THREE.Vector3(Math.cos(t) * r, y, 1.575 + Math.sin(t) * r); };
+  for (let row = 0; row < rows.length - 1; row++) for (let i = 0; i < n; i++) { const o = row % 2 ? 1 : -1; pts.push([P(row, i), P(row + 1, i)], [P(row, i), P(row + 1, i + o)]); }
+  const cord = std('#ffffff', { roughness: 0.9 });
+  for (const [a, b] of pts) { const v = b.clone().sub(a), m = add(new THREE.CylinderGeometry(0.006, 0.006, v.length(), 5), cord, 0, 0, 0); m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); }
+  return G;
+}
+
+/** Behind the baseline: an advertising board without text and the stands in the dark, out of focus. */
+function arena() {
+  const G = new THREE.Group(), r = rng(5), c = document.createElement('canvas'); c.width = 2048; c.height = 512;
+  const g = c.getContext('2d'), sky = g.createLinearGradient(0, 0, 0, 512); sky.addColorStop(0, '#05080a'); sky.addColorStop(1, '#141d23'); g.fillStyle = sky; g.fillRect(0, 0, 2048, 512);
+  for (let row = 0; row < 16; row++) for (let i = 0; i < 150; i++) { g.globalAlpha = (0.1 + r() * 0.3) * (0.3 + row / 16); g.fillStyle = ['#8a6f5c', '#54707e', '#c7d3d9', '#39454d', '#7a3f3a'][Math.floor(r() * 5)]; g.beginPath(); g.ellipse(i * 14 + (row % 2) * 7 + r() * 5, 40 + row * 30 + r() * 6, 5, 7, 0, 0, 7); g.fill(); }
+  const soft = document.createElement('canvas'); soft.width = 2048; soft.height = 512; const sg = soft.getContext('2d'); sg.filter = 'blur(3px)'; sg.drawImage(c, 0, 0);
+  const t = new THREE.CanvasTexture(soft); t.colorSpace = THREE.SRGBColorSpace;
+  const stands = new THREE.Mesh(new THREE.PlaneGeometry(44, 11), new THREE.MeshBasicMaterial({ map: t })); stands.position.set(0, 5.6, -8); stands.rotation.x = -0.45; G.add(stands);
+  const b = document.createElement('canvas'); b.width = 1024; b.height = 32; const h = b.getContext('2d'), l = h.createLinearGradient(0, 0, 1024, 0);
+  for (const [s, k] of [[0, '#0b2a38'], [0.25, '#1c7fa3'], [0.5, '#0e3a4d'], [0.75, '#1c7fa3'], [1, '#0b2a38']]) l.addColorStop(s, k); h.fillStyle = l; h.fillRect(0, 0, 1024, 32);
+  const bt = new THREE.CanvasTexture(b); bt.colorSpace = THREE.SRGBColorSpace;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(24, 0.85, 0.15), new THREE.MeshBasicMaterial({ map: bt })); board.position.set(0, 0.43, -4.2); G.add(board);
+  return G;
+}
+
+/** Only the half court, as a thin slab on nothing (`cut`): the page shows around it. */
+const DEPTH = 14.04, SIDE = 7.54;
+const canvases = {};
+function slab(map) {
+  const plane = new THREE.PlaneGeometry(SIDE * 2, DEPTH + 0.04), uv = plane.attributes.uv, G = new THREE.Group();
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (-SIDE + uv.getX(i) * SIDE * 2 - X0) / W, 1 - (-0.04 + (1 - uv.getY(i)) * (DEPTH + 0.04) - Z0) / H);
+  const top = new THREE.Mesh(plane, new THREE.MeshStandardMaterial({ map, color: '#e6e6e6', roughness: 0.42 }));
+  top.rotation.x = -Math.PI / 2; top.position.set(0, 0, DEPTH / 2 - 0.02); top.receiveShadow = true;
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(SIDE * 2, 0.22, DEPTH + 0.04), new THREE.MeshStandardMaterial({ color: '#7d5530', roughness: 0.7 }));
+  edge.position.set(0, -0.115, DEPTH / 2 - 0.02); G.add(top, edge); return G;
+}
+window.shoot = ({ look: name, view, w, h, q = 0.84, cut = false }) => {
+  const look = LOOKS[name], scene = new THREE.Scene(); if (!cut) scene.background = new THREE.Color(look.sky);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: cut });
+  renderer.setSize(w, h, false); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = view.exposure ?? 1;
+  const map = new THREE.CanvasTexture((canvases[name] ??= floorCanvas(look))); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  const floor = cut ? slab(map) : new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshStandardMaterial({ map, roughness: 0.42, metalness: 0, transparent: true, opacity: view.top ? 1 : 0.88 }));
+  if (!cut) { floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, Z0 + H / 2); } floor.receiveShadow = true; scene.add(floor);
+  const basket = hoop(); if (cut) basket.remove(...basket.children.slice(0, 2)); scene.add(basket); if (!view.top && !cut) { const back = arena(), mirrored = back.clone();
+    mirrored.children[0] = mirrored.children[0].clone(); mirrored.scale.y = -1; mirrored.children[0].visible = false; scene.add(back, mirrored); }
+  if (cut) { // the varnish mirrors the board and the rim: faint, over the solid floor
+    const mirror = hoop(); mirror.remove(...mirror.children.slice(0, 3)); mirror.scale.y = -1;
+    mirror.traverse((m) => { if (!m.isMesh) return; m.castShadow = false; m.material = m.material.clone(); Object.assign(m.material, { opacity: m.material.transparent ? 0.03 : 0.13, transparent: true, depthTest: false, side: THREE.DoubleSide }); m.renderOrder = 1; }); scene.add(mirror);
+  } else if (!view.top) { const mirror = hoop(); mirror.scale.y = -1; mirror.traverse((m) => { m.castShadow = false; }); scene.add(mirror); } // the varnish mirrors the basket
+  scene.add(new THREE.HemisphereLight('#eaf6ff', '#3a2f24', look.fill));
+  const key = new THREE.SpotLight('#fff3e0', look.key3d * 130, 0, 0.72, 0.75, 1.9); key.position.set(-3.5, 13, 9); key.target.position.set(0, 0, 5); key.castShadow = true;
+  key.shadow.mapSize.set(4096, 4096); key.shadow.radius = 6; key.shadow.bias = -0.0004; key.shadow.camera.near = 3; key.shadow.camera.far = 30; scene.add(key, key.target);
+  for (const x of [-4.5, 0, 4.5]) { const l = new THREE.PointLight('#eaf7ff', view.top ? 26 : 60, 0, 2); l.position.set(x, 7.5, view.top ? 6 : -3.2); scene.add(l); } // rows of lights behind the basket: the shine on the varnish
+  const cam = new THREE.PerspectiveCamera(view.fov, w / h, 0.1, 100);
+  cam.position.set(...view.pos); if (view.top) cam.up.set(0, 0, -1); cam.lookAt(...view.at);
+  renderer.render(scene, cam);
+  const out = renderer.domElement.toDataURL('image/webp', q); renderer.dispose(); return out;
+};
+window.ready = true;
+</script>

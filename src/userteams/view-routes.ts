@@ -11,6 +11,7 @@ import { NotFound } from '../lib/errors.js';
 import { idParam } from '../lib/http.js';
 import { isAllowedImageUrl } from '../shared/images.js';
 import { teamTag, type TeamView } from '../shared/userteams.js';
+import { seasonWithLive } from './overview.js';
 import { loadPlayers } from './state.js';
 
 export const teamViewRouter = Router();
@@ -77,7 +78,7 @@ teamViewRouter.get('/:id', async (req, res) => {
   const scored = lineupScores(lineup, scores);
   const completed = snapshot.turn.status === 'COMPLETED';
   const view: TeamView = {
-    team: base,
+    team: completed ? base : { ...base, seasonScore: seasonWithLive(base.seasonScore, scored.total) },
     turn: { roundNumber: snapshot.turn.round.number, roundName: snapshot.turn.round.name, number: snapshot.turn.number, live: !completed },
     slots: scored.slots.map((s) => {
       const before = earlier.get(s.playerId);

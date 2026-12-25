@@ -1,5 +1,6 @@
 // /api/engine: the admin's Turn control page. requireAuth + requireAdmin; bodies parsed with Zod.
 //   GET  /turn                     the current Turn: status, live switch, last poll, games, what blocks completion
+//                                  (during a season simulation as it stood then: src/game/sim-view.ts)
 //   POST /live-fetch               fetch the current Turn's live games now (a job)
 //   POST /refetch-final/:gameCode  write one game's final stats again (a job; locked lines keep their edits)
 //   POST /mark-final/:gameCode     a game the API never reports as played → final (its Turn can then move on)
@@ -10,6 +11,7 @@ import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { assertNoSimulation, loadSimView, shownLock, shownTipOff } from '../game/sim-view.js';
 import { startJob } from '../jobs/runner.js';
 import { Conflict, NotFound, parseOrThrow } from '../lib/errors.js';
 import { idParam } from '../lib/http.js';
@@ -60,10 +62,10 @@ engineAdminRouter.get('/turn', async (_req, res) => {
   const settings = await freshSettings();
   const turn = settings?.currentTurn ?? null;
   if (!settings || !turn) {
-    res.json({ settings, status: settings?.status ?? 'TRADES_OPEN', turn: null, games: [], blockers: [], warnings: [], canComplete: false, lastRound: false, lastJob: null, resetAllowed: resetAllowed() });
+    res.json({ settings, status: settings?.status ?? 'TRADES_OPEN', turn: null, games: [], blockers: [], warnings: [], canComplete: false, lastRound: false, lastJob: null, resetAllowed: resetAllowed(), simulation: null });
     return;
   }
-  const [games, lastPolls, later, lastJob] = await Promise.all([
+  const [games, lastPolls, later, lastJob, sim] = await Promise.all([
     prisma.turnGame.findMany({
       where: { turnId: turn.id },
       select: {
@@ -92,20 +94,34 @@ engineAdminRouter.get('/turn', async (_req, res) => {
     prisma.elgLiveGame.groupBy({ by: ['gameCode'], where: { game: { turnGame: { turnId: turn.id } } }, _max: { fetchedAt: true } }),
     prisma.turn.count({ where: { roundId: turn.roundId, number: { gt: turn.number } } }),
     prisma.job.findFirst({ where: { type: 'complete-turn' }, orderBy: { createdAt: 'desc' } }),
+    loadSimView(settings.seasonCode),
   ]);
   const mismatches = await pirMismatches(games.map((g) => g.gameCode));
   const polled = new Map(lastPolls.map((p) => [p.gameCode, p._max.fetchedAt]));
   const status = effectiveStatus(settings);
-  const blockers = await completionBlockers(prisma, turn.id);
+  // During a season simulation the real results are stored already: until Check results the games are still to play
+  // (or live: with their score, nothing final yet).
+  const simulatedAhead = sim.active && status !== 'CHECK_LIVE_SCORES';
+  const blockers =
+    simulatedAhead && games.length > 0
+      ? games.filter((g) => g.outcome === 'PLAYED').map((g) => `${g.gameCode}: no final stats yet.`).sort()
+      : await completionBlockers(prisma, turn.id);
   // A played game without a tip-off time is never fetched live, so the Turn can't reach Check results by itself.
   const warnings = games
     .filter((g) => g.outcome === 'PLAYED' && !g.game.tipOffAt)
     .map((g) => `${g.gameCode}: no tip-off time, so it is never fetched live and the Turn can't move to Check results by itself. Set its tip-off on the game page, or mark it Postponed or Cancelled in Rounds and turns.`);
-  const sorted = [...games].sort((a, b) => (a.game.tipOffAt?.getTime() ?? Infinity) - (b.game.tipOffAt?.getTime() ?? Infinity) || a.gameCode.localeCompare(b.gameCode));
+  const shown = games.map((g) => {
+    const game = { ...g.game, tipOffAt: shownTipOff({ gameCode: g.gameCode, tipOffAt: g.game.tipOffAt }, sim) };
+    if (!simulatedAhead) return { ...g, game };
+    const score = status === 'GAME_LOCKED' ? {} : { homeScore: null, awayScore: null, overtimes: 0 };
+    return { ...g, finalAt: null, statsFinalAt: null, game: { ...game, ...score, gameStatus: null, played: false, statsSyncedAt: null } };
+  });
+  const sorted = shown.sort((a, b) => (a.game.tipOffAt?.getTime() ?? Infinity) - (b.game.tipOffAt?.getTime() ?? Infinity) || a.gameCode.localeCompare(b.gameCode));
+  const shownTurn = { ...turn, lockAt: shownLock(turn, sim) };
   res.json({
-    settings,
+    settings: { ...settings, currentTurn: shownTurn },
     status,
-    turn,
+    turn: shownTurn,
     games: sorted.map((g) => ({
       gameCode: g.gameCode,
       outcome: g.outcome,
@@ -113,7 +129,7 @@ engineAdminRouter.get('/turn', async (_req, res) => {
       finalAt: g.finalAt,
       statsFinalAt: g.statsFinalAt,
       lastPolledAt: polled.get(g.gameCode) ?? null,
-      pirMismatches: mismatches.get(g.gameCode) ?? 0,
+      pirMismatches: simulatedAhead ? 0 : (mismatches.get(g.gameCode) ?? 0),
       ...g.game,
     })),
     blockers,
@@ -123,6 +139,8 @@ engineAdminRouter.get('/turn', async (_req, res) => {
     lastRound: later === 0,
     lastJob,
     resetAllowed: resetAllowed(),
+    /** Where a season simulation in progress stands; null without one. */
+    simulation: sim.active ? { round: settings.currentRound?.name ?? null, turn: turn.number } : null,
   });
 });
 
@@ -235,6 +253,7 @@ const resetBody = z.object({ confirm: z.literal('RESET'), teams: z.enum(TEAMS_MO
 engineAdminRouter.post('/reset', async (req, res) => {
   if (!resetAllowed()) throw new NotFound('Not found.');
   const { teams } = parseOrThrow(resetBody, req.body);
+  await assertNoSimulation('The game can be reset');
   const job = await startJob(prisma, 'reset-season', req.user?.id, async (report) => {
     await report(10, 'Resetting the game to Round 1…');
     const result = await resetSeason(prisma, { teams });

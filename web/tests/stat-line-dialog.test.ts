@@ -44,10 +44,10 @@ const line: StatLine = {
 };
 
 /** Opens the dialog the way pages do: mounted closed, then opened (the form fills on open). */
-async function openDialog(props: { line: StatLine | null; isHome?: boolean }) {
+async function openDialog(props: { line: StatLine }) {
   document.cookie = `csrf_token=${CSRF}; path=/`;
-  const result = render(StatLineDialog, { props: { open: false, gameCode: 'E2026_1', ...props } });
-  await result.rerender({ open: true, gameCode: 'E2026_1', ...props });
+  const result = render(StatLineDialog, { props: { open: false, ...props } });
+  await result.rerender({ open: true, ...props });
   return { ...result, dialog: await screen.findByRole('dialog') };
 }
 
@@ -88,27 +88,5 @@ describe('StatLineDialog', () => {
 
     expect(await within(dialog).findByText('Use minutes:seconds, e.g. 24:05.')).toBeTruthy();
     expect(called).toBe(false);
-  });
-
-  it('posts a new line with the player code and side, and shows server field errors', async () => {
-    let body: Record<string, unknown> | undefined;
-    server.use(
-      http.post(url('/api/stat-lines'), async ({ request }) => {
-        body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json(
-          { error: 'Please check the form.', fields: { fieldGoalsMade2: ['Made is more than attempted.'] } },
-          { status: 400 },
-        );
-      }),
-    );
-    const { dialog } = await openDialog({ line: null, isHome: false });
-    const user = userEvent.setup();
-
-    await user.type(within(dialog).getByLabelText(/Person code/), 'P9');
-    await user.click(within(dialog).getByRole('button', { name: 'Save line' }));
-
-    expect(await within(dialog).findByText('Made is more than attempted.')).toBeTruthy();
-    expect(body).toMatchObject({ gameCode: 'E2026_1', playerCode: 'P9', isHome: false, startFive2: false, timePlayed: 0 });
-    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });

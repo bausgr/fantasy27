@@ -51,7 +51,7 @@ const headStats = computed(() => [
   { label: 'Credits', value: fixed(props.player?.price) },
   { label: 'Avg FPT', value: fixed(card.value?.averages.season) },
   { label: 'Gain', value: signed(card.value?.gain) },
-  { label: 'Picked', value: card.value && card.value.pickedPct !== null ? `${card.value.pickedPct}%` : '–' },
+  { label: 'Popularity', value: card.value ? `${card.value.pickedPct}%` : '–' },
 ]);
 
 /** The longest wait for pictures: a slow or dead image host never keeps the pop-up closed. */
@@ -123,7 +123,7 @@ function openGame(code: string) {
   <dialog ref="dialog" class="player-card" :aria-labelledby="`${uid}-title`" @close="emit('close')" @click.self="dialog?.close()">
     <div v-if="player && (card || error)" ref="body" class="pc-body slab">
       <header ref="head" class="pc-head p-4 sm:p-5 grid gap-3">
-        <div class="flex items-start gap-4">
+        <div class="flex items-start gap-4 uppercase">
           <PlayerPhoto :url="player.headshotUrl" :crest="player.position === 'HC' ? player.crestUrl : null" :label="player.position" size="lg" />
           <div class="min-w-0 flex-1">
             <h2 :id="`${uid}-title`" class="display font-bold text-3xl leading-none"><span class="block font-(family-name:--font-body) text-sm font-normal text-(--muted) leading-tight">{{ displayName(player.firstName) }}</span>{{ ' ' }}{{ shortName(player) }}</h2>
@@ -135,9 +135,9 @@ function openGame(code: string) {
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </div>
-        <dl class="grid grid-cols-4 bg-(--ink)/50">
+        <dl class="grid grid-cols-4 bg-(--ink)/50 uppercase">
           <div v-for="s in headStats" :key="s.label" class="flex flex-col-reverse px-1 py-2 text-center">
-            <dt class="text-xs text-(--muted) mt-1">{{ s.label }}</dt>
+            <dt class="text-xs max-[359px]:text-[0.6875rem] text-(--muted) mt-1">{{ s.label }}</dt>
             <dd class="num text-2xl leading-none">{{ s.value }}</dd>
           </div>
         </dl>

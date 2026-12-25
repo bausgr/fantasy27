@@ -3,11 +3,11 @@ import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client.js';
 import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { loadAdminSim } from '../game/sim-view.js';
 import {
   formError,
   isForeignKeyError,
   isNotFound,
-  isUniqueError,
   listQuery,
   optionalText,
   optionalUrl,
@@ -16,6 +16,7 @@ import {
 } from '../lib/http.js';
 
 export const teamsRouter = Router();
+// No create route: rows come from the EuroLeague API only (src/engine/sync-routes.ts, npm run sync).
 teamsRouter.use(requireAuth, requireAdmin);
 
 const codeParam = z.string().trim().min(1).max(10);
@@ -37,9 +38,6 @@ const teamFields = z.object({
   president: optionalText(),
   phone: optionalText(50),
   crestUrl: optionalUrl(),
-});
-const createSchema = teamFields.extend({
-  code: z.string().trim().toUpperCase().min(2, 'Use 2–10 letters.').max(10).regex(/^[A-Z0-9]+$/, 'Letters and digits only.'),
 });
 const updateSchema = teamFields.partial();
 
@@ -67,7 +65,8 @@ teamsRouter.get('/', async (req, res) => {
     prisma.elgTeam.count({ where }),
     prisma.elgTeam.findMany({ where, orderBy: { name: 'asc' }, skip: (page - 1) * pageSize, take: pageSize }),
   ]);
-  res.json({ items, ...pageInfo(total, page, pageSize) });
+  // Clubs are the same during a season simulation; the page only needs to know that nothing can be fetched.
+  res.json({ items, ...pageInfo(total, page, pageSize), simulation: (await loadAdminSim()).point });
 });
 
 teamsRouter.get('/:code', async (req, res) => {
@@ -78,23 +77,6 @@ teamsRouter.get('/:code', async (req, res) => {
     return;
   }
   res.json(team);
-});
-
-teamsRouter.post('/', async (req, res) => {
-  const body = createSchema.safeParse(req.body);
-  if (!body.success) {
-    res.status(400).json(formError(body.error));
-    return;
-  }
-  try {
-    res.status(201).json(await prisma.elgTeam.create({ data: { ...body.data, locked: true } }));
-  } catch (err) {
-    if (isUniqueError(err)) {
-      res.status(409).json({ error: 'A team with this code already exists.', fields: { code: ['Already in use.'] } });
-      return;
-    }
-    throw err;
-  }
 });
 
 teamsRouter.patch('/:code', async (req, res) => {

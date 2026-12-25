@@ -175,14 +175,30 @@ describe('/api/simulation', () => {
   describe('a run with pauses', () => {
     const progress = { phase: 'OPEN', turnId: 7, round: 3, turn: 1, seed: 27, manual: [{ id: 3, name: 'Bausada1' }], managers: { users: [1], emails: [], passwordFile: null }, departed: [], rounds: [], warnings: [], pricesBefore: null };
     /** The scratch schema holds a paused run. */
-    const pause = () => {
-      db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => (sql.join('').includes('SELECT state') ? [{ state: progress }] : [{ exists: true, fresh: true }]));
+    const pause = (phase = 'OPEN') => {
+      db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => (sql.join('').includes('SELECT state') ? [{ state: { ...progress, phase } }] : [{ exists: true, fresh: true }]));
     };
 
     it('GET: where the run waits, null without one', async () => {
       expect(await (await call('GET', '/api/simulation', 'admin')).json()).toMatchObject({ paused: null });
       pause();
       expect(await (await call('GET', '/api/simulation', 'admin')).json()).toMatchObject({ paused: { round: 3, turn: 1, manual: ['Bausada1'] } });
+    });
+
+    it('GET: the mode it waits in, null when the game is not at that Turn or its teams still have to move', async () => {
+      const at = (status: string, id: number) =>
+        m('gameSettings').findUnique.mockResolvedValue({ seasonCode: 'E2026', status, currentTurnId: id, currentRound: { number: 3 }, currentTurn: { number: 1 } });
+      const paused = async () => ((await (await call('GET', '/api/simulation', 'admin')).json()) as { paused: { status: string | null } }).paused.status;
+      pause();
+      for (const status of ['TRADES_OPEN', 'GAME_LOCKED', 'CHECK_LIVE_SCORES', 'SUBS_OPEN']) {
+        at(status, 7);
+        expect(await paused()).toBe(status);
+      }
+      at('SUBS_OPEN', 8); // completed on Turn control
+      expect(await paused()).toBeNull();
+      at('SUBS_OPEN', 7);
+      pause('MOVES'); // the last step stopped before the simulated teams had moved
+      expect(await paused()).toBeNull();
     });
 
     it('POST /run: straight through by default, with stops when asked', async () => {

@@ -10,9 +10,9 @@ import { simulationRunning, startJob } from '../jobs/runner.js';
 import { effectiveStatus } from '../engine/status.js';
 import { seasonClubs } from '../engine/sync-routes.js';
 import { engineApi } from '../engine/ticker.js';
-import { simulationAllowedHere } from '../sim/guard.js';
 import { scratchExists } from '../sim/liveness.js';
-import { buildGamePlayers, checkNewPlayers, simulatedRoundChanges } from './builders.js';
+import { savedStateExists } from '../sim/world.js';
+import { buildGamePlayers, checkNewPlayers, roundSquadChanges } from './builders.js';
 import { matchInitialValues, MAX_CSV_LENGTH, parseInitialValues } from './csv.js';
 import {
   availabilityStatus,
@@ -21,12 +21,12 @@ import {
   gamePosition,
   num,
   optionalDecimal41,
-  optionalId,
   playerCode,
   teamCode,
 } from './fields.js';
 import { AVAILABILITY_LABEL, AVAILABILITY_VALUE, DEFAULT_COMPETITION } from './rules.js';
 import { loadGameSettings } from './settings-routes.js';
+import { assertNoSimulation, inSimulation, loadAdminSim } from './sim-view.js';
 
 /** /api/game-players: the game's players (price, position, availability) per season. */
 export const gamePlayersRouter = Router();
@@ -68,25 +68,22 @@ const playersQuery = listQuery.extend({
   active: queryBool,
   locked: queryBool,
   noPrice: queryBool,
-  /** Missing prices, "Added in": the players the build added while this Round was current. */
-  addedRound: optionalId,
-  /** Missing prices, "Added during the season": only players a build added during a Round (not the season's first build). */
-  added: queryBool,
   sort: z.enum(Object.keys(SORTS) as [keyof typeof SORTS, ...(keyof typeof SORTS)[]]).default('name'),
 });
 
 gamePlayersRouter.get('/', async (req, res) => {
   const q = parseOrThrow(playersQuery, req.query, 'Invalid filters.');
+  const season = q.season ?? defaultSeason();
+  const sim = await loadAdminSim(season);
   const where: Prisma.PlayerWhereInput = {
     competition: DEFAULT_COMPETITION,
-    seasonCode: q.season ?? defaultSeason(),
+    seasonCode: season,
     teamCode: q.team,
     position: q.position,
     availabilityStatus: q.availability,
     active: q.active,
     locked: q.locked,
     ...(q.noPrice && { price: null }),
-    ...(q.addedRound ? { addedRoundId: q.addedRound } : q.added && { addedRoundId: { not: null } }),
     ...(q.search && {
       OR: [
         { playerCode: { contains: q.search, mode: 'insensitive' } },
@@ -104,11 +101,8 @@ gamePlayersRouter.get('/', async (req, res) => {
       take: q.pageSize,
     }),
   ]);
-  res.json({ items: rows.map(toDto), ...pageInfo(total, q.page, q.pageSize) });
+  res.json({ items: rows.map(toDto), ...pageInfo(total, q.page, q.pageSize), simulation: sim.point });
 });
-
-/** A season simulation is going, paused or stopped halfway (only ever on a local database). */
-const inSimulation = async (): Promise<boolean> => simulationAllowedHere().ok && (await scratchExists(prisma));
 
 /** The Round the simulation stands at (the Missing prices page follows it); null when there is no simulation. */
 gamePlayersRouter.get('/simulated-round', async (_req, res) => {
@@ -127,7 +121,40 @@ gamePlayersRouter.get('/simulated-round/changes', async (_req, res) => {
   if (!currentRound || effectiveStatus({ status, currentTurn }) !== 'TRADES_OPEN') {
     throw new Conflict('You can check for new players only during Trades open, between Rounds.');
   }
-  res.json({ round: currentRound.number, changes: await simulatedRoundChanges(prisma, season, currentRound.number) });
+  const changes = await roundSquadChanges(prisma, season, currentRound.number, true);
+  if (!changes) throw new Conflict("This Round or the one before has no lock time, so their squads can't be compared.");
+  res.json({ round: currentRound.number, changes });
+});
+
+const squadChangesQuery = z.object({ season: seasonCode.optional(), round: z.coerce.number().int().min(1).max(99).optional() });
+
+/**
+ * One Round's squad changes (Missing prices, "EuroLeague team changes"): who joined, left or changed club since the Round before.
+ * `latest` is the newest Round on offer: the current one (the simulated one during a simulation), or another season's
+ * last started Round. `changes` is null when one of the two Rounds has no lock time.
+ */
+gamePlayersRouter.get('/squad-changes', async (req, res) => {
+  const q = parseOrThrow(squadChangesQuery, req.query, 'Invalid Round.');
+  const settings = await loadGameSettings();
+  const season = q.season ?? settings.seasonCode;
+  const gameSeason = season === settings.seasonCode;
+  let latest = gameSeason ? (settings.currentRound?.number ?? null) : null;
+  if (latest === null) {
+    const started = await prisma.round.findFirst({
+      where: { competition: DEFAULT_COMPETITION, seasonCode: season, turns: { some: { lockAt: { lte: new Date() } } } },
+      orderBy: { number: 'desc' },
+      select: { number: true },
+    });
+    latest = started?.number ?? null;
+  }
+  if (latest === null) {
+    res.json({ round: null, latest, changes: null });
+    return;
+  }
+  const round = q.round ?? latest;
+  if (round > latest) throw new NotFound(`The game hasn't reached Round ${round} yet.`);
+  const saved = gameSeason && (await inSimulation()) && (await savedStateExists(prisma));
+  res.json({ round, latest, changes: await roundSquadChanges(prisma, season, round, saved) });
 });
 
 gamePlayersRouter.get('/:id', async (req, res) => {
@@ -245,6 +272,8 @@ gamePlayersRouter.delete('/:id', async (req, res) => {
 /** Starts the "Build game players" job; answers 202 with the job to poll. */
 gamePlayersRouter.post('/build', async (req, res) => {
   const { season } = parseOrThrow(buildBody, req.body);
+  // It would put today's squads over the simulated Round's.
+  await assertNoSimulation('Game players can be built');
   const job = await startJob(prisma, 'build-game-players', req.user?.id, async (report) => {
     // Players the build adds while a Round of this season is current are that Round's new players.
     const settings = await loadGameSettings();

@@ -109,6 +109,51 @@ describe('Turn control', () => {
     expect((screen.getByRole('button', { name: 'Complete Turn' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('in a simulation says so and shows the games as not started, whatever their real tip-off', async () => {
+    signedIn();
+    const upcoming = { finalAt: null, statsFinalAt: null, statsSyncedAt: null, homeScore: null, awayScore: null, played: false, gameStatus: null, tipOffAt: '2026-09-29T18:00:00.000Z' };
+    server.use(
+      http.get(url('/api/engine/turn'), () =>
+        HttpResponse.json(
+          turnData({ status: 'TRADES_OPEN', canComplete: false, simulation: { round: 'Round 1', turn: 1 }, blockers: ['E2026_1: no final stats yet.'], games: [game('E2026_1', upcoming)] }),
+        ),
+      ),
+    );
+    await renderApp('/turn-control');
+
+    expect((await screen.findByText('Simulation:')).closest('p')!.textContent).toContain('showing Round 1, Turn 1 as it stood then');
+    const row = screen.getByRole('link', { name: 'OLY – PAN' }).closest('tr')!;
+    expect(within(row).getByText('Not started')).toBeTruthy();
+    expect(within(row).getByText('—')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Fetch live now' })).toBeNull();
+  });
+
+  it('in a simulation shows Live games as live, without the buttons that ask the EuroLeague', async () => {
+    signedIn();
+    const live = { finalAt: null, statsFinalAt: null, statsSyncedAt: null, played: false, gameStatus: null, tipOffAt: '2026-09-29T18:00:00.000Z' };
+    server.use(
+      http.get(url('/api/engine/turn'), () =>
+        HttpResponse.json(turnData({ status: 'GAME_LOCKED', canComplete: false, simulation: { round: 'Round 1', turn: 1 }, games: [game('E2026_1', live)] })),
+      ),
+    );
+    await renderApp('/turn-control');
+
+    const row = (await screen.findByRole('link', { name: 'OLY – PAN' })).closest('tr')!;
+    expect(within(row).getByText('Live')).toBeTruthy();
+    expect(within(row).getByText('85–80')).toBeTruthy();
+    expect(within(row).queryByRole('button')).toBeNull();
+  });
+
+  it('in a simulation the Turn can still be completed from Check results', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ simulation: { round: 'Round 1', turn: 1 }, games: [game('E2026_1')] }))));
+    await renderApp('/turn-control');
+
+    expect(await screen.findByText('Final stats in')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Re-fetch final stats/ })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Complete Turn' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('completes the Turn after confirmation and reports the new status', async () => {
     signedIn();
     const bodies: unknown[] = [];
@@ -175,6 +220,14 @@ describe('Turn control', () => {
     await renderApp('/turn-control');
     expect(await screen.findByRole('heading', { name: 'Round 16 · Turn 1' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reset to Round 1' })).toBeNull();
+  });
+
+  it('offers no Reset during a simulation, which has one of its own', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ resetAllowed: true, simulation: { round: 'Round 1', turn: 1 } }))));
+    await renderApp('/turn-control');
+    expect(await screen.findByText(/as it stood then/)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /reset the game to Round 1/ })).toBeNull();
   });
 
   it('resets the game to Round 1 only after RESET is typed (testing only)', async () => {
@@ -287,9 +340,9 @@ describe('EuroLeague API page', () => {
     await renderApp('/euroleague-api');
     const user = userEvent.setup();
 
-    const teams = await screen.findByRole('region', { name: 'Teams, players and coaches' });
+    const teams = await screen.findByRole('region', { name: 'Teams' });
     expect(await within(teams).findByText('HTTP 503 from the API')).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Rosters' })).getByText('Never run from the panel.')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Players, coaches and rosters' })).getByText('Never run from the panel.')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Run Schedule and games' }));
     await waitFor(() => expect(started).toEqual(['games']));
@@ -317,44 +370,84 @@ describe('Missing prices page', () => {
     addedRound: { number: 16 },
   });
 
-  it('"Added during the season" lists the added players with their Round, priced ones too; the old link leads here', async () => {
+  it('shows the squad changes of the current Round, of earlier ones from the menu, and takes a missing price; the old link leads here', async () => {
     signedIn();
-    const queries: URLSearchParams[] = [];
+    const none = { added: [], moved: [], left: [], returned: [], coaches: [], positions: [], missingPosition: [], lockedMoved: [], lockedLeft: [], failedClubs: [] };
+    const asked: string[] = [];
     let price: number | null = null;
+    let listLoads = 0;
     server.use(
-      http.get(url('/api/rounds'), () => HttpResponse.json({ season: 'E2026', items: [{ id: 3, name: 'Round 16', turns: [] }], unassigned: [] } as unknown as RoundsResponse)),
-      http.get(url('/api/game-players'), ({ request }) => {
-        const query = new URL(request.url).searchParams;
-        queries.push(query);
-        return HttpResponse.json(page(query.get('added') ? [newPlayer(1, price), newPlayer(2, 7.5)] : [newPlayer(1, price)]));
+      http.get(url('/api/game-players'), () => {
+        listLoads += 1;
+        return HttpResponse.json(page([]));
       }),
-      http.patch(url('/api/game-players/1'), () => {
+      http.get(url('/api/game-players/squad-changes'), ({ request }) => {
+        const round = Number(new URL(request.url).searchParams.get('round') || 4);
+        asked.push(new URL(request.url).search);
+        if (round === 3) return HttpResponse.json({ round, latest: 4, changes: none });
+        if (round === 2) return HttpResponse.json({ error: 'Out of order.' }, { status: 500 });
+        return HttpResponse.json({
+          round,
+          latest: 4,
+          changes: {
+            ...none,
+            added: [
+              { id: 1, playerCode: 'J1', name: 'JOINED, ONE', teamCode: 'BAS', since: '2026-09-30T00:00:00.000Z', initialValue: 8.2, price: 8.4 },
+              { id: 2, playerCode: 'J2', name: 'JOINED, TWO', teamCode: 'OLY', since: '2026-10-01T00:00:00.000Z', initialValue: price, price },
+            ],
+            left: [{ playerCode: 'L1', name: 'GONE, ONE', teamCode: 'BAS', since: '2026-09-29T00:00:00.000Z' }],
+            moved: [{ playerCode: 'M1', name: 'MOVED, ONE', teamCode: 'OLY', fromTeamCode: 'PAN', since: null }],
+            coaches: [{ playerCode: 'C1', name: 'COACH, NEW', teamCode: 'PAN', since: null }],
+          },
+        });
+      }),
+      http.patch(url('/api/game-players/2'), () => {
         price = 6.5;
-        return HttpResponse.json(newPlayer(1, price));
+        return HttpResponse.json(newPlayer(2, price));
       }),
     );
     await renderApp('/new-players');
     const user = userEvent.setup();
-    expect(await screen.findByRole('heading', { name: /^Missing prices · .* 1$/ })).toBeTruthy();
+    const section = await screen.findByRole('region', { name: 'EuroLeague team changes · Round 4' });
     expect(screen.queryByRole('link', { name: 'New players' })).toBeNull();
-    expect(screen.queryByLabelText('Added in')).toBeNull();
+    const row = within(section).getByText('JOINED, ONE').closest('tr')!;
+    for (const cell of ['BAS', '30 Sept 2026', '8.2 cr', '8.4 cr']) expect(within(row).getByRole('cell', { name: cell })).toBeTruthy();
+    expect(section.textContent).toMatch(/2 new players/);
+    expect(section.textContent).toMatch(/1 player left\s*GONE, ONE \(BAS, 29 Sept 2026\)/);
+    expect(section.textContent).toMatch(/1 player changed club\s*MOVED, ONE \(PAN → OLY\)/);
+    expect(section.textContent).toMatch(/1 new head coach\s*COACH, NEW \(PAN\)/);
 
-    await user.click(screen.getByLabelText('Added during the season'));
-    expect(await screen.findByText('7.5 cr')).toBeTruthy();
-    expect(queries.at(-1)!.get('added')).toBe('true');
-    expect(queries.at(-1)!.get('noPrice')).toBeFalsy();
-    expect(within(screen.getByText('NEW, PLAYER2').closest('tr')!).getByRole('cell', { name: 'Round 16' })).toBeTruthy();
+    // A price typed here reloads the section and the list below.
+    const loadsBefore = listLoads;
+    await user.type(within(section).getByLabelText('Price of JOINED, TWO (credits)'), '6.5');
+    await user.click(within(section).getByRole('button', { name: 'Save price' }));
+    expect(await within(section).findAllByText('6.5 cr')).toHaveLength(2);
+    await waitFor(() => expect(listLoads).toBe(loadsBefore + 1));
 
-    await user.selectOptions(screen.getByLabelText('Added in'), await screen.findByRole('option', { name: 'Round 16' }));
-    await waitFor(() => expect(queries.at(-1)!.get('addedRound')).toBe('3'));
+    // Earlier Rounds, down to Round 2; the menu stays when one can't be loaded.
+    const menu = within(section).getByLabelText('Round');
+    expect(within(menu).getAllByRole('option').map((o) => o.textContent)).toEqual(['Round 4 (latest)', 'Round 3', 'Round 2']);
+    await user.selectOptions(menu, '3');
+    expect(await screen.findByText('No changes: the squads are the same as in Round 2.')).toBeTruthy();
+    expect(asked.at(-1)).toMatch(/season=E2026.*round=3/);
+    await user.selectOptions(menu, '2');
+    expect(await screen.findByText('Out of order.')).toBeTruthy();
+    await user.selectOptions(within(screen.getByRole('region', { name: 'EuroLeague team changes' })).getByLabelText('Round'), '3');
+    expect(await screen.findByText('No changes: the squads are the same as in Round 2.')).toBeTruthy();
+  });
 
-    await user.type(screen.getByLabelText('Price of NEW, PLAYER1 (credits)'), '6.5');
-    await user.click(screen.getByRole('button', { name: 'Save price' }));
-    expect(await screen.findByText('6.5 cr')).toBeTruthy();
-
-    await user.click(screen.getByLabelText('Added during the season'));
-    await waitFor(() => expect(queries.at(-1)!.get('noPrice')).toBe('true'));
-    expect(queries.at(-1)!.get('addedRound')).toBeFalsy();
+  it.each([
+    [{ round: null, latest: null, changes: null }, "The season's first Round hasn't started yet."],
+    [{ round: 1, latest: 1, changes: { added: [], moved: [], left: [], coaches: [] } }, 'Round 1 is the start of the season: there is no earlier Round to compare with.'],
+    [{ round: 5, latest: 5, changes: null }, "Round 5 or the Round before has no lock time yet, so their squads can't be compared."],
+  ])('says why there are no squad changes to show (%#)', async (answer, text) => {
+    signedIn();
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page([]))),
+      http.get(url('/api/game-players/squad-changes'), () => HttpResponse.json(answer)),
+    );
+    await renderApp('/missing-prices');
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 
   it('Missing prices lists every unpriced game player, filters them, and a saved price takes the row off', async () => {
@@ -381,7 +474,6 @@ describe('Missing prices page', () => {
     const first = queries[0]!;
     expect(first.get('noPrice')).toBe('true');
     expect(first.get('active')).toBe('true');
-    expect(first.has('added')).toBe(false);
     expect(screen.getByRole('heading', { name: /Missing prices .* 2$/ })).toBeTruthy();
 
     await user.selectOptions(screen.getByLabelText('Position'), 'C');

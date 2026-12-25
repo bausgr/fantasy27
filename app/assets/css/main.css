@@ -76,6 +76,11 @@ body {
 .hero-scene-ready { opacity: 1; }
 .hero-scene canvas { display: block; width: 100%; height: 100%; }
 .hero-scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(16, 18, 20, 0) 20%, rgba(16, 18, 20, 0.3) 45%, rgba(16, 18, 20, 0.8)); }
+/* Every title of Home's hero has this size (countdown, TBC, Live games, Check results, "Your team"): the longest one, "Final scores being checked", fits on one line from 320px. */
+.hero-title { font-size: 1.25rem; line-height: 1; }
+@media (min-width: 375px) { .hero-title { font-size: 1.5rem; } }
+@media (min-width: 640px) { .hero-title { font-size: 2.25rem; } }
+@media (min-width: 1536px) { .hero-title { font-size: 3rem; } }
 .hero-scene-ready ~ * .hero-text { position: relative; isolation: isolate; }
 .hero-scene-ready ~ * .hero-text::before { content: ''; position: absolute; z-index: -1; inset: -18px 0 -10px -30px; max-width: 42rem; background: rgba(16, 18, 20, 0.58); filter: blur(18px); pointer-events: none; }
 .hero-scene-ready ~ * :is(h1, h2, .hero-text p) { text-shadow: 0 0 3px rgba(16, 18, 20, 0.85), 0 0 10px rgba(16, 18, 20, 0.7); }
@@ -85,29 +90,59 @@ body {
 .hero-pause:hover { background: var(--panel-2); }
 @media (min-width: 768px) { .hero-pause { bottom: 10px; } }
 
-/* Team pages: a brighter grey court (use with .court). */
+/* The team overview's header: a brighter grey court (use with .court). */
 .court-warm {
   background:
     radial-gradient(ellipse at 50% 45%, rgba(190, 235, 255, 0.12), transparent 65%),
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 48px),
     linear-gradient(180deg, #4a535b, #2e343a);
 }
+/* The team's court: a 3D maple half court as a picture with nothing around it (rendered by design/mockups/court-look/render.mjs), scaled
+   with the box's height, so the lines keep their distance from the middle at every width; a narrow box cuts the near corners. */
+.court-maple { position: relative; overflow: hidden; container-type: size; height: 460px; background: url('~/assets/court/maple.webp') 50% 0 / auto 100% no-repeat; --edge: 3.1rem; }
+@media (min-width: 640px) { .court-maple { height: 480px; --edge: 3.8rem; } }
+/* Where the starters stand (courtSpotsOf): centers just inside the baseline, forwards on the three-point line (the outer ones higher and
+   wide), guards close together below it. A token is 24% of the court high, so in a full middle column nobody can move up.
+   --x: the distance from the middle, in the court's height (cqh) like the picture. --edge keeps a token inside a narrow court. */
+.spot { position: absolute; left: 50%; translate: -50% -50%; isolation: isolate; }
+.spot::after { content: ''; position: absolute; z-index: -1; inset: auto 3% -8px; height: 16px; border-radius: 50%; background: rgba(0, 0, 0, 0.5); filter: blur(6px); }
+.spot-c { top: 33%; --x: 17cqh; }
+.spot-f { top: 59%; --x: 36.5cqh; }
+.spot-f:is(.spot-left, .spot-right) { top: 53%; }
+.spot-g { top: 82%; --x: 22cqh; }
+.court-maple:has(.spot-f:not(.spot-left, .spot-right)) .spot-g:not(.spot-left, .spot-right) { top: 85.5%; }
+.spot-left { left: max(var(--edge), 50% - var(--x)); }
+.spot-right { left: min(100% - var(--edge), 50% + var(--x)); }
+/* Two centers and two forwards: next to each other where there is room, else the forwards stay lower, clear of the centers' cards. */
+@container (max-width: 479.98px) {
+  .court-maple:has(.spot-c.spot-left) .spot-f:is(.spot-left, .spot-right) { top: 59%; }
+}
+@container (min-width: 480px) {
+  .spot-c { --x: 18cqh; }
+  .court-maple:has(.spot-f.spot-left) .spot-c { --x: 12.2cqh; }
+  .spot-f:is(.spot-left, .spot-right) { top: 52%; }
+  .spot-g { top: 81%; --x: 25cqh; }
+}
+/* On light wood: a dark disc in an empty slot, and a dark edge behind the ice-blue focus and drop outlines. */
+.court-maple .token-empty { background: rgba(16, 18, 20, 0.8); border-color: var(--muted); color: var(--text); }
+.court-maple .token-plate { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }
+.court-maple :focus-visible, .court-maple .token-target, .court-maple .token-picked { box-shadow: 0 0 0 7px rgba(16, 18, 20, 0.8); }
+.court-maple .token-target, .court-maple .token-picked { border-radius: 8px; }
 /* The builder's 6th man, coach and bench slots: rows as high as a full token, so an empty slot moves nothing. */
-.reserve-grid { display: grid; grid-auto-rows: minmax(9rem, auto); gap: 2.25rem 1.5rem; }
+.reserve-grid { display: grid; grid-auto-rows: minmax(7rem, auto); gap: 2.25rem 1.5rem; }
 @media (min-width: 1536px) { .reserve-grid { column-gap: 2.5rem; } }
 /* 6th man and coach: room between their two panels (side by side on a phone). */
 .reserve-grid:not(.pale-slot) { column-gap: 2.25rem; }
-.reserve-grid .token-plate { background: var(--panel-2); }
-.reserve-grid > li { position: relative; display: grid; place-items: center; min-width: 112px; }
-@media (min-width: 640px) { .reserve-grid > li { min-width: 142px; } }
+.reserve-grid > li { position: relative; display: grid; place-items: center; min-width: 92px; }
+@media (min-width: 640px) { .reserve-grid { grid-auto-rows: minmax(7.2rem, auto); } .reserve-grid > li { min-width: 112px; } }
 /* A pale panel behind the 6th man, one behind the coach, and one behind all four bench players, a little larger than the slots (no layout change). */
 .pale-slot { position: relative; isolation: isolate; }
 .pale-slot::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 10px; background: rgba(230, 242, 248, 0.11); }
 /* The coach: a little darker. */
 .pale-slot-dim::before { background: rgba(230, 242, 248, 0.06); }
 /* The lower part of a name plate (price and next game, or points): the colours reversed, dark on light; the same height on every plate. */
-.token-details { --text: var(--ink); --muted: var(--muted-on-light); --line: #c0c8ce; background: #eff2f4; color: var(--text); height: 2.75rem; }
-.token-score { font-weight: 400; font-style: normal; }
+.token-details { --text: var(--ink); --muted: var(--muted-on-light); --line: #c0c8ce; background: #eff2f4; color: var(--text); height: 2rem; }
+.token-score { font-weight: 700; font-style: normal; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
@@ -180,6 +215,14 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 .avail-stretch .avail-track { flex: 1 1 auto; width: auto; height: 3px; }
 .avail-mirror .avail-fill { inset: 0 0 0 auto; }
 .avail-label { font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+/* The tooltip of the injury badge (InjuryBadge.vue), with an arrow to the badge. */
+.badge-tip .avail-track { background: var(--ink); }
+.badge-tip-arrow { position: absolute; bottom: -5px; width: 8px; height: 8px; margin-left: -4px; rotate: 45deg; background: var(--panel-2); border: solid var(--line); border-width: 0 1px 1px 0; }
+.badge-tip.below .badge-tip-arrow { bottom: auto; top: -5px; border-width: 1px 0 0 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .badge-tip { animation: badge-tip-in 140ms ease-out both; }
+  @keyframes badge-tip-in { from { transform: translateY(4px); opacity: 0; } }
+}
 @media (prefers-reduced-motion: no-preference) {
   .tick { animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both; }
   @keyframes tick-in { from { transform: translateY(40%); opacity: 0; } }
@@ -193,11 +236,22 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
   .team-box:focus-visible .team-box-arrow { animation: arrow-glide 700ms ease-in-out infinite alternate; }
   @media (hover: hover) { .team-box:hover .team-box-arrow { animation: arrow-glide 700ms ease-in-out infinite alternate; } }
   @keyframes arrow-glide { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
-  /* Phase 6: only the status-strip dot pulses (one animated element per view): it grows and brightens, then shrinks and fades. */
+  /* The dot of the status strip and of the "Live games" labels on the team pages: it grows and brightens, then shrinks and fades. */
   .live-dot.pulse { animation: live-pulse 1.8s cubic-bezier(.45,0,.55,1) infinite; }
   @keyframes live-pulse {
     0%, 100% { transform: scale(0.7); opacity: 0.45; box-shadow: 0 0 0 0 rgba(255, 92, 92, 0); }
     50% { transform: scale(1.15); opacity: 1; box-shadow: 0 0 0 5px rgba(255, 92, 92, 0.28), 0 0 14px 2px rgba(255, 92, 92, 0.55); }
+  }
+  /* The big dot of "Live games on" (home) sends out two rings that travel out and come back (Chris, 2026-12-25). */
+  .live-dot.signal { position: relative; }
+  .live-dot.signal::before, .live-dot.signal::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #ff5c5c; pointer-events: none;
+    animation: live-signal 1.6s ease-in-out infinite alternate;
+  }
+  .live-dot.signal::after { animation-delay: 0.5s; }
+  @keyframes live-signal {
+    from { transform: scale(1); opacity: 0.9; }
+    to { transform: scale(2.2); opacity: 0; }
   }
 }
 

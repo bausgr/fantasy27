@@ -161,8 +161,8 @@ describe('Season simulation', () => {
   });
 
   describe('a run with pauses', () => {
-    const paused = { round: 1, turn: 2, manual: ['Bausada1'] };
-    const running = job({ status: 'RUNNING', progress: 10, message: 'Round 1 Turn 2: live games (20 seconds).', result: null });
+    const paused: NonNullable<SimulationState['paused']> = { round: 1, turn: 2, status: 'SUBS_OPEN', manual: ['Bausada1'] };
+    const running = job({ status: 'RUNNING', progress: 20, message: 'Round 1 Turn 2: locking the teams…', result: null });
 
     it('goes straight through unless the admin asks for the stops', async () => {
       page();
@@ -176,14 +176,14 @@ describe('Season simulation', () => {
       );
       const user = userEvent.setup();
       await renderApp('/simulation');
-      const box = (await screen.findByRole('checkbox', { name: /Stop at every open phase/ })) as HTMLInputElement;
+      const box = (await screen.findByRole('checkbox', { name: /Stop at every game mode/ })) as HTMLInputElement;
       expect(box.checked).toBe(false);
       expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'End simulation' })).toBeNull();
       await user.click(box);
       await user.click(screen.getByRole('button', { name: 'Run simulation' }));
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByText(/stops at every open phase until you continue/)).toBeTruthy();
+      expect(within(dialog).getByText(/stops at every game mode until you continue/)).toBeTruthy();
       await user.click(within(dialog).getByRole('button', { name: 'Run simulation' }));
       await waitFor(() => expect(body).toEqual({ manualTeamIds: [3, 4], pauses: true, restart: false }));
     });
@@ -197,13 +197,37 @@ describe('Season simulation', () => {
       );
       const user = userEvent.setup();
       await renderApp('/simulation');
-      expect(await screen.findByRole('heading', { name: 'Paused at Round 1 Turn 2' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Paused at Round 1 Turn 2 · Substitutions open' })).toBeTruthy();
       expect(screen.getByText(/Save Bausada1 in the app, then continue/)).toBeTruthy();
+      expect(screen.getByText(/every other team make its (trades and )?swaps, then locks all teams/)).toBeTruthy();
       expect(screen.getByRole('table', { name: /The run so far/ })).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Continue' }));
-      expect(await screen.findByText('Round 1 Turn 2: live games (20 seconds).')).toBeTruthy();
+      expect(await screen.findByText('Round 1 Turn 2: locking the teams…')).toBeTruthy();
       expect(posted).toBe(1);
       expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    });
+
+    it.each([
+      ['GAME_LOCKED', 'Live games', /Teams are locked.*Continue ends the games and shows Check results/],
+      ['CHECK_LIVE_SCORES', 'Check results', /Teams are locked\. Continue evaluates players and teams, updates the rankings and opens the next mode/],
+    ] as const)('says in %s that teams are locked and what Continue does', async (status, label, text) => {
+      page({ paused: { ...paused, status } });
+      const user = userEvent.setup();
+      await renderApp('/simulation');
+      expect(await screen.findByRole('heading', { name: `Paused at Round 1 Turn 2 · ${label}` })).toBeTruthy();
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(screen.getByText(/waits here as long as you like/)).toBeTruthy();
+      expect(screen.queryByText(/Save Bausada1/)).toBeNull();
+      expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(false);
+      await user.click(screen.getByRole('button', { name: 'End simulation' }));
+      expect(within(await screen.findByRole('dialog')).getByText(/The Turn stays locked/)).toBeTruthy();
+    });
+
+    it('says so when the last step did not finish or the Turn was completed elsewhere', async () => {
+      page({ paused: { ...paused, status: null } });
+      await renderApp('/simulation');
+      expect(await screen.findByRole('heading', { name: 'Paused at Round 1 Turn 2' })).toBeTruthy();
+      expect(screen.getByText(/Continue picks the run up from where the game is/)).toBeTruthy();
     });
 
     it('shows why it could not continue', async () => {

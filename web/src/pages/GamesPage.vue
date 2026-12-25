@@ -1,27 +1,19 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { api } from '@/api/client';
 import type { Game } from '@/api/types';
-import FormMessage from '@/components/FormMessage.vue';
-import GameFormFields from '@/components/GameFormFields.vue';
+import FetchButton from '@/components/FetchButton.vue';
 import LoadState from '@/components/LoadState.vue';
 import LockBadge from '@/components/LockBadge.vue';
-import ModalDialog from '@/components/ModalDialog.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
-import { useSubmit } from '@/composables/useSubmit';
 import { useClubTag, useTeams } from '@/composables/useTeams';
-import { formatDate, seasonLabel } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import { formatTipOff } from '@/lib/game';
-import { gameBody, gameForm } from '@/lib/game-form';
 import { useSeasonStore } from '@/stores/season';
-import { useToastStore } from '@/stores/toast';
 
 const season = useSeasonStore();
-const router = useRouter();
-const toast = useToastStore();
 const teams = useTeams();
 const clubTag = useClubTag();
 
@@ -30,31 +22,13 @@ const team = ref('');
 const played = ref('');
 const locked = ref('');
 const debouncedSearch = useDebounced(search);
-const { data, loading, error, page } = useList<Game>('/api/games', () => ({
+const { data, loading, error, page, reload } = useList<Game>('/api/games', () => ({
   season: season.current,
   search: debouncedSearch.value,
   team: team.value,
   played: played.value,
   locked: locked.value,
 }));
-
-const formOpen = ref(false);
-const form = ref(gameForm(null));
-const save = useSubmit();
-function openForm() {
-  form.value = gameForm(null);
-  save.reset();
-  formOpen.value = true;
-}
-async function submit() {
-  const name = (code: string) => teams.value.find((t) => t.code === code)?.name ?? code;
-  const body = { ...gameBody(form.value), seasonCode: season.current, homeTeam: name(form.value.homeCode), awayTeam: name(form.value.awayCode) };
-  const result = await save.run(() => api<Game>('/api/games', { method: 'POST', body }));
-  if (!result.ok) return;
-  formOpen.value = false;
-  toast.show(`Game ${result.value.gameCode} added.`);
-  await router.push(`/games/${result.value.gameCode}`);
-}
 
 /** Stored score (v2 games list) first, else the sum of the players' points. */
 function scoreOf(game: Game): { home: number; away: number } | null {
@@ -69,7 +43,8 @@ const winner = (game: Game, home: boolean) => {
 </script>
 
 <template>
-  <h1 class="sr-only">Games</h1>
+  <h1 class="sr-only">Raw games</h1>
+  <SimulationNote :simulation="data?.simulation">Tip-offs are the real ones. Games can be changed again once the simulation has ended.</SimulationNote>
   <section class="card min-w-0">
     <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
       <div class="sm:col-span-2">
@@ -99,9 +74,14 @@ const winner = (game: Game, home: boolean) => {
           <option value="false">Synced</option>
         </select>
       </div>
-      <div class="flex justify-end sm:col-span-2 lg:col-span-5">
-        <button type="button" class="btn-primary" @click="openForm"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add game</button>
-      </div>
+      <FetchButton
+        class="sm:col-span-2 lg:col-span-5"
+        part="games"
+        label="Games"
+        hint="The schedule, tip-offs, scores and overtimes of the game's season. Edited (locked) rows are kept."
+        :disabled="Boolean(data?.simulation)"
+        @fetched="reload"
+      />
     </div>
     <div class="relative overflow-x-auto">
       <table class="num w-full text-sm">
@@ -141,12 +121,4 @@ const winner = (game: Game, home: boolean) => {
     </div>
     <PaginationBar v-if="data" v-model="page" :pages="data.pages" :total="data.total" label="games" />
   </section>
-
-  <ModalDialog v-model:open="formOpen" size="lg" :title="`Add game · ${seasonLabel(season.current)}`" description="Games added here are locked; the sync never overwrites them." @submit="submit">
-    <FormMessage :message="save.message.value" />
-    <GameFormFields v-model="form" :errors="save.errors.value" :creating="true" :teams="teams" />
-    <template #actions>
-      <button type="submit" class="btn-primary" :disabled="save.saving.value">Add game</button>
-    </template>
-  </ModalDialog>
 </template>
