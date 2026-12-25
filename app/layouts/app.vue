@@ -23,7 +23,7 @@ const mounted = ref(false);
 onMounted(() => (mounted.value = true));
 const user = computed(() => (mounted.value ? session.user : null));
 const checked = computed(() => mounted.value && session.checked);
-// The nav lists the player's teams: load them once signed in, forget them on sign-out.
+// Several pages show the player's teams: load them once signed in, forget them on sign-out.
 watch(
   () => session.user?.id,
   (id) => (id ? void userteams.load() : userteams.clear()),
@@ -49,7 +49,7 @@ async function signOut() {
   <aside class="sidebar hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 border-r border-(--line)" aria-label="Sidebar">
     <div class="h-16 flex items-center px-4 border-b border-(--line)"><AppLogo /></div>
     <nav aria-label="Main" class="flex-1 overflow-y-auto py-3">
-      <MainNav :current="route.path" :signed-in="!!user" />
+      <MainNav :current="route.path" />
     </nav>
     <UserBlock :user="user" :checked="checked" @sign-out="signOut" />
   </aside>
