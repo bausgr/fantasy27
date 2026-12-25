@@ -123,6 +123,11 @@ body {
   .spot-f:is(.spot-left, .spot-right) { top: 52%; }
   .spot-g { top: 81%; --x: 25cqh; }
 }
+/* The court tools: a straight column, the first button level with the court's top left corner (at 20% of its 480px), and the last one just clear
+   of the slanting sideline. */
+@media (min-width: 640px) {
+  .court-tools { position: absolute; z-index: 10; top: 95px; right: calc(50% + 251px); flex-direction: column; }
+}
 /* On light wood: a dark disc in an empty slot, and a dark edge behind the ice-blue focus and drop outlines. */
 .court-maple .token-empty { background: rgba(16, 18, 20, 0.8); border-color: var(--muted); color: var(--text); }
 .court-maple .token-plate { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45); }

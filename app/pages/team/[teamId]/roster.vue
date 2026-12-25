@@ -347,7 +347,7 @@ function moveFromCard(to: number) {
       <!-- From xl up the player list is its own column beside everything else, as high as the window. -->
       <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_25rem]">
         <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-3 mb-4 sm:pl-16">
+          <div class="flex flex-wrap items-center gap-3 mb-4">
             <h1 class="display font-bold text-4xl leading-none">{{ state.team.name }}</h1>
             <!-- Always there, so a message never moves the court (on a phone: its own line under the buttons). -->
             <p class="order-last sm:order-none w-full sm:w-auto sm:flex-1 sm:min-w-40 min-h-5 text-sm font-semibold sm:text-right" aria-hidden="true">{{ message }}</p>
@@ -364,7 +364,7 @@ function moveFromCard(to: number) {
               {{ team.saving.value ? 'Saving…' : 'Save team' }}
             </button>
           </div>
-          <p v-if="team.canEdit.value && noRound" id="save-hint" class="text-sm text-(--muted) -mt-2 mb-4 sm:pl-16">Teams can be saved once the game has a current Round.</p>
+          <p v-if="team.canEdit.value && noRound" id="save-hint" class="text-sm text-(--muted) -mt-2 mb-4">Teams can be saved once the game has a current Round.</p>
           <p v-else-if="team.canEdit.value && incomplete" id="save-hint" class="sr-only">Pick 10 players, a head coach and a captain to save.</p>
 
           <div class="grid gap-3 mb-4">
@@ -382,137 +382,139 @@ function moveFromCard(to: number) {
           </div>
 
           <p class="sr-only" aria-live="polite">{{ message || quietText }}</p>
-          <!-- pl-16: from the left edge of the court (past the toolbar and its gap). -->
-          <TeamStatusCards :state="state" :status="status" :evaluation="evaluation" :value="value" :filled="inTeam.size" :round-score="roundScore" class="mb-4 sm:pl-16" />
+          <!-- The boxes are right above the basket, in the middle. pl-10: room for the court tools where the column is narrow (the player list beside it). -->
+          <div class="xl:max-[1360px]:pl-10">
+            <TeamStatusCards :state="state" :status="status" :evaluation="evaluation" :value="value" :filled="inTeam.size" :round-score="roundScore" class="mb-4" />
 
-          <section aria-labelledby="squad-h" class="min-w-0">
-            <h2 id="squad-h" class="sr-only">Starting five</h2>
-            <div class="drag-zone" :class="{ dragging: drag.dragging.value !== null }" @pointerdown="drag.down" @click.capture="drag.click">
-              <div class="flex flex-col sm:flex-row gap-2">
-                <!-- Gone while the team is read-only (Live games, Check results); the court keeps its place (ml-16). -->
-                <div v-if="!readOnly" class="flex sm:flex-col gap-1 shrink-0" role="toolbar" aria-label="Court tools">
-                  <ToolbarMenu
-                    label="Captain"
-                    title="Choose your captain from the starting five"
-                    text="CAP"
-                    wide
-                    :items="captainItems"
-                    :value="String(draft.captainPlayerId ?? '')"
-                    :disabled="!team.canEdit.value || !captainItems.length"
-                    @change="pickCaptain"
-                  />
-                  <ToolbarMenu
-                    label="Formation"
-                    title="Formation (guards-forwards-centers)"
-                    :items="formationItems"
-                    :value="evaluation.formation ?? ''"
-                    :disabled="!team.canEdit.value"
-                    @change="changeFormation"
-                  />
-                  <button
-                    type="button"
-                    class="chip rounded-r-[10px] w-14 !min-h-14 grid place-items-center disabled:opacity-50"
-                    :disabled="!team.canReset.value"
-                    :aria-label="RESET_TEXT[resetMode].label"
-                    :title="RESET_TEXT[resetMode].title"
-                    @click="resetDialog?.open()"
-                  >
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4v6h6M4.5 15a8 8 0 1 0 1.9-8.3L4 10" /></svg>
-                  </button>
-                </div>
-                <div class="court-maple sm:flex-1 min-w-0" :class="{ 'sm:ml-16': readOnly }">
-                  <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" :class="spot">
-                    <PlayerToken
-                      :place="slot"
-                      :player="playerOf(slot)"
-                      :captain="slot.playerId !== null && slot.playerId === draft.captainPlayerId"
-                      :movable="movable(slot)"
-                      :picked="drag.dragging.value === slot.slot"
-                      :target="isTarget(slot)"
-                      :over="isOver(slot)"
-                      :can-trade="team.canTrade.value"
-                      :fixtures="fixturesOf(slot)"
-                      :score="scoreOf(slot)"
-                      compact
-                      @open="cardPlayer = $event"
-                      @sell="sell"
-                      @find="findPlayer"
+            <section aria-labelledby="squad-h" class="min-w-0">
+              <h2 id="squad-h" class="sr-only">Starting five</h2>
+              <div class="drag-zone" :class="{ dragging: drag.dragging.value !== null }" @pointerdown="drag.down" @click.capture="drag.click">
+                <div class="relative flex flex-col gap-2">
+                  <!-- Beside the court's top left corner, on a phone above the court. Gone while the team is read-only (Live games, Check results). -->
+                  <div v-if="!readOnly" class="court-tools flex gap-1" role="toolbar" aria-label="Court tools">
+                    <ToolbarMenu
+                      label="Captain"
+                      title="Choose your captain from the starting five"
+                      text="CAP"
+                      wide
+                      :items="captainItems"
+                      :value="String(draft.captainPlayerId ?? '')"
+                      :disabled="!team.canEdit.value || !captainItems.length"
+                      @change="pickCaptain"
                     />
+                    <ToolbarMenu
+                      label="Formation"
+                      title="Formation (guards-forwards-centers)"
+                      :items="formationItems"
+                      :value="evaluation.formation ?? ''"
+                      :disabled="!team.canEdit.value"
+                      @change="changeFormation"
+                    />
+                    <button
+                      type="button"
+                      class="chip rounded-[10px] w-14 !min-h-14 grid place-items-center disabled:opacity-50"
+                      :disabled="!team.canReset.value"
+                      :aria-label="RESET_TEXT[resetMode].label"
+                      :title="RESET_TEXT[resetMode].title"
+                      @click="resetDialog?.open()"
+                    >
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 4v6h6M4.5 15a8 8 0 1 0 1.9-8.3L4 10" /></svg>
+                    </button>
+                  </div>
+                  <div class="court-maple">
+                    <div v-for="{ slot, spot } in courtSpots" :key="slot.slot" :class="spot">
+                      <PlayerToken
+                        :place="slot"
+                        :player="playerOf(slot)"
+                        :captain="slot.playerId !== null && slot.playerId === draft.captainPlayerId"
+                        :movable="movable(slot)"
+                        :picked="drag.dragging.value === slot.slot"
+                        :target="isTarget(slot)"
+                        :over="isOver(slot)"
+                        :can-trade="team.canTrade.value"
+                        :fixtures="fixturesOf(slot)"
+                        :score="scoreOf(slot)"
+                        compact
+                        @open="cardPlayer = $event"
+                        @sell="sell"
+                        @find="findPlayer"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- The court's own tokens, so every slot looks the same (the plates a little lighter, to show on the dark page). Two rows: 6th man over the coach, a gap, then the bench 2x2 (on a phone the bench goes below). -->
+                <div class="mt-4 grid justify-center gap-x-10 lg:gap-x-16 xl:gap-x-9 2xl:gap-x-20 gap-y-8 sm:grid-cols-[auto_auto]">
+                  <div>
+                    <h3 class="display font-bold text-lg leading-tight mb-5 uppercase text-center">6th <span class="sr-only">man &amp; coach</span> <span class="text-sm font-semibold text-(--muted)">(100% FPT)</span></h3>
+                    <ul class="reserve-grid grid-cols-2 sm:grid-cols-1">
+                      <li v-for="s in ofRole('SIXTH')" :key="s.slot" class="pale-slot">
+                        <span class="sr-only">6th man</span>
+                        <PlayerToken
+                          :place="s"
+                          :player="playerOf(s)"
+                          :captain="false"
+                          :movable="movable(s)"
+                          :picked="drag.dragging.value === s.slot"
+                          :target="isTarget(s)"
+                          :over="isOver(s)"
+                          :can-trade="team.canTrade.value"
+                          :fixtures="fixturesOf(s)"
+                          :score="scoreOf(s)"
+                          compact
+                          @open="cardPlayer = $event"
+                          @sell="sell"
+                          @find="findPlayer"
+                        />
+                      </li>
+                      <li v-for="s in ofRole('COACH')" :key="s.slot" class="pale-slot pale-slot-dim">
+                        <span class="sr-only">Head coach</span>
+                        <PlayerToken
+                          :place="s"
+                          :player="playerOf(s)"
+                          :captain="false"
+                          :movable="false"
+                          :picked="false"
+                          :target="false"
+                          :can-trade="team.canTrade.value"
+                          :fixtures="fixturesOf(s)"
+                          :score="scoreOf(s)"
+                          compact
+                          @open="cardPlayer = $event"
+                          @sell="sell"
+                          @find="findPlayer"
+                        />
+                      </li>
+                    </ul>
+                  </div>
+                  <div>
+                    <h3 class="display font-bold text-lg leading-tight mb-5 uppercase text-center">Bench <span class="text-sm font-semibold text-(--muted)">(50% FPT)</span></h3>
+                    <ul class="reserve-grid grid-cols-2 pale-slot">
+                      <li v-for="s in benchSlots" :key="s.slot">
+                        <span class="sr-only">Bench</span>
+                        <PlayerToken
+                          :place="s"
+                          :player="playerOf(s)"
+                          :captain="false"
+                          :movable="movable(s)"
+                          :picked="drag.dragging.value === s.slot"
+                          :target="isTarget(s)"
+                          :over="isOver(s)"
+                          :can-trade="team.canTrade.value"
+                          :fixtures="fixturesOf(s)"
+                          :score="scoreOf(s)"
+                          compact
+                          @open="cardPlayer = $event"
+                          @sell="sell"
+                          @find="findPlayer"
+                        />
+                      </li>
+                    </ul>
                   </div>
                 </div>
               </div>
-
-              <!-- The court's own tokens, so every slot looks the same (the plates a little lighter, to show on the dark page). Two rows: 6th man over the coach, a gap, then the bench 2x2 (on a phone the bench goes below). ml-16: the toolbar and its gap. -->
-              <div class="mt-4 sm:ml-16 grid justify-center gap-x-10 lg:gap-x-16 xl:gap-x-9 2xl:gap-x-20 gap-y-8 sm:grid-cols-[auto_auto]">
-                <div>
-                  <h3 class="display font-bold text-lg leading-tight mb-5 uppercase text-center">6th <span class="sr-only">man &amp; coach</span> <span class="text-sm font-semibold text-(--muted)">(100% FPT)</span></h3>
-                  <ul class="reserve-grid grid-cols-2 sm:grid-cols-1">
-                    <li v-for="s in ofRole('SIXTH')" :key="s.slot" class="pale-slot">
-                      <span class="sr-only">6th man</span>
-                      <PlayerToken
-                        :place="s"
-                        :player="playerOf(s)"
-                        :captain="false"
-                        :movable="movable(s)"
-                        :picked="drag.dragging.value === s.slot"
-                        :target="isTarget(s)"
-                        :over="isOver(s)"
-                        :can-trade="team.canTrade.value"
-                        :fixtures="fixturesOf(s)"
-                        :score="scoreOf(s)"
-                        compact
-                        @open="cardPlayer = $event"
-                        @sell="sell"
-                        @find="findPlayer"
-                      />
-                    </li>
-                    <li v-for="s in ofRole('COACH')" :key="s.slot" class="pale-slot pale-slot-dim">
-                      <span class="sr-only">Head coach</span>
-                      <PlayerToken
-                        :place="s"
-                        :player="playerOf(s)"
-                        :captain="false"
-                        :movable="false"
-                        :picked="false"
-                        :target="false"
-                        :can-trade="team.canTrade.value"
-                        :fixtures="fixturesOf(s)"
-                        :score="scoreOf(s)"
-                        compact
-                        @open="cardPlayer = $event"
-                        @sell="sell"
-                        @find="findPlayer"
-                      />
-                    </li>
-                  </ul>
-                </div>
-                <div>
-                  <h3 class="display font-bold text-lg leading-tight mb-5 uppercase text-center">Bench <span class="text-sm font-semibold text-(--muted)">(50% FPT)</span></h3>
-                  <ul class="reserve-grid grid-cols-2 pale-slot">
-                    <li v-for="s in benchSlots" :key="s.slot">
-                      <span class="sr-only">Bench</span>
-                      <PlayerToken
-                        :place="s"
-                        :player="playerOf(s)"
-                        :captain="false"
-                        :movable="movable(s)"
-                        :picked="drag.dragging.value === s.slot"
-                        :target="isTarget(s)"
-                        :over="isOver(s)"
-                        :can-trade="team.canTrade.value"
-                        :fixtures="fixturesOf(s)"
-                        :score="scoreOf(s)"
-                        compact
-                        @open="cardPlayer = $event"
-                        @sell="sell"
-                        @find="findPlayer"
-                      />
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          </section>
+            </section>
+          </div>
         </div>
 
         <MarketPanel

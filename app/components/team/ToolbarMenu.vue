@@ -78,7 +78,7 @@ function onKey(e: KeyboardEvent) {
       ref="button"
       type="button"
       role="combobox"
-      class="chip rounded-r-[10px] w-14 !min-h-14 disabled:opacity-50 disabled:cursor-not-allowed"
+      class="chip rounded-[10px] w-14 !min-h-14 disabled:opacity-50 disabled:cursor-not-allowed"
       :aria-label="label"
       aria-haspopup="listbox"
       :aria-expanded="open"
