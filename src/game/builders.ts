@@ -422,7 +422,7 @@ const BATCH = 100;
 
 /**
  * The "Build game players" job: from the season's active roster stints. Locked rows are kept. Rows it creates get
- * `addedRoundId` (the Round current at the build; null for the season's first build), for the New players page.
+ * `addedRoundId` (the Round current at the build; null for the season's first build), for Missing prices' "Added during the season".
  * A head coach belongs to his club for the whole season (Chris, 2026-12-18): when a club changes coach, its existing
  * coach row moves to the new coach (`playerCode`, so the name and photo) and keeps its price, initial value,
  * statistics and place in every team; locked rows too, since who coaches the club isn't an edited field. The club's

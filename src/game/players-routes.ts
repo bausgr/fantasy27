@@ -68,9 +68,9 @@ const playersQuery = listQuery.extend({
   active: queryBool,
   locked: queryBool,
   noPrice: queryBool,
-  /** The New players page: the players the build added while this Round was current. */
+  /** Missing prices, "Added in": the players the build added while this Round was current. */
   addedRound: optionalId,
-  /** Phase 6 New players page: only players a build added during a Round (not the season's first build). */
+  /** Missing prices, "Added during the season": only players a build added during a Round (not the season's first build). */
   added: queryBool,
   sort: z.enum(Object.keys(SORTS) as [keyof typeof SORTS, ...(keyof typeof SORTS)[]]).default('name'),
 });
@@ -181,7 +181,7 @@ gamePlayersRouter.post('/', async (req, res) => {
   }
 });
 
-/** `?ifNoPrice=true` (the Missing prices and New players pages): save only while the player still has no price. */
+/** `?ifNoPrice=true` (the Missing prices page): save only while the player still has no price. */
 const patchQuery = z.object({ ifNoPrice: queryBool });
 
 gamePlayersRouter.patch('/:id', async (req, res) => {

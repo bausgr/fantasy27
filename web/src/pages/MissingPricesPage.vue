@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '@/api/client';
-import type { ChangedPlayer, GamePlayer, Job, PlayerChanges } from '@/api/types';
+import type { ChangedPlayer, GamePlayer, Job, PlayerChanges, RoundsResponse } from '@/api/types';
 import FormMessage from '@/components/FormMessage.vue';
 import JobProgress from '@/components/JobProgress.vue';
 import LoadState from '@/components/LoadState.vue';
@@ -17,6 +17,7 @@ import { useSeasonStore } from '@/stores/season';
 
 // Every game player of the season without a price: they stay out of the market until they have one. A saved price
 // also becomes the initial value and locks the row (the build leaves locked rows alone); the row then leaves this list.
+// "Added during the season" lists the players a build added while a Round was current instead, priced ones too.
 const season = useSeasonStore();
 const teams = useTeams();
 
@@ -24,10 +25,26 @@ const search = ref('');
 const team = ref('');
 const position = ref('');
 const activeOnly = ref(true);
+const addedOnly = ref(false);
+const addedRound = ref('');
+const rounds = ref<{ id: number; name: string }[]>([]);
+watch([addedOnly, () => season.current], async ([on, code]) => {
+  addedRound.value = '';
+  rounds.value = [];
+  if (!on) return;
+  try {
+    const list = await api<RoundsResponse>('/api/rounds', { query: { season: code } });
+    if (addedOnly.value && season.current === code) rounds.value = list.items.map((r) => ({ id: r.id, name: r.name }));
+  } catch {
+    // The list still works on "All Rounds".
+  }
+});
 const debouncedSearch = useDebounced(search);
 const { data, loading, error, page, reload } = useList<GamePlayer>('/api/game-players', () => ({
   season: season.current,
-  noPrice: 'true',
+  noPrice: addedOnly.value ? '' : 'true',
+  added: addedOnly.value ? 'true' : '',
+  addedRound: addedOnly.value ? addedRound.value : '',
   search: debouncedSearch.value,
   team: team.value,
   position: position.value,
@@ -128,7 +145,7 @@ const attention = computed(() => {
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="mp-title" class="font-semibold text-slate-900">
-            Missing prices · {{ seasonLabel(season.current) }}<template v-if="data"> · {{ data.total }}</template>
+            {{ addedOnly ? 'Added during the season' : 'Missing prices' }} · {{ seasonLabel(season.current) }}<template v-if="data"> · {{ data.total }}</template>
           </h2>
           <p v-if="simulatedRound !== null" class="mt-1 max-w-3xl text-sm text-slate-600">
             <span class="font-medium text-slate-900">Simulation: Round {{ simulatedRound }}.</span>
@@ -161,7 +178,7 @@ const attention = computed(() => {
         </section>
       </div>
     </div>
-    <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
+    <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
       <div class="sm:col-span-2">
         <label for="mp-search" class="mb-1.5 block text-sm font-medium text-slate-700">Search</label>
         <input id="mp-search" v-model="search" type="search" class="field" placeholder="Name or code" />
@@ -183,6 +200,16 @@ const attention = computed(() => {
       <label class="flex h-10 items-center gap-2 text-sm text-slate-700">
         <input v-model="activeOnly" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Active players only
       </label>
+      <label class="flex h-10 items-center gap-2 text-sm text-slate-700">
+        <input v-model="addedOnly" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> Added during the season
+      </label>
+      <div v-if="addedOnly">
+        <label for="mp-round" class="mb-1.5 block text-sm font-medium text-slate-700">Added in</label>
+        <select id="mp-round" v-model="addedRound" class="field">
+          <option value="">All Rounds</option>
+          <option v-for="r in rounds" :key="r.id" :value="String(r.id)">{{ r.name }}</option>
+        </select>
+      </div>
     </div>
     <div class="relative overflow-x-auto">
       <table class="w-full text-sm">
@@ -191,6 +218,7 @@ const attention = computed(() => {
             <th scope="col" class="th">Player</th>
             <th scope="col" class="th hidden sm:table-cell">Club</th>
             <th scope="col" class="th hidden sm:table-cell">Position</th>
+            <th v-if="addedOnly" scope="col" class="th hidden sm:table-cell">Added</th>
             <th scope="col" class="th">Price</th>
           </tr>
         </thead>
@@ -199,16 +227,20 @@ const attention = computed(() => {
             <td class="td">
               <RouterLink :to="`/players/${p.playerCode}`" class="font-medium text-slate-900 hover:text-brand-700">{{ p.name }}</RouterLink>
               <p class="text-xs text-slate-600">{{ p.playerCode }}<template v-if="!p.active"> · inactive</template></p>
-              <p class="text-xs text-slate-600 sm:hidden">{{ p.teamName }} · {{ positionLabel(p.position) }}</p>
+              <p class="text-xs text-slate-600 sm:hidden">{{ p.teamName }} · {{ positionLabel(p.position) }}<template v-if="addedOnly && p.addedRound"> · Round {{ p.addedRound.number }}</template></p>
             </td>
             <td class="td hidden sm:table-cell">{{ p.teamName }}</td>
             <td class="td hidden sm:table-cell">{{ positionLabel(p.position) }}</td>
-            <td class="td"><PriceEntry :player="p" id-prefix="mp" @saved="reload()" /></td>
+            <td v-if="addedOnly" class="td hidden sm:table-cell">{{ p.addedRound ? `Round ${p.addedRound.number}` : '–' }}</td>
+            <td class="td">
+              <span v-if="p.price !== null" class="num font-medium text-slate-900">{{ credits(p.price) }}</span>
+              <PriceEntry v-else :player="p" id-prefix="mp" @saved="reload()" />
+            </td>
           </tr>
         </tbody>
       </table>
-      <LoadState :loading="loading" :error="error" :empty="!data?.items.length" empty-text="Every game player has a price." />
+      <LoadState :loading="loading" :error="error" :empty="!data?.items.length" :empty-text="addedOnly ? 'No players match these filters.' : 'Every game player has a price.'" />
     </div>
-    <PaginationBar v-if="data" v-model="page" :pages="data.pages" :total="data.total" label="players without a price" />
+    <PaginationBar v-if="data" v-model="page" :pages="data.pages" :total="data.total" :label="addedOnly ? 'players added' : 'players without a price'" />
   </section>
 </template>
