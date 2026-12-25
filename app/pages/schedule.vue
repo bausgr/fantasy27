@@ -6,6 +6,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { ScheduleResponse } from '@shared/stats';
 import DifficultyGrid from '~/components/stats/DifficultyGrid.vue';
 import ScheduleGameRow from '~/components/stats/ScheduleGameRow.vue';
+import { useGameMoved } from '~/composables/useGameState';
 import { usePublicContent } from '~/composables/usePublicContent';
 import { useSeasonStatsStore } from '~/stores/seasonStats';
 import { formatDay } from '~/utils/game';
@@ -20,10 +21,15 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'difficulty', label: 'Difficulty' },
 ];
 
-const { data, loading, error } = usePublicContent<ScheduleResponse>(() => '/api/public/schedule');
+const { data, loading, error, reload } = usePublicContent<ScheduleResponse>(() => '/api/public/schedule');
 const store = useSeasonStatsStore();
 const stats = computed(() => store.stats);
 onMounted(() => void store.load());
+// When the game moves on, the played games, the next Rounds and what each club allows change: load both tabs' data again.
+useGameMoved(() => {
+  void reload();
+  void store.load(true);
+});
 
 // The tab follows the address (#difficulty). The server never sees the hash, so the first render is the Games tab
 // and the hash is read once mounted (reading it earlier breaks hydration).
@@ -60,8 +66,9 @@ const shownRound = computed(() => {
   return rounds.find((r) => r.number === want) ?? rounds[0] ?? null;
 });
 const strip = ref<HTMLElement | null>(null);
+// Two sources, not one array: loading the same Round again must not scroll the page.
 watch(
-  () => [shownRound.value?.number, strip.value],
+  [() => shownRound.value?.number, strip],
   async () => {
     await nextTick();
     strip.value?.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView?.({ inline: 'center', block: 'nearest' });
@@ -77,7 +84,7 @@ const pastRound = (n: number) => {
 <template>
   <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-8">
     <div class="flex flex-wrap items-end justify-between gap-4 mb-5">
-      <h1 class="display font-bold text-4xl md:text-5xl leading-none">Schedule</h1>
+      <h1 class="sr-only">Schedule</h1>
       <div role="tablist" aria-label="Schedule views" class="flex gap-1" @keydown="onTabKey">
         <button
           v-for="t in TABS"

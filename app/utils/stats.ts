@@ -330,7 +330,8 @@ export function teamRatings(ix: StatsIndex, from: number, to: number): TeamRatin
 
 export type FieldPosition = 'G' | 'F' | 'C';
 
-/** FPT each club allows per game to guards, forwards and centers, over the played games of the season. */
+/** FPT each club allows per game to guards, forwards and centers, over the played games of the season. A club that
+ *  hasn't played yet isn't in it: it has allowed nothing so far, which says nothing about how hard it is. */
 export function allowedByPosition(ix: StatsIndex): Map<string, Record<FieldPosition, number>> {
   const { data } = ix;
   const sum = new Map(data.clubs.map((c) => [c.code, { G: 0, F: 0, C: 0 }]));
@@ -346,9 +347,9 @@ export function allowedByPosition(ix: StatsIndex): Map<string, Record<FieldPosit
     if (s && (pos === 'G' || pos === 'F' || pos === 'C')) s[pos] += ix.fpt[i]!;
   });
   return new Map(
-    [...sum].map(([club, s]) => {
-      const n = games.get(club)?.size || 1;
-      return [club, { G: s.G / n, F: s.F / n, C: s.C / n }];
+    [...sum].flatMap(([club, s]) => {
+      const n = games.get(club)?.size ?? 0;
+      return n > 0 ? [[club, { G: s.G / n, F: s.F / n, C: s.C / n }] as const] : [];
     }),
   );
 }
@@ -360,23 +361,24 @@ export interface DifficultyCell {
   round: number;
   opponent: string;
   home: boolean;
-  /** FPT the opponent allows per game to the position. */
-  allowed: number;
-  band: DifficultyBand;
+  /** FPT the opponent allows per game to the position (null: it hasn't played yet, so it has no band either). */
+  allowed: number | null;
+  band: DifficultyBand | null;
 }
 
 export interface DifficultyRow {
   club: string;
   /** One per Round ahead (null: no game that Round). */
   cells: (DifficultyCell | null)[];
-  /** Average of the cells: higher is an easier run. */
-  run: number;
+  /** Average of the cells with a number: higher is an easier run (null: none has one). */
+  run: number | null;
 }
 
 export interface Difficulty {
   rounds: number[];
-  leagueAverage: number;
-  /** Easiest run first. */
+  /** Null before the first game of the season. */
+  leagueAverage: number | null;
+  /** Easiest run first, clubs without a number last. */
   rows: DifficultyRow[];
 }
 
@@ -391,7 +393,7 @@ export function difficulty(ix: StatsIndex, pos: FieldPosition, ahead = 5): Diffi
     .sort((a, b) => a - b)
     .slice(0, ahead);
   const values = [...allowed.values()].map((v) => v[pos]);
-  const leagueAverage = values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0;
+  const mean = (list: number[]) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : null);
   const band = (v: number): DifficultyBand =>
     DIFFICULTY_BANDS[Math.min(4, Math.floor((values.filter((x) => x < v).length / Math.max(1, values.length)) * 5))]!;
   const rows = data.clubs.map((c) => {
@@ -399,13 +401,14 @@ export function difficulty(ix: StatsIndex, pos: FieldPosition, ahead = 5): Diffi
       const g = data.games.find((x) => x.round === round && !x.played && (x.home === c.code || x.away === c.code));
       if (!g) return null;
       const opponent = g.home === c.code ? g.away : g.home;
-      const v = allowed.get(opponent)?.[pos] ?? 0;
-      return { round, opponent, home: g.home === c.code, allowed: v, band: band(v) };
+      const v = allowed.get(opponent)?.[pos] ?? null;
+      return { round, opponent, home: g.home === c.code, allowed: v, band: v === null ? null : band(v) };
     });
-    const got = cells.filter((x): x is DifficultyCell => x !== null);
-    return { club: c.code, cells, run: got.length ? got.reduce((s, x) => s + x.allowed, 0) / got.length : 0 };
+    return { club: c.code, cells, run: mean(cells.flatMap((x) => x?.allowed ?? [])) };
   });
-  return { rounds, leagueAverage, rows: rows.sort((a, b) => b.run - a.run || a.club.localeCompare(b.club)) };
+  // A run can be below 0 (negative scores), so "none" sorts under every number.
+  const order = (r: DifficultyRow) => r.run ?? -Number.MAX_VALUE;
+  return { rounds, leagueAverage: mean(values), rows: rows.sort((a, b) => order(b) - order(a) || a.club.localeCompare(b.club)) };
 }
 
 export interface KeyPlayer {

@@ -41,12 +41,10 @@ const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
 
 <template>
   <div class="mx-auto max-w-[1200px] px-4 md:px-6 py-8">
-    <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
-      <h1 class="display font-bold text-4xl md:text-5xl leading-none">Standings</h1>
-      <p v-if="data" class="text-(--muted)">
-        EuroLeague regular season {{ season }}<template v-if="data.afterRound"> after Round {{ data.afterRound }}</template>
-      </p>
-    </div>
+    <h1 class="sr-only">Standings</h1>
+    <p v-if="data" class="text-(--muted) mb-5">
+      EuroLeague regular season {{ season }}<template v-if="data.afterRound"> after Round {{ data.afterRound }}</template>
+    </p>
     <p v-if="error" role="alert" class="slab p-6 text-(--bad) font-semibold">{{ error }}</p>
     <p v-else-if="loading && !data" role="status" class="slab p-6 text-(--muted)">Loading the standings…</p>
     <template v-else-if="data">
