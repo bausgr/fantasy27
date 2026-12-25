@@ -193,11 +193,22 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
   .team-box:focus-visible .team-box-arrow { animation: arrow-glide 700ms ease-in-out infinite alternate; }
   @media (hover: hover) { .team-box:hover .team-box-arrow { animation: arrow-glide 700ms ease-in-out infinite alternate; } }
   @keyframes arrow-glide { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
-  /* Phase 6: only the status-strip dot pulses (one animated element per view): it grows and brightens, then shrinks and fades. */
+  /* The dot of the status strip and of the "Live games" labels on the team pages: it grows and brightens, then shrinks and fades. */
   .live-dot.pulse { animation: live-pulse 1.8s cubic-bezier(.45,0,.55,1) infinite; }
   @keyframes live-pulse {
     0%, 100% { transform: scale(0.7); opacity: 0.45; box-shadow: 0 0 0 0 rgba(255, 92, 92, 0); }
     50% { transform: scale(1.15); opacity: 1; box-shadow: 0 0 0 5px rgba(255, 92, 92, 0.28), 0 0 14px 2px rgba(255, 92, 92, 0.55); }
+  }
+  /* The big dot of "Live games on" (home) sends out two rings that travel out and come back (Chris, 2026-12-25). */
+  .live-dot.signal { position: relative; }
+  .live-dot.signal::before, .live-dot.signal::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; border: 2px solid #ff5c5c; pointer-events: none;
+    animation: live-signal 1.6s ease-in-out infinite alternate;
+  }
+  .live-dot.signal::after { animation-delay: 0.5s; }
+  @keyframes live-signal {
+    from { transform: scale(1); opacity: 0.9; }
+    to { transform: scale(2.2); opacity: 0; }
   }
 }
 

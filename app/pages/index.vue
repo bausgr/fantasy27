@@ -93,7 +93,7 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
           <template v-else-if="current && locked">
             <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl uppercase text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
             <p class="display font-extrabold text-6xl md:text-8xl uppercase leading-[0.9] mt-2">
-              <span class="live text-[0.5em] align-middle mr-3"><span class="live-dot !w-4 !h-4" aria-hidden="true"></span>Live</span>Games on
+              <span class="live text-[0.5em] align-middle mr-3"><span class="live-dot signal !w-4 !h-4" aria-hidden="true"></span>Live</span>Games on
             </p>
           </template>
           <template v-else-if="current">

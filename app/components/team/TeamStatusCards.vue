@@ -96,7 +96,7 @@ const showScore = computed(() => props.status !== null && props.status !== "TRAD
       <div class="col-span-3 sm:col-span-1 min-w-0 flex items-center sm:justify-end">
         <dt class="sr-only">Game status</dt>
         <dd v-if="status">
-          <span class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[status], { 'status-hop': status === 'TRADES_OPEN' || status === 'SUBS_OPEN' }]" data-testid="team-status">{{ STATUS_LABEL[status] }}</span>
+          <span class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[status], { 'status-hop': status === 'TRADES_OPEN' || status === 'SUBS_OPEN', 'banner-live': status === 'GAME_LOCKED' }]" data-testid="team-status"><span v-if="status === 'GAME_LOCKED'" class="live-dot lg pulse" aria-hidden="true"></span>{{ STATUS_LABEL[status] }}</span>
         </dd>
         <dd v-else class="num text-3xl leading-tight">–</dd>
       </div>

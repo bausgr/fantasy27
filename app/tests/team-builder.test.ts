@@ -546,7 +546,9 @@ describe('team builder', () => {
   it('shows a locked game read-only', async () => {
     show(savedState({ status: 'GAME_LOCKED' }));
 
-    expect((await screen.findByTestId('team-status')).textContent).toBe('Live games');
+    const label = await screen.findByTestId('team-status');
+    expect(label.textContent).toBe('Live games');
+    expect(label.querySelector('.live-dot.pulse[aria-hidden="true"]')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull();
     expect(document.querySelector('.token-grab')).toBeNull();
     // No × on the court, the bench or the coach.

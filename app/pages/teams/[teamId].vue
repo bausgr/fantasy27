@@ -70,7 +70,7 @@ const cards = computed(() => {
           <h1 class="display font-bold text-4xl leading-none truncate">{{ view.team.name }}</h1>
           <p class="text-(--muted) mt-1">{{ view.team.ownerName }}</p>
         </div>
-        <span v-if="game?.status" class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[game.status], { 'status-hop': game.status === 'TRADES_OPEN' || game.status === 'SUBS_OPEN' }]">{{ STATUS_LABEL[game.status] }}</span>
+        <span v-if="game?.status" class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[game.status], { 'status-hop': game.status === 'TRADES_OPEN' || game.status === 'SUBS_OPEN', 'banner-live': game.status === 'GAME_LOCKED' }]"><span v-if="game.status === 'GAME_LOCKED'" class="live-dot lg pulse" aria-hidden="true"></span>{{ STATUS_LABEL[game.status] }}</span>
       </div>
       <dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
         <div v-for="c in cards" :key="c.label" class="slab px-3 py-2 min-w-0 flex flex-col items-center justify-center text-center">

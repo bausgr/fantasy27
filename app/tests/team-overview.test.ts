@@ -103,6 +103,15 @@ describe('team overview', () => {
     expect(screen.getByRole('link', { name: /Add your country/ }).getAttribute('href')).toBe('/account');
   });
 
+  it('marks Live games with the pulsing dot, the other modes without', async () => {
+    show(overview(), 'GAME_LOCKED');
+    expect((await screen.findByText('Live games')).querySelector('.live-dot.pulse[aria-hidden="true"]')).toBeTruthy();
+    cleanup();
+    resetGameState();
+    show(overview(), 'TRADES_OPEN');
+    expect((await screen.findByText('Trades open')).querySelector('.live-dot')).toBeNull();
+  });
+
   it('says "so far" and "View team" while games are on, and locks the name and delete', async () => {
     const user = show(overview({ round: { number: 20, points: 61.5, rank: null, live: true, final: false } }), 'GAME_LOCKED');
     await heading();

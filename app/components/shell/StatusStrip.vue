@@ -1,6 +1,6 @@
 <!--
   R16 | T1/2 | TRADES OPEN | 28:13:05 (TBC while the first time isn't confirmed). The countdown shows only while trades or
-  substitutions are open: Live games shows the live banner (the only pulsing dot), Check results a steady amber one.
+  substitutions are open: Live games shows the live banner with a pulsing dot, Check results a steady amber one.
   The team page shows the status in its own cards, so it hides the label here.
 -->
 <script setup lang="ts">

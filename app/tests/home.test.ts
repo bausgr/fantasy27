@@ -107,6 +107,7 @@ describe('home hero', () => {
     show(gameState({ status: 'GAME_LOCKED' }));
 
     expect(await screen.findByText('Games on')).toBeTruthy();
+    expect(document.querySelector('.live-dot.signal')).toBeTruthy();
     expect(screen.queryByText(/The game is locked/)).toBeNull();
   });
 

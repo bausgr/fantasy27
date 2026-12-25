@@ -268,6 +268,7 @@ describe('another team, read-only', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Downtown Kings' })).toBeTruthy();
     expect(screen.getByText('Maria Georgiou')).toBeTruthy();
+    expect((await screen.findByText('Live games')).querySelector('.live-dot.pulse[aria-hidden="true"]')).toBeTruthy();
     expect(screen.queryByText('Read-only')).toBeNull();
     expect(screen.queryByText(/^Lineup at the Turn/)).toBeNull();
     expect(screen.getByText('2,048.6')).toBeTruthy();

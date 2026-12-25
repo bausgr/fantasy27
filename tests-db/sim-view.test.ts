@@ -242,6 +242,38 @@ describe('during a simulation at Round 2 Turn 1, Trades open', () => {
 });
 
 describe('without a simulation', () => {
+  it('live games: only those that have tipped off and are not over, never the whole Turn', async () => {
+    const turn = turns['2.1']!;
+    const live = async () => {
+      api.clear();
+      return (await api.gameState()).liveGames;
+    };
+    const before = await one<{ final_at: Date | null }>(c, `SELECT final_at FROM turn_games WHERE game_code = $1`, [games['2.1']]);
+    const added: string[] = [];
+    const add = async (minutesAgo: number, outcome: 'PLAYED' | 'POSTPONED' = 'PLAYED') => {
+      const code = await world.game(turn, 'AAA', 'BBB', { outcome });
+      added.push(code);
+      await c.query(`UPDATE elg_games SET tip_off_at = now() - make_interval(mins => $2::int) WHERE game_code = $1`, [code, minutesAgo]);
+      return code;
+    };
+    try {
+      await world.status('GAME_LOCKED', turn);
+      await c.query(`UPDATE turn_games SET final_at = now() WHERE game_code = $1`, [games['2.1']]);
+      const first = await add(30);
+      const second = await add(-120);
+      await add(30, 'POSTPONED');
+      expect(await live()).toBe(1);
+      await c.query(`UPDATE elg_games SET tip_off_at = now() - interval '1 minute' WHERE game_code = $1`, [second]);
+      expect(await live()).toBe(2);
+      await c.query(`UPDATE turn_games SET final_at = now() WHERE game_code = $1`, [first]);
+      expect(await live()).toBe(1);
+    } finally {
+      await c.query(`DELETE FROM turn_games WHERE game_code = ANY($1)`, [added]);
+      await c.query(`DELETE FROM elg_games WHERE game_code = ANY($1)`, [added]);
+      await c.query(`UPDATE turn_games SET final_at = $2 WHERE game_code = $1`, [games['2.1'], before.final_at]);
+    }
+  });
+
   it('every page shows every played game and the real availability', async () => {
     const [home, market, card, stats, standings, schedule, team] = await Promise.all([
       api.homeData(),
