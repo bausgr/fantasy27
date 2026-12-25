@@ -1,8 +1,9 @@
 // Player and team scores for one Turn, as the player app shows them.
 //   Completed Turn: the final base scores (players_performance) and the stored team points.
 //   Otherwise: live, from each game's latest snapshot (elg_live_games / elg_live_stats): PIR, the win bonus for
-//   the side currently leading, the coach band from the current margin. No ranks (those change only at
-//   completion). Cached 60 s per Turn (live:turn:{id}); cleared by every poll, lock and completion.
+//   the side currently leading, the coach band from the current margin. From his game's tip-off a player without
+//   minutes has 0; before it he has no score. No ranks (those change only at completion). Cached 60 s per Turn
+//   (live:turn:{id}); cleared by every poll, lock and completion.
 import { prisma } from '../db.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { baseScore, coachScore, lineupPoints, pirFromStats, round1, sideWon } from '../game/scoring.js';
@@ -11,8 +12,8 @@ import { cached } from '../lib/cache.js';
 export const LIVE_TTL = 60;
 
 export interface PlayerTurnScore {
-  /** Base score (before captain and bench); null when his club hasn't played yet in this Turn. */
-  base: number | null;
+  /** Base score (before captain and bench): 0 from tip-off. A player whose game hasn't tipped off has no entry. */
+  base: number;
   dnp: boolean;
   /** PLAYED, POSTPONED or CANCELLED. */
   outcome: string;
@@ -54,7 +55,7 @@ async function finalScores(turnId: number): Promise<TurnScores> {
     const prev = players[r.playerId];
     const base = Number(r.baseScore);
     // A club with two games in one Turn (a moved game): the scores add up.
-    players[r.playerId] = prev ? { ...prev, base: round1((prev.base ?? 0) + base), dnp: prev.dnp && r.dnp } : { base, dnp: r.dnp, outcome: r.outcome };
+    players[r.playerId] = prev ? { ...prev, base: round1(prev.base + base), dnp: prev.dnp && r.dnp } : { base, dnp: r.dnp, outcome: r.outcome };
   }
   return { turnId, final: true, players };
 }
@@ -62,11 +63,11 @@ async function finalScores(turnId: number): Promise<TurnScores> {
 async function liveScores(turnId: number, seasonCode: string): Promise<TurnScores> {
   const games = await prisma.turnGame.findMany({
     where: { turnId, outcome: 'PLAYED' },
-    select: { gameCode: true, finalAt: true, game: { select: { homeCode: true, awayCode: true } } },
+    select: { gameCode: true, finalAt: true, game: { select: { homeCode: true, awayCode: true, tipOffAt: true } } },
   });
   const players: Record<string, PlayerTurnScore> = {};
   if (games.length === 0) return { turnId, final: false, players };
-  // A player without minutes is DNP only once his game is final; before that he simply hasn't played yet.
+  // A player without minutes is DNP only once his game is final; from tip-off until then he has 0 so far.
   const finalGames = new Set(games.filter((g) => g.finalAt !== null).map((g) => g.gameCode));
   const codes = games.map((g) => g.gameCode);
   const [heads, lines] = await Promise.all([
@@ -85,7 +86,9 @@ async function liveScores(turnId: number, seasonCode: string): Promise<TurnScore
         FROM elg_live_stats s JOIN latest l ON l.game_code = s.game_code AND l.at = s.fetched_at`,
   ]);
   const head = new Map(heads.map((h) => [h.game_code, h]));
-  const started = games.filter((g) => head.has(g.gameCode));
+  // Tipped off: by its time, or by a live snapshot (the first one can come a few minutes after tip-off).
+  const now = new Date();
+  const started = games.filter((g) => head.has(g.gameCode) || (g.game.tipOffAt !== null && g.game.tipOffAt <= now));
   if (started.length === 0) return { turnId, final: false, players };
 
   // A club can have two games in one Turn (a moved game): each started game counts, and the scores add up, as in
@@ -103,9 +106,9 @@ async function liveScores(turnId: number, seasonCode: string): Promise<TurnScore
   const byCode = new Map(gamePlayers.map((p) => [p.playerCode, p]));
   const lineOf = new Map(lines.map((l) => [`${l.game_code}:${l.player_code}`, l]));
 
-  /** One player in one game: his base so far (null: not played yet), or DNP once that game is final. */
+  /** One player in one game that has tipped off: his base so far, or DNP once that game is final. */
   const inGame = (p: (typeof gamePlayers)[number], club: { gameCode: string; isHome: boolean }): PlayerTurnScore | null => {
-    const h = head.get(club.gameCode)!;
+    const h = head.get(club.gameCode) ?? { home_score: null, away_score: null, overtimes: 0 };
     if (p.position === 'HC') {
       const own = club.isHome ? h.home_score : h.away_score;
       const opp = club.isHome ? h.away_score : h.home_score;
@@ -114,7 +117,7 @@ async function liveScores(turnId: number, seasonCode: string): Promise<TurnScore
     const line = lineOf.get(`${club.gameCode}:${p.playerCode}`);
     if (!line && !p.active) return null;
     if (!line || line.time_played <= 0) {
-      return finalGames.has(club.gameCode) ? { base: 0, dnp: true, outcome: 'PLAYED' } : { base: null, dnp: false, outcome: 'PLAYED' };
+      return { base: 0, dnp: finalGames.has(club.gameCode), outcome: 'PLAYED' };
     }
     return { base: liveBase(line, h), dnp: false, outcome: 'PLAYED' };
   };
@@ -136,12 +139,9 @@ async function liveScores(turnId: number, seasonCode: string): Promise<TurnScore
   return { turnId, final: false, players };
 }
 
-/** Two games of one Turn: the bases add up; DNP only when DNP in both; a game still to play keeps it "not played yet". */
+/** Two games of one Turn: the bases add up; DNP only when DNP in both. */
 function addGames(a: PlayerTurnScore, b: PlayerTurnScore): PlayerTurnScore {
-  if (a.dnp && b.dnp) return { base: 0, dnp: true, outcome: 'PLAYED' };
-  const played = [a, b].filter((x) => !x.dnp && x.base !== null);
-  if (played.length === 0) return { base: null, dnp: false, outcome: 'PLAYED' };
-  return { base: round1(played.reduce((sum, x) => sum + (x.base ?? 0), 0)), dnp: false, outcome: 'PLAYED' };
+  return { base: round1(a.base + b.base), dnp: a.dnp && b.dnp, outcome: 'PLAYED' };
 }
 
 function liveBase(line: LiveLine, h: { home_score: number | null; away_score: number | null }): number {
@@ -194,7 +194,7 @@ export function lineupScores(lineup: Lineup, scores: TurnScores): { slots: (Line
   let total: number | null = null;
   const slots = lineup.slots.map((s) => {
     const score = scores.players[String(s.playerId)];
-    if (!score || score.base === null) return { ...s, base: null, points: null, dnp: false };
+    if (!score) return { ...s, base: null, points: null, dnp: false };
     const points = lineupPoints(score.base, s.role, s.playerId === lineup.captainPlayerId, score.outcome);
     total = round1((total ?? 0) + points);
     return { ...s, base: score.base, points, dnp: score.dnp };

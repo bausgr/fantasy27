@@ -1,7 +1,7 @@
 <!--
   A player's slot, on the court and (builder) in the 6th man, coach and bench area: photo (a coach: the club's crest) with the injury and hot badges (top left, only when they apply), the captain mark
-  (beside it, right) and × sell (top right). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once he
-  has some, otherwise the price and the Turn with home/away and opponent. Empty: a slot to fill.
+  (beside it, right) and × sell (top right). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once his
+  game has tipped off (0 until he has some), otherwise the price and the Turn with home/away and opponent. Empty: a slot to fill.
 -->
 <script setup lang="ts">
 import type { Position, Slot } from '@shared/team-rules';
@@ -19,7 +19,6 @@ defineProps<{
   place: Slot;
   player: TeamPlayerView | undefined;
   captain: boolean;
-  played: boolean;
   /** He can be picked up and dragged to another slot. */
   movable?: boolean;
   /** This player is being dragged. */
@@ -87,7 +86,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       <AvailabilityLine v-else class="!h-[3px]" :aria-hidden="player.availabilityStatus !== 'READY' || undefined" :status="player.availabilityStatus" :label="player.availability" />
       <p v-if="hasPoints(score)" class="token-details flex items-center justify-center gap-1 px-2 py-0.5" data-testid="token-points">
         <span class="sr-only">Round points: </span>
-        <span class="num token-score leading-none" :class="compact ? 'text-xl' : 'text-3xl sm:text-4xl'">{{ score!.dnp ? '0' : formatScore(score!.points!) }}</span>
+        <span class="num token-score leading-none" :class="compact ? 'text-xl' : 'text-3xl sm:text-4xl'">{{ score!.dnp || score!.points === 0 ? '0' : formatScore(score!.points!) }}</span>
         <span class="text-sm font-bold tracking-wider text-(--muted)" aria-hidden="true">FPT</span>
       </p>
       <div v-else class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
@@ -96,8 +95,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
           <span class="text-[10px] sm:text-[11px] !leading-[14px] font-bold tracking-wider text-(--muted)"><span aria-hidden="true">CR</span><span class="sr-only">credits</span></span>
         </span>
         <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] sm:text-[11px] text-(--muted)">
-          <template v-if="played">Played</template>
-          <FixtureTag v-else :fixtures="fixtures" stacked :size="11" />
+          <FixtureTag :fixtures="fixtures" stacked :size="11" />
         </span>
       </div>
     </div>

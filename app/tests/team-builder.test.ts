@@ -597,15 +597,17 @@ describe('team builder, Phase 6', () => {
   }
 
   it('shows live points on the court while the game is locked', async () => {
-    show(savedState({ status: 'GAME_LOCKED' }), lockedScores());
+    show(savedState({ status: 'GAME_LOCKED', playedPlayerIds: fullDraft(3).slots.map((s) => s.playerId!) }), lockedScores());
 
     const captain = await courtToken(G[0]!.id);
     await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('30.0'));
     expect(within((await courtToken(F[0]!.id)) as HTMLElement).getByTestId('token-points').textContent).toBe('Round points: 0FPT');
     // The team's live total takes the place of Credits.
     expect(screen.getByTestId('round-score').textContent).toBe('46.0');
-    // Not played yet: the price stays. No table of points under the bench.
-    expect(within((await courtToken(C[0]!.id)) as HTMLElement).queryByTestId('token-points')).toBeNull();
+    // His game hasn't tipped off: price, Turn and opponent stay, though the Turn is locked. No table of points under the bench.
+    const center = (await courtToken(C[0]!.id)) as HTMLElement;
+    expect(within(center).queryByTestId('token-points')).toBeNull();
+    expect(within(center).queryByText('Played')).toBeNull();
     expect(screen.queryByRole('table', { name: /score/ })).toBeNull();
     const status = screen.getByRole('region', { name: 'Team status' });
     expect(within(status).getByTestId('team-status').textContent).toBe('Live games');

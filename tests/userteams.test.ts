@@ -1126,7 +1126,7 @@ describe('Phase 6: scores and ranks', () => {
 
   // Turn 1 completed (player 1, the captain: base 19.8), Turn 2 live: AAA–BBB on (AAA leads 50–40, player 1 has 10
   // points), CCC–DDD already final with no lines. Players 3, 4, 13, 14 (CCC/DDD) are DNP; AAA/BBB players without
-  // minutes simply haven't played yet.
+  // minutes have 0 so far.
   function liveTurnTwo() {
     m('turn').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) =>
       where.id === 7 ? { status: 'COMPLETED', round: { seasonCode: 'E2026' } } : { status: 'LOCKED', round: { seasonCode: 'E2026' } },
@@ -1162,14 +1162,32 @@ describe('Phase 6: scores and ranks', () => {
     const bySlot = new Map(body.current.slots.map((x) => [x.slot as number, x]));
     // Player 1, captain: 10 live, AAA leading → 11 base, ×2 = 22 this Turn; 39.6 in Turn 1.
     expect(bySlot.get(1)).toMatchObject({ points: 22, earlier: { turns: [1], points: 39.6, dnp: false }, roundPoints: 61.6, roundDnp: false });
-    // Player 2 (BBB): his game is on, no minutes yet → not played yet, not DNP.
-    expect(bySlot.get(2)).toMatchObject({ points: null, dnp: false, earlier: null, roundPoints: null });
+    // Player 2 (BBB): his game is on, no minutes yet → 0 so far, not DNP.
+    expect(bySlot.get(2)).toMatchObject({ points: 0, dnp: false, earlier: null, roundPoints: 0, roundDnp: false });
     // Player 3 (CCC): his game is final, no line → DNP.
     expect(bySlot.get(3)).toMatchObject({ points: 0, dnp: true, roundPoints: 0, roundDnp: true });
     // The coach of AAA, up 10: +10.
     expect(bySlot.get(11)).toMatchObject({ points: 10 });
     expect(body.current.total).toBe(32);
     expect(body.roundScore).toBe(71.6);
+  });
+
+  it('GET /:id/scores live: a player has 0 from the tip-off of his own game, and nothing before it', async () => {
+    const t = savedTeam();
+    liveTurnTwo();
+    m('turn').findMany.mockResolvedValue([{ id: 8, number: 2, status: 'LOCKED', userteamTurns: [{ lineup: lineup(), score: null }] }]);
+    // AAA–BBB tipped off a minute ago and has no live snapshot yet; CCC–DDD starts in an hour.
+    m('turnGame').findMany.mockResolvedValue([
+      { gameCode: 'E2026_1', finalAt: null, game: { homeCode: 'AAA', awayCode: 'BBB', tipOffAt: new Date(Date.now() - 60_000) } },
+      { gameCode: 'E2026_2', finalAt: null, game: { homeCode: 'CCC', awayCode: 'DDD', tipOffAt: new Date(Date.now() + 3_600_000) } },
+    ]);
+    db.$queryRaw = vi.fn(async () => []);
+    const body = await json<{ current: { total: number | null; slots: Record<string, unknown>[] } }>(await call('GET', `/api/userteams/${t.id}/scores`, undefined, 'me'));
+    const bySlot = new Map(body.current.slots.map((x) => [x.slot as number, x]));
+    expect(bySlot.get(2)).toMatchObject({ points: 0, dnp: false, roundPoints: 0, roundDnp: false });
+    expect(bySlot.get(11)).toMatchObject({ points: 0 }); // the AAA coach: no score yet
+    expect(bySlot.get(3)).toMatchObject({ points: null, roundPoints: null });
+    expect(body.current.total).toBe(0);
   });
 
   it('GET /:id/scores: a player benched after Turn 1 counts half of his Turn 1 points', async () => {

@@ -74,7 +74,7 @@ describe('a past Round of my team', () => {
     const numbers = [...document.querySelectorAll('dl > div:not([data-testid])')].map((d) => [d.querySelector('dt')!.textContent, d.querySelector('dd')!.textContent]);
     expect(numbers).toEqual([['FPT', '138.5'], ['Rank', '2nd'], ['Trades', '3'], ['Credits', '−0.4']]);
     const points = screen.getAllByTestId('token-points').map((t) => t.textContent?.replace(/\s+/g, ' ').trim());
-    expect(points).toEqual(['Round points: 30.0FPT', 'Round points: 0.0FPT', 'Round points: 2.0FPT']);
+    expect(points).toEqual(['Round points: 30.0FPT', 'Round points: 0FPT', 'Round points: 2.0FPT']);
     expect(screen.getByLabelText('Captain')).toBeTruthy();
     // Today's hot badge doesn't belong to a past Round, and nothing can be changed.
     expect(document.querySelector('[title^="Hot"]')).toBeNull();
