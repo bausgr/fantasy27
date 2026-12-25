@@ -70,14 +70,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointer));
     <dd v-if="open" :id="`${id}-rounds`" class="absolute z-30 left-0 top-full mt-1 w-64 text-left">
       <ul aria-label="Rounds" class="max-h-80 overflow-y-auto rounded-[10px] bg-(--panel) border border-(--line) shadow-xl shadow-black/50">
         <li v-if="current && current !== shown" class="border-b border-(--line)">
-          <NuxtLink :to="`/team/${teamId}/roster`" class="flex items-center gap-3 px-3 min-h-11 hover:bg-[#4a2f1b]">
+          <NuxtLink :to="`/team/${teamId}/roster`" class="flex items-center gap-3 px-3 min-h-11 hover:bg-(--raise)">
             <span class="display font-bold">Round {{ current }}</span><span class="ml-auto text-sm text-(--muted)">Now</span>
           </NuxtLink>
         </li>
         <li v-for="r in rounds" :key="r.number">
           <NuxtLink
             :to="`/team/${teamId}/round/${r.number}`"
-            class="flex items-center gap-3 px-3 min-h-11 hover:bg-[#4a2f1b]"
+            class="flex items-center gap-3 px-3 min-h-11 hover:bg-(--raise)"
             :class="{ 'bg-(--panel-2)': r.number === shown }"
             :aria-current="r.number === shown ? 'page' : undefined"
             @click="open = false"

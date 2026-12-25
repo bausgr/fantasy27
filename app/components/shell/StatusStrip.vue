@@ -38,7 +38,7 @@ const { text, words } = useCountdown(
     </span>
     <span v-if="live" class="banner-live px-3 py-1.5 whitespace-nowrap" data-testid="live-banner">
       <span class="live-dot lg pulse" aria-hidden="true"></span><span class="live !text-white">Live</span>
-      <span v-if="state.liveGames" class="hidden md:inline font-semibold normal-case tracking-normal font-[Barlow]"><span class="sr-only">, </span>{{ gamesOn }}</span>
+      <span v-if="state.liveGames" class="hidden md:inline font-semibold normal-case tracking-normal font-(family-name:--font-body)"><span class="sr-only">, </span>{{ gamesOn }}</span>
     </span>
     <span v-else-if="checking" class="banner-check px-3 py-1.5 whitespace-nowrap" data-testid="check-banner">
       <span class="dot-amber" aria-hidden="true"></span><span class="hidden md:inline">All games over</span><span class="md:hidden">Check results</span>
