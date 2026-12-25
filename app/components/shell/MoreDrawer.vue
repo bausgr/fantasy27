@@ -41,7 +41,7 @@ function onClick(event: MouseEvent) {
         </button>
       </div>
       <nav aria-label="Main" class="flex-1 overflow-y-auto py-3">
-        <MainNav :current="current" :signed-in="!!user" />
+        <MainNav :current="current" />
       </nav>
       <UserBlock :user="user" :checked="checked" @sign-out="emit('signOut')" />
     </div>

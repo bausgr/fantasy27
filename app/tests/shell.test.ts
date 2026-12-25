@@ -9,8 +9,9 @@ import PhoneNav from '~/components/shell/PhoneNav.vue';
 import StatusStrip from '~/components/shell/StatusStrip.vue';
 import { useUserteamsStore } from '~/stores/userteams';
 import type { GameState } from '~/types/api';
+import { teamPath } from '~/utils/team';
 
-// The nav reads the player's teams from the userteams store.
+// A player's teams stay out of the nav: one test fills the userteams store to prove it.
 beforeEach(() => setActivePinia(createPinia()));
 
 const NOW = new Date('2026-12-15T15:00:00Z');
@@ -91,14 +92,13 @@ describe('StatusStrip', () => {
 
 describe('navigation', () => {
   it('marks the current page in the sidebar, including sub-pages', () => {
-    render(MainNav, { props: { current: '/news/some-story', signedIn: false } });
+    render(MainNav, { props: { current: '/news/some-story' } });
 
     expect(screen.getByRole('link', { name: 'News' }).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Create team' }).textContent).not.toContain('0 of 2');
   });
 
-  it('lists a signed-in player\'s teams and the team count', () => {
+  it('lists the pages with Rankings after Standings, and no teams or Create team (they are on Home)', () => {
     useUserteamsStore().list = {
       items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, latestRound: null }],
       maxTeams: 2,
@@ -109,27 +109,16 @@ describe('navigation', () => {
       lateJoinPerRound: 0.3,
       maxPerClub: 4,
     };
-    render(MainNav, { props: { current: '/team/7', signedIn: true } });
+    render(MainNav, { props: { current: '/rankings' } });
 
-    expect(screen.getByRole('link', { name: 'Galis Fans' }).getAttribute('aria-current')).toBe('page');
-    expect(screen.getByRole('link', { name: 'Galis Fans' }).getAttribute('href')).toBe('/team/7');
-    expect(screen.getByRole('link', { name: /Create team/ }).textContent).toContain('1 of 2');
+    expect(screen.getAllByRole('link').map((l) => l.textContent?.trim())).toEqual(['Home', 'Stats', 'Lineups', 'News', 'Schedule', 'Standings', 'Rankings', 'Rules', 'Prizes', 'Contact us']);
+    expect(screen.getByRole('link', { name: 'Rankings' }).getAttribute('aria-current')).toBe('page');
+    expect(screen.queryByText('Classic fantasy')).toBeNull();
   });
 
-  it('opens the roster directly for a team that was never saved', () => {
-    useUserteamsStore().list = {
-      items: [{ id: 8, teamNumber: 1, name: 'New Fans', favouriteTeamCode: 'OLY', bank: 100, value: 100, saved: false, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, latestRound: null }],
-      maxTeams: 2,
-      newTeamBudget: 100,
-      roundsPlayed: 0,
-      joiningRound: null,
-      budget: 100,
-      lateJoinPerRound: 0.3,
-      maxPerClub: 4,
-    };
-    render(MainNav, { props: { current: '/', signedIn: true } });
-
-    expect(screen.getByRole('link', { name: 'New Fans' }).getAttribute('href')).toBe('/team/8/roster');
+  it('opens a team on its overview, and one that was never saved on its roster', () => {
+    expect(teamPath({ id: 7, saved: true })).toBe('/team/7');
+    expect(teamPath({ id: 8, saved: false })).toBe('/team/8/roster');
   });
 
   it('marks the current page in the phone bar and asks to open the menu', async () => {
