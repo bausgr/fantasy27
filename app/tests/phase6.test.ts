@@ -80,12 +80,12 @@ describe('status strip, Phase 6', () => {
     expect(screen.queryByRole('timer')).toBeNull();
   });
 
-  it('shows a steady amber banner while the final scores are checked', () => {
+  it('shows only a steady amber banner while the final scores are checked', () => {
     render(StatusStrip, { props: { state: gameState({ status: 'CHECK_LIVE_SCORES' }) } });
 
-    expect(screen.getByTestId('status-label').textContent).toContain('Check results');
+    expect(screen.queryByTestId('status-label')).toBeNull();
     const banner = screen.getByTestId('check-banner');
-    expect(banner.textContent).toContain('All games over');
+    expect(banner.textContent).toContain('All games over, checking results');
     expect(banner.querySelector('.pulse')).toBeNull();
     expect(screen.queryByTestId('live-banner')).toBeNull();
     expect(screen.queryByRole('timer')).toBeNull();
