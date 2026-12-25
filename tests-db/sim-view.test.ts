@@ -361,6 +361,20 @@ describe('admin data pages', () => {
       }
     });
 
+    it('Games: in Round order, a postponed game with its own Round; newest first again without a simulation', async () => {
+      const order = async () => (await get('/api/games?season=E2026')).items.map((g) => g['gameCode']);
+      const { date } = await one<{ date: string }>(c, `SELECT date::text AS date FROM elg_games WHERE game_code = $1`, [games['1.2']]);
+      try {
+        await c.query(`UPDATE elg_games SET date = CURRENT_DATE WHERE game_code = $1`, [games['1.2']]);
+        expect(await order()).toEqual([games['1.1'], games['1.2'], games['2.1'], games['2.2']]);
+        await stopSimulation();
+        api.clear();
+        expect(await order()).toEqual([games['1.2'], games['2.2'], games['2.1'], games['1.1']]);
+      } finally {
+        await c.query(`UPDATE elg_games SET date = $2::date WHERE game_code = $1`, [games['1.2'], date]);
+      }
+    });
+
     it('Game page: no score or box score before the game is reached', async () => {
       const later = await get<Record<string, unknown>>(`/api/games/${games['2.1']}`);
       expect(later).toMatchObject({ played: false, homeScore: null, awayScore: null, score: null, stats: [], simulation: point });

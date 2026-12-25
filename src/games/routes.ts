@@ -136,7 +136,8 @@ gamesRouter.get('/', async (req, res) => {
     prisma.elgGame.count({ where }),
     prisma.elgGame.findMany({
       where,
-      orderBy: [{ date: 'desc' }, { game: 'desc' }],
+      // Newest first; during a simulation the season from its first Round on.
+      orderBy: sim.active ? [{ gameday: 'asc' }, { date: 'asc' }, { game: 'asc' }] : [{ date: 'desc' }, { game: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
     }),
