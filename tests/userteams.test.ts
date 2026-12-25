@@ -1117,7 +1117,7 @@ describe('Phase 6: scores and ranks', () => {
     });
 
     it('GET /:id/rounds/:number: the lineup at the last lock with the points of all its Turns', async () => {
-      const t = savedTeam();
+      const t = savedTeam({ joinedRoundId: 1 });
       roundFifteen();
       const body = await json<TeamRound>(await call('GET', `/api/userteams/${t.id}/rounds/15`, undefined, 'me'));
       expect(body).toMatchObject({
@@ -1137,6 +1137,12 @@ describe('Phase 6: scores and ranks', () => {
       expect(bySlot.get(1)).toMatchObject({ points: null, roundPoints: 39.6 }); // his Turn 1 points, doubled by the last captaincy
       expect(bySlot.get(4)).toMatchObject({ points: 10, roundPoints: 10 }); // bench ×0.5
       expect(bySlot.get(9)).toMatchObject({ roundPoints: null }); // no game
+    });
+
+    it('GET /:id/rounds/:number: in the Round the team joined all 11 were bought', async () => {
+      const t = savedTeam({ joinedRoundId: 2 });
+      roundFifteen();
+      expect((await json<TeamRound>(await call('GET', `/api/userteams/${t.id}/rounds/15`, undefined, 'me'))).tradesUsed).toBe(11);
     });
 
     it.each(['17', '0', 'abc'])('answers 404 for a Round the team has not completed (%s)', async (number) => {

@@ -313,7 +313,8 @@ userteamsRouter.get('/:id/rounds/:number', async (req, res) => {
     currentRound: settings.currentRound?.number ?? null,
     points: Number(played.score),
     rank: played.rank,
-    tradesUsed: played.tradesUsed,
+    // In the Round the team joined every player and the coach was a buy (as in the builder); stored are only the changes after its first save.
+    tradesUsed: team.joinedRoundId === played.roundId ? lineup.slots.length : played.tradesUsed,
     creditsChange: change,
     slots: lineupScores(lineup, scores).slots.map((s) => {
       const before = earlier.get(s.playerId);

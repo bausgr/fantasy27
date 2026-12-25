@@ -362,7 +362,7 @@ export interface TeamRound {
   currentRound: number | null;
   points: number;
   rank: number | null;
-  /** New players bought in that Round. */
+  /** New players bought in that Round: the whole squad (11) in the one the team joined. */
   tradesUsed: number;
   /** The change in the team's total credits with that Round's new prices; null when no prices were kept. */
   creditsChange: number | null;
