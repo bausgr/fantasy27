@@ -38,6 +38,8 @@ export const JOB_TYPES = [
   'sync-stats',
   // Phase 7: the injury report (src/injuries/run.ts).
   'injury-run',
+  // The panel's Get EuroLeague news (src/news/run.ts).
+  'news-fetch',
   // Testing only (src/engine/reset.ts, src/sim/).
   'reset-season',
   'season-sim',
@@ -56,6 +58,7 @@ export const JOB_LABELS: Record<JobType, string> = {
   'sync-games': 'Schedule and games',
   'sync-stats': 'Stats of played games',
   'injury-run': 'Update injuries',
+  'news-fetch': 'Get EuroLeague news',
   'reset-season': 'Reset the game to Round 1 (testing)',
   'season-sim': 'Season simulation (testing)',
 };
