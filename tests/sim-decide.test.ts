@@ -2,7 +2,7 @@
 // whatever they decide must evaluate with no errors. Pure: no database.
 import { describe, expect, it } from 'vitest';
 import { createRandom, formFrom, initialTeam, swapTeam, tradeTeam, type Form } from '../src/sim/decide.js';
-import { emptyDraft, evaluate, type Draft, type Position, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../src/shared/team-rules.js';
+import { applyBuy, applySell, emptyDraft, evaluate, type Draft, type Position, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../src/shared/team-rules.js';
 
 const FORMATIONS = ['2-2-1', '1-2-2', '2-1-2', '1-3-1', '3-1-1'];
 const CLUBS = ['AAA', 'BBB', 'CCC', 'DDD', 'EEE', 'FFF'];
@@ -111,6 +111,71 @@ describe('tradeTeam', () => {
     }
   });
 
+  it('makes a random number of trades: none up to the limit, and no more than 4', () => {
+    const made = new Set<number>();
+    for (let seed = 1; seed <= 60; seed++) made.add(tradeTeam(saved, ctxFor('TRADES_OPEN', players, saved), weak, players, createRandom(seed)).trades);
+    expect([...made].sort()).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  /** The saved team after buying `n` new players this Round (the Round's base stays the saved team). */
+  const after = (n: number): Draft => {
+    let draft = saved;
+    const ctx = ctxFor('TRADES_OPEN', players, saved, { startBank: 100 });
+    for (const slot of saved.slots.slice(0, n)) {
+      const sold = applySell(draft, slot.playerId!, ctx);
+      if (!sold.ok) throw new Error('the sale was refused');
+      const buy = players.filter((p) => p.position === slot.position && !ids(saved).includes(p.id)).map((p) => applyBuy(sold.draft, p.id, ctx, slot.slot));
+      const bought = buy.find((r) => r.ok);
+      if (!bought?.ok) throw new Error('nobody could be bought');
+      draft = bought.draft;
+    }
+    return draft;
+  };
+
+  it.each([[1, 3], [3, 1], [4, 0]])('with %i trades used this Round it makes at most %i more', (used, left) => {
+    const now = after(used);
+    const ctx = ctxFor('TRADES_OPEN', players, now, { roundBasePlayerIds: ids(saved) });
+    expect(evaluate(now, ctx).tradesUsed).toBe(used);
+    const form = formOf(players, (p) => (ids(now).includes(p.id) ? 0 : 20));
+    const made = new Set<number>();
+    for (let seed = 1; seed <= 40; seed++) {
+      const result = tradeTeam(now, ctx, form, players, createRandom(seed));
+      const evaluation = evaluate(result.draft, ctx);
+      expect(evaluation.errors).toEqual([]);
+      expect(evaluation.complete).toBe(true);
+      expect(evaluation.tradesUsed).toBeLessThanOrEqual(4);
+      expect(ids(result.draft).filter((id) => !ids(now).includes(id))).toHaveLength(result.trades);
+      made.add(result.trades);
+    }
+    expect(Math.max(...made)).toBe(left);
+  });
+
+  it('can change more than 4 players while trades are unlimited', () => {
+    const ctx = ctxFor('TRADES_OPEN', players, saved, { tradesLimit: null });
+    const made: number[] = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      const result = tradeTeam(saved, ctx, weak, players, createRandom(seed));
+      expect(evaluate(result.draft, ctx)).toMatchObject({ errors: [], complete: true });
+      made.push(result.trades);
+    }
+    expect(Math.max(...made)).toBeGreaterThan(4);
+    expect(Math.min(...made)).toBe(0);
+  });
+
+  it('also swaps in some teams, not in others', () => {
+    const starters = saved.slots.filter((s) => s.role === 'STARTER').map((s) => s.playerId!);
+    const form = formOf(players, (p) => (starters.includes(p.id) ? 1 : 20));
+    const swaps: number[] = [];
+    for (let seed = 1; seed <= 30; seed++) {
+      const ctx = ctxFor('TRADES_OPEN', players, saved);
+      const result = tradeTeam(saved, ctx, form, players, createRandom(seed));
+      expect(evaluate(result.draft, ctx)).toMatchObject({ errors: [], complete: true });
+      swaps.push(result.swaps);
+    }
+    expect(swaps.some((n) => n > 0)).toBe(true);
+    expect(swaps.some((n) => n === 0)).toBe(true);
+  });
+
   it('never buys an inactive or unpriced player', () => {
     const blocked = players.map((p) => (ids(saved).includes(p.id) ? p : p.id % 2 === 0 ? { ...p, active: false } : { ...p, price: null }));
     // Leave one priced, active player per position so a trade is still possible.
@@ -192,8 +257,20 @@ describe('swapTeam', () => {
     const starter = saved.slots.find((s) => s.role === 'STARTER' && s.playerId !== saved.captainPlayerId && saved.slots.some((b) => b.role === 'BENCH' && b.position === s.position))!;
     const ctx = ctxFor('SUBS_OPEN', players, saved, { played: new Set([starter.playerId!]) });
     const form = formOf(players, () => 10);
-    expect(role(swapTeam(saved, ctx, form, createRandom(1), new Map([[starter.playerId!, 0]])).draft, starter.playerId!)).not.toBe('STARTER');
-    expect(role(swapTeam(saved, ctx, form, createRandom(1), new Map([[starter.playerId!, 30]])).draft, starter.playerId!)).toBe('STARTER');
+    const rolesAfter = (points: number) =>
+      Array.from({ length: 20 }, (_, i) => role(swapTeam(saved, ctx, form, createRandom(i + 1), new Map([[starter.playerId!, points]])).draft, starter.playerId!));
+    expect(rolesAfter(0).some((r) => r !== 'STARTER')).toBe(true);
+    expect(rolesAfter(30).every((r) => r === 'STARTER')).toBe(true);
+  });
+
+  it('leaves the lineup of some teams as it is', () => {
+    const starters = saved.slots.filter((s) => s.role === 'STARTER').map((s) => s.playerId!);
+    const form = formOf(players, (p) => (starters.includes(p.id) ? 1 : 30));
+    const results = Array.from({ length: 30 }, (_, i) => swapTeam(saved, ctxFor('SUBS_OPEN', players, saved), form, createRandom(i + 1)));
+    const same = results.filter((r) => r.moves === 0);
+    expect(same.length).toBeGreaterThan(5);
+    expect(same.length).toBeLessThan(25);
+    for (const r of same) expect(r.draft).toEqual(saved);
   });
 
   it('brings a better unplayed bench player in for a poor unplayed starter, within the rules', () => {

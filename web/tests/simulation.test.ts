@@ -199,6 +199,7 @@ describe('Season simulation', () => {
       await renderApp('/simulation');
       expect(await screen.findByRole('heading', { name: 'Paused at Round 1 Turn 2 · Substitutions open' })).toBeTruthy();
       expect(screen.getByText(/Save Bausada1 in the app, then continue/)).toBeTruthy();
+      expect(screen.getByText(/every other team make its (trades and )?swaps, then locks all teams/)).toBeTruthy();
       expect(screen.getByRole('table', { name: /The run so far/ })).toBeTruthy();
       await user.click(screen.getByRole('button', { name: 'Continue' }));
       expect(await screen.findByText('Round 1 Turn 2: locking the teams…')).toBeTruthy();

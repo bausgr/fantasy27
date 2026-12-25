@@ -388,6 +388,38 @@ describe('the season simulation', () => {
       const team = await findOwnTeam(user_id, other);
       return saveTeam(user_id, other, { ...savedDraft(team), baseVersion: team.version });
     };
+    /** The owner's team, picked and saved through the app's own save code. */
+    const saveMine = async () => {
+      const { buildContext, findOwnTeam, teamSetup } = await import('../src/userteams/state.js');
+      const { saveTeam } = await import('../src/userteams/save.js');
+      const { createRandom, initialTeam } = await import('../src/sim/decide.js');
+      const { emptyDraft } = await import('../src/shared/team-rules.js');
+      const { user_id } = await one<{ user_id: number }>(c, `SELECT user_id FROM userteams WHERE id = $1`, [mine]);
+      const team = await findOwnTeam(user_id, mine);
+      const { ctx } = await buildContext(team, await teamSetup(team), null);
+      const market = await db.player.findMany({ select: { id: true, position: true, teamCode: true, price: true, active: true } });
+      const players = new Map(market.map((p) => [p.id, { ...p, price: p.price === null ? null : Number(p.price) }]));
+      const { draft } = initialTeam(emptyDraft(team.version), { ...ctx, players }, createRandom(3));
+      return saveTeam(user_id, mine, { ...draft, baseVersion: team.version });
+    };
+    type TeamRow = { id: number; slots: [number, string, number][] | null };
+    const others = (teams: unknown) => (teams as TeamRow[]).filter((t) => t.id !== mine);
+    const own = (teams: unknown) => (teams as TeamRow[]).find((t) => t.id === mine);
+    /** Players each team has now and hadn't before: its trades. */
+    const bought = (from: unknown, to: unknown) =>
+      others(to).map((t) => {
+        const had = new Set((others(from).find((x) => x.id === t.id)?.slots ?? []).map((s) => s[2]));
+        return (t.slots ?? []).filter((s) => !had.has(s[2])).length;
+      });
+    /** The lineup each team was locked with. */
+    const lockedSlots = (turn: string) =>
+      rows(
+        c,
+        `SELECT userteam_id AS id, (SELECT jsonb_agg(jsonb_build_array((s->>'slot')::int, s->>'role', (s->>'playerId')::int) ORDER BY (s->>'slot')::int) FROM jsonb_array_elements(lineup->'slots') s) AS slots
+           FROM userteam_turns WHERE turn_id = $1 ORDER BY userteam_id`,
+        [turns[turn]],
+      );
+    const slotsOf = (teams: unknown) => (teams as TeamRow[]).map(({ id, slots }) => ({ id, slots }));
     const game = () => one<{ status: string; turn: number }>(c, `SELECT status, current_turn_id AS turn FROM game_settings`);
     const scratch = async () => (await rows(c, `SELECT 1 FROM pg_namespace WHERE nspname = 'f27_sim'`)).length === 1;
     const scoreOfMine = async (turn: string) => (await rows<{ score: string | null }>(c, `SELECT score FROM userteam_turns WHERE userteam_id = $1 AND turn_id = $2`, [mine, turns[turn]]))[0]?.score;
@@ -397,13 +429,13 @@ describe('the season simulation', () => {
       [mine, other] = (await rows<{ id: number }>(c, `SELECT t.id FROM userteams t JOIN users u ON u.id = t.user_id WHERE u.email = 'admin1@example.com' ORDER BY t.team_number`)).map((r) => r.id) as [number, number];
     });
 
-    it('waits at the first open phase, with the simulated teams saved and the lock far off', async () => {
+    it('waits at the first open phase, with no team saved yet and the lock far off', async () => {
       const first = await start();
       expect(first).toMatchObject({ paused: true, endedAt: { round: 1, turn: 1, status: 'TRADES_OPEN' } });
       expect(first.rounds.map((r) => [r.round, r.turns])).toEqual([[1, 0]]);
       expect(await scratch()).toBe(true);
       const { saved } = await one<{ saved: number }>(c, `SELECT count(*)::int AS saved FROM userteams WHERE first_saved_at IS NOT NULL`);
-      expect(saved).toBe(25); // 13 accounts, 2 teams each, but the owner's
+      expect(saved).toBe(0); // the simulated teams pick theirs on the next Continue
       const { days } = await one<{ days: number }>(c, `SELECT extract(epoch FROM lock_at - now())::float8 / 86400 AS days FROM turns WHERE id = $1`, [turns['1.1']]);
       expect(days).toBeGreaterThan(29);
     }, 180_000);
@@ -415,13 +447,10 @@ describe('the season simulation', () => {
     });
 
     it('makes one move per Continue: Live games, Check results, then the evaluation and the next open mode', async () => {
-      // The owner saves their team while the run waits (here: a copy of the second team's lineup).
-      await c.query(`INSERT INTO userteam_slots (userteam_id, slot, position, role, player_id) SELECT $1, slot, position, role, player_id FROM userteam_slots WHERE userteam_id = $2`, [mine, other]);
-      await c.query(
-        `UPDATE userteams m SET first_saved_at = now(), joined_round_id = $3, captain_player_id = o.captain_player_id, bank = o.bank FROM userteams o WHERE m.id = $1 AND o.id = $2`,
-        [mine, other, roundIds[0]],
-      );
-      const atLock = await allTeams();
+      await saveMine();
+      const atOpen = await allTeams();
+      expect(own(atOpen)?.slots).toHaveLength(11);
+      expect(others(atOpen).every((t) => t.slots === null)).toBe(true);
       const { turnScores } = await import('../src/engine/live-scores.js');
       const look = async () => {
         const scores = await turnScores(turns['1.1']!);
@@ -434,7 +463,13 @@ describe('the season simulation', () => {
       const inLive = await look();
       expect(inLive).toMatchObject({ status: 'GAME_LOCKED', turn: turns['1.1'], final: false, ended: 0 });
       expect(inLive.live).toBeGreaterThanOrEqual(22);
-      expect(await allTeams()).toEqual(atLock);
+      // Every other team picked its players before the lock; the owner's is as they saved it.
+      const atLock = await allTeams();
+      expect(own(atLock)).toEqual(own(atOpen));
+      expect(others(atLock)).toHaveLength(25);
+      expect(others(atLock).every((t) => t.slots?.length === 11)).toBe(true);
+      expect(await lockedSlots('1.1')).toEqual(slotsOf(atLock));
+      expect(live.rounds[0]).toMatchObject({ teamsSaved: 25, refusedSaves: 0 });
       await expect(saveOther()).rejects.toThrow(/locked/i);
 
       const check = await go();
@@ -446,7 +481,7 @@ describe('the season simulation', () => {
       await expect(saveOther()).rejects.toThrow(/locked/i);
       expect(await scoreOfMine('1.1')).toBeNull(); // nothing is evaluated before the next Continue
 
-      // The simulated teams move only once the evaluation is done and the next mode is open.
+      // Nobody moves when the next mode opens: that waits for the owner's Continue.
       const evaluated: { score: string | null | undefined; status: string; teams: unknown }[] = [];
       const next = await go({
         report: async (_p, message) => {
@@ -456,13 +491,30 @@ describe('the season simulation', () => {
       expect(evaluated).toEqual([{ score: expect.any(String), status: 'SUBS_OPEN', teams: atLock }]);
       expect(next).toMatchObject({ paused: true, endedAt: { round: 1, turn: 2, status: 'SUBS_OPEN' } });
       expect(next.rounds.map((r) => [r.round, r.turns, r.checks])).toEqual([[1, 1, 'OK']]);
+      expect(await allTeams()).toEqual(atLock);
     }, 180_000);
 
-    it('locks the Turn on the next Continue when the step to Live games stopped halfway', async () => {
+    it('moves the teams once when the step to Live games stops between their moves and the lock', async () => {
       const { showLiveGames } = await import('../src/sim/world.js');
-      await showLiveGames(db, turns['1.2']!); // the live scores are in, the lock was never made
+      const atOpen = await allTeams();
+      const stop = new AbortController();
+      await expect(
+        go({
+          signal: stop.signal,
+          report: async (_p, message) => {
+            if (message?.endsWith('making their moves…')) stop.abort(); // takes effect at the next step, the lock
+          },
+        }),
+      ).rejects.toThrow(/stopped/i);
+      const moved = await allTeams();
+      expect(moved).not.toEqual(atOpen);
+      expect(own(moved)).toEqual(own(atOpen));
+      expect(bought(atOpen, moved).every((n) => n === 0)).toBe(true); // swaps only: substitutions are open
       expect((await game()).status).toBe('SUBS_OPEN');
+      await showLiveGames(db, turns['1.2']!); // the live scores are in, the lock was never made
       expect(await go()).toMatchObject({ paused: true, endedAt: { round: 1, turn: 2, status: 'GAME_LOCKED' } });
+      expect(await allTeams()).toEqual(moved);
+      expect(await lockedSlots('1.2')).toEqual(slotsOf(moved));
       expect(await rows(c, `SELECT 1 FROM userteam_turns WHERE turn_id = $1`, [turns['1.2']])).toHaveLength(26);
     }, 180_000);
 
@@ -479,16 +531,29 @@ describe('the season simulation', () => {
       ).rejects.toThrow(/stopped/i);
       expect(await scratch()).toBe(true);
       expect(await game()).toEqual({ status: 'TRADES_OPEN', turn: turns['2.1'] });
-      const next = await go(); // the simulated teams' moves were still missing: no lock yet
+      const next = await go(); // the next mode was not opened yet: no lock
       expect(next).toMatchObject({ paused: true, endedAt: { round: 2, turn: 1, status: 'TRADES_OPEN' } });
       expect(next.rounds.map((r) => [r.round, r.turns, r.checks])).toEqual([[1, 2, 'OK'], [2, 0, 'OK']]);
       expect(next.rounds[0]!.leader).not.toBeNull();
       expect(next.warnings).toEqual([]);
     }, 180_000);
 
+    it('lets the other teams trade on Continue, at most 4 players each, before the lock', async () => {
+      const atOpen = await allTeams();
+      const live = await go();
+      expect(live).toMatchObject({ paused: true, endedAt: { round: 2, turn: 1, status: 'GAME_LOCKED' } });
+      const atLock = await allTeams();
+      expect(own(atLock)).toEqual(own(atOpen));
+      const trades = bought(atOpen, atLock);
+      expect(Math.max(...trades)).toBeGreaterThan(0);
+      expect(Math.max(...trades)).toBeLessThanOrEqual(4);
+      expect(live.rounds[1]).toMatchObject({ round: 2, trades: trades.reduce((n, t) => n + t, 0), refusedSaves: 0 });
+      expect((atLock as { bank: string }[]).every((t) => Number(t.bank) >= 0)).toBe(true);
+      expect(await lockedSlots('2.1')).toEqual(slotsOf(atLock));
+    }, 180_000);
+
     it('goes on when the Turn was completed outside the simulation', async () => {
-      const { completeTurn, lockTurn } = await import('../src/engine/sql.js');
-      await lockTurn(db, turns['2.1']!);
+      const { completeTurn } = await import('../src/engine/sql.js');
       await c.query(`UPDATE game_settings SET status = 'CHECK_LIVE_SCORES'`);
       await completeTurn(db, turns['2.1']!);
       const next = await go();
@@ -497,8 +562,16 @@ describe('the season simulation', () => {
     }, 180_000);
 
     it('ends where the real game stands, with everything put back', async () => {
-      const last = await playTurn();
+      await go();
+      await go();
+      const atCheck = await allTeams();
+      const last = await go();
       expect(last).toMatchObject({ paused: false, endedAt: report.endedAt });
+      // No Continue follows here, so the other teams make their trades right away.
+      const trades = bought(atCheck, await allTeams());
+      expect(Math.max(...trades)).toBeGreaterThan(0);
+      expect(Math.max(...trades)).toBeLessThanOrEqual(4);
+      expect(own(await allTeams())).toEqual(own(atCheck));
       expect(last.rounds.map((r) => [r.round, r.turns, r.checks])).toEqual([[1, 2, 'OK'], [2, 2, 'OK'], [3, 0, 'OK']]);
       expect(last.rounds.every((r) => r.refusedSaves === 0)).toBe(true);
       expect(await scratch()).toBe(false);

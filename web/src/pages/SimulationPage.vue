@@ -69,9 +69,8 @@ const pausedText = computed(() => {
     case 'TRADES_OPEN':
     case 'SUBS_OPEN':
       return (
-        'The simulated teams have made their moves. ' +
         (p.manual.length ? `Save ${p.manual.join(' and ')} in the app, then continue. ` : '') +
-        'Continue locks every team and shows Live games.'
+        `Continue first lets every other team make its ${p.status === 'TRADES_OPEN' ? 'trades and swaps' : 'swaps'}, then locks all teams and shows Live games.`
       );
     case 'GAME_LOCKED':
       return 'Teams are locked. The box scores show as live scores. Continue ends the games and shows Check results.';

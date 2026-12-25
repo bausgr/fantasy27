@@ -63,11 +63,14 @@ export interface Decision {
   moves: number;
   /** Moves the rules refused (skipped). */
   refused: number;
-  /** New players bought this Round (the rules' trades). */
+  /** New players bought in this decision. */
   trades: number;
   /** Swaps made. */
   swaps: number;
 }
+
+/** How many teams also swap (or, while substitutions are open, move at all): the others keep their lineup. */
+const SWAP_CHANCE = 0.5;
 
 const formOf = (form: Form, id: number | null) => (id === null ? 0 : (form.get(id) ?? 0));
 const playerIds = (d: Draft) => d.slots.map((s) => s.playerId).filter((id): id is number => id !== null);
@@ -101,13 +104,13 @@ function maybeFormation(state: { draft: Draft; moves: number; refused: number },
   if (options.length > 0) tally(state, applyFormation(state.draft, pick(rand, options), ctx));
 }
 
-function finish(original: Draft, state: { draft: Draft; moves: number; refused: number }, ctx: TeamContext, swaps: number): Decision {
+function finish(original: Draft, state: { draft: Draft; moves: number; refused: number }, ctx: TeamContext, made: { trades?: number; swaps?: number } = {}): Decision {
   const evaluation = evaluate(state.draft, ctx);
   // The rules never accept a move that adds an error, so this only guards against a draft that was invalid already.
   if (evaluation.errors.length > 0 || !evaluation.complete) {
     return { draft: original, moves: 0, refused: state.refused + 1, trades: 0, swaps: 0 };
   }
-  return { draft: state.draft, moves: state.moves, refused: state.refused, trades: evaluation.tradesUsed, swaps };
+  return { draft: state.draft, moves: state.moves, refused: state.refused, trades: made.trades ?? 0, swaps: made.swaps ?? 0 };
 }
 
 /** A new team's first pick: a random team, a random allowed formation, a random starter as captain. */
@@ -116,18 +119,20 @@ export function initialTeam(draft: Draft, ctx: TeamContext, rand: Random): Decis
   tally(state, randomFill(state.draft, ctx, rand));
   maybeFormation(state, ctx, rand, 1);
   chooseCaptain(state, ctx, new Map(), rand, 5);
-  return finish(draft, state, ctx, 0);
+  return finish(draft, state, ctx);
 }
 
 /**
- * Trades open: sells 0 to tradesLimit (4 when unlimited) of the weakest players (inactive ones first) and buys for
- * each a player of the same position, at random among the 8 best in form it can afford and the rules accept; then
- * sometimes a new formation, and a captain among the best starters. A sale nobody can replace is undone.
+ * Trades open: a random number of trades, from none to all the team has left this Round (the whole team while they
+ * are unlimited). Each sells one of the weakest players (inactive ones first) and buys a player of the same position,
+ * at random among the 8 best in form it can afford and the rules accept; a sale nobody can replace is undone. Then
+ * sometimes a new formation, for some teams swaps, and a captain among the best starters.
  */
 export function tradeTeam(draft: Draft, ctx: TeamContext, form: Form, market: readonly TeamPlayer[], rand: Random): Decision {
   const state = { draft, moves: 0, refused: 0 };
-  const limit = ctx.tradesLimit ?? 4;
-  const count = Math.floor(rand() * (limit + 1));
+  const left = evaluate(draft, ctx).tradesLeft ?? draft.slots.length;
+  const count = Math.floor(rand() * (left + 1));
+  let trades = 0;
   const inactive = (id: number) => {
     const p = ctx.players.get(id);
     return !p || !p.active || p.price === null;
@@ -135,7 +140,8 @@ export function tradeTeam(draft: Draft, ctx: TeamContext, form: Form, market: re
   const toSell = playerIds(draft)
     .sort((a, b) => Number(inactive(b)) - Number(inactive(a)) || formOf(form, a) - formOf(form, b))
     .slice(0, count);
-  const available = market.filter((p) => p.active && p.price !== null).sort((a, b) => formOf(form, b.id) - formOf(form, a.id));
+  const selling = new Set(toSell); // not bought back in the same decision
+  const available = market.filter((p) => p.active && p.price !== null && !selling.has(p.id)).sort((a, b) => formOf(form, b.id) - formOf(form, a.id));
 
   for (const out of toSell) {
     const before = state.draft;
@@ -143,7 +149,7 @@ export function tradeTeam(draft: Draft, ctx: TeamContext, form: Form, market: re
     if (!tally(state, applySell(state.draft, out, ctx))) continue;
     const bank = evaluate(state.draft, ctx).bank;
     const inTeam = new Set(playerIds(state.draft));
-    const options = available.filter((p) => p.position === position && p.id !== out && !inTeam.has(p.id) && p.price! <= bank);
+    const options = available.filter((p) => p.position === position && !inTeam.has(p.id) && p.price! <= bank);
     // The 8 best in random order first, then the rest by form.
     const order = shuffle(rand, options.slice(0, 8)).concat(options.slice(8));
     let bought = false;
@@ -153,6 +159,7 @@ export function tradeTeam(draft: Draft, ctx: TeamContext, form: Form, market: re
       if (result.ok) {
         tally(state, result);
         bought = true;
+        trades += 1;
         break;
       }
     }
@@ -163,25 +170,23 @@ export function tradeTeam(draft: Draft, ctx: TeamContext, form: Form, market: re
     }
   }
   maybeFormation(state, ctx, rand, 0.2);
+  const swaps = rand() < SWAP_CHANCE ? swapWeakStarters(state, ctx, form) : 0;
   chooseCaptain(state, ctx, form, rand, 3);
-  return finish(draft, state, ctx, 0);
+  return finish(draft, state, ctx, { trades, swaps });
 }
 
 /**
- * Substitutions open: each starter in the team's bottom third swaps with the best unplayed 6th man or bench player
- * who is in better form and the rules accept; sometimes a new captain among the unplayed starters. One who has
- * played is judged by his points this Round (`soFar`, 0 = didn't play), the others by form; a captain who has
- * played gives the captaincy away only after a poor game (below 10).
+ * Each starter in the team's bottom third swaps with the best unplayed 6th man or bench player who is in better form
+ * and the rules accept. The number of swaps made.
  */
-export function swapTeam(draft: Draft, ctx: TeamContext, lastForm: Form, rand: Random, soFar: ReadonlyMap<number, number> = new Map()): Decision {
-  const form: Form = new Map([...lastForm, ...[...ctx.played].map((id) => [id, soFar.get(id) ?? 0] as const)]);
-  const state = { draft, moves: 0, refused: 0 };
+function swapWeakStarters(state: { draft: Draft; moves: number; refused: number }, ctx: TeamContext, form: Form): number {
   let swaps = 0;
-  const court = draft.slots.filter((s) => s.position !== 'HC' && s.playerId !== null);
+  const before = state.draft.slots;
+  const court = before.filter((s) => s.position !== 'HC' && s.playerId !== null);
   const ranked = [...court].sort((a, b) => formOf(form, a.playerId) - formOf(form, b.playerId));
   const poor = new Set(ranked.slice(0, Math.ceil(ranked.length / 3)).map((s) => s.playerId!));
 
-  for (const starterId of draft.slots.filter((s) => s.role === 'STARTER').map((s) => s.playerId!)) {
+  for (const starterId of before.filter((s) => s.role === 'STARTER').map((s) => s.playerId!)) {
     if (!poor.has(starterId)) continue;
     const starter = state.draft.slots.find((s) => s.playerId === starterId);
     if (!starter || starter.role !== 'STARTER') continue;
@@ -196,8 +201,22 @@ export function swapTeam(draft: Draft, ctx: TeamContext, lastForm: Form, rand: R
       }
     }
   }
+  return swaps;
+}
+
+/**
+ * Substitutions open: some teams keep their lineup; the others swap their weak starters (swapWeakStarters) and
+ * sometimes name a new captain among the unplayed starters. One who has played is judged by his points this Round
+ * (`soFar`, 0 = didn't play), the others by form; a captain who has played gives the captaincy away only after a
+ * poor game (below 10).
+ */
+export function swapTeam(draft: Draft, ctx: TeamContext, lastForm: Form, rand: Random, soFar: ReadonlyMap<number, number> = new Map()): Decision {
+  const form: Form = new Map([...lastForm, ...[...ctx.played].map((id) => [id, soFar.get(id) ?? 0] as const)]);
+  const state = { draft, moves: 0, refused: 0 };
+  if (rand() >= SWAP_CHANCE) return finish(draft, state, ctx);
+  const swaps = swapWeakStarters(state, ctx, form);
   const captain = state.draft.captainPlayerId;
   const keeps = captain !== null && ctx.played.has(captain) && formOf(form, captain) >= 10;
   if (!keeps && rand() < 0.3) chooseCaptain(state, ctx, form, rand, 3);
-  return finish(draft, state, ctx, swaps);
+  return finish(draft, state, ctx, { swaps });
 }

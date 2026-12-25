@@ -49,13 +49,19 @@ then Run simulation, Continue, End simulation. On the command line: `npm run sim
 
 - The run waits in every game mode as long as Chris likes, over restarts and new sessions; nothing moves by itself.
   Continue only on his go. Each Continue is one move:
-  - Trades open or Substitutions open → Live games: every team is locked, the box scores show as live scores.
+  - Trades open or Substitutions open → Live games: first every simulated team makes its moves, then every team is
+    locked and the box scores show as live scores. So Chris saves his own team before he clicks Continue.
   - Live games → Check results: the games are over.
   - Check results → the next open mode: the app evaluates players and teams and updates the rankings (after a Round's
-    last Turn the prices too), then the simulated teams make their moves there.
+    last Turn the prices too). No team moves at the opening.
+- The simulated teams' moves: with trades open a random number of trades, from none to all they have left of the 4 this
+  Round (0 to 11 while trades are unlimited; a team never saved picks its 11), then swaps for about half the teams,
+  sometimes a formation, and a captain; with substitutions open swaps only, for about half the teams. All through the
+  app's rules (bank, trades, positions, players per club) and its save code.
 - Teams change only in the open modes (the Turn's lock is 30 days ahead there); in Live games and Check results nobody
-  can change one, the simulated managers included. Open pages follow within about 5 seconds.
-- Where the real game stands the run ends by itself, as a straight one does.
+  can change one. Open pages follow within about 5 seconds.
+- Where the real game stands the run ends by itself, as a straight one does; the simulated teams have made their moves
+  there.
 - End simulation (or `--restore-times`) puts the originals back and leaves the game at that Round. Its real lock time
   has passed, so the dev server's ticker locks it at once: afterwards run again, or restore the backup with Chris's yes.
 - A step that failed can be continued: it picks up where the game is. If the dev server restarted during a step, wait

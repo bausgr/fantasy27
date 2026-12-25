@@ -73,7 +73,7 @@ simulationRouter.get('/', async (req, res) => {
     paused: progress && {
       round: progress.round,
       turn: progress.turn,
-      // null: its Turn isn't the current one (completed on Turn control), or the simulated teams still have to move.
+      // null: its Turn isn't the current one (completed on Turn control), or it still has to be opened.
       status: progress.phase === 'OPEN' && settings?.currentTurnId === progress.turnId ? settings.status : null,
       manual: progress.manual.map((t) => t.name),
     },
