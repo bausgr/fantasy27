@@ -11,6 +11,9 @@ import { isSaved, type UserteamRow } from './state.js';
 /** The stored Round score covers completed Turns; a live Turn adds its live points (as on the team page). */
 export const roundWithLive = (stored: number | null, live: number | undefined) => (live === undefined ? stored : Math.round(((stored ?? 0) + live) * 10) / 10);
 
+/** The stored season total covers completed Turns too: a live Turn adds its live points, so it moves with the Round's. */
+export const seasonWithLive = (stored: number, live: number | null | undefined) => Math.round((stored + (live ?? 0)) * 10) / 10;
+
 /**
  * The live points of the current Turn per team, while it is locked and not yet completed (its stored score comes
  * only at completion). Empty otherwise. Uses the same 60 s live cache as the team page.
@@ -54,13 +57,13 @@ export function latestWithLive(
   return stored && score !== null ? { number: stored.round.number, points: score, rank: stored.rank, live: false, final: stored.final } : null;
 }
 
-async function latestRound(team: UserteamRow): Promise<LatestRound | null> {
+async function latestPoints(team: UserteamRow): Promise<{ round: LatestRound | null; seasonScore: number }> {
   const settings = await loadGameSettings();
   const [live, latest] = await Promise.all([
     liveTurnTotals([team.id], settings.currentTurnId ?? null),
     prisma.userteamRound.findFirst({ ...LATEST_ROUND, where: { ...LATEST_ROUND.where, userteamId: team.id } }),
   ]);
-  return latestWithLive(latest, live.get(team.id), settings);
+  return { round: latestWithLive(latest, live.get(team.id), settings), seasonScore: seasonWithLive(Number(team.seasonScore), live.get(team.id)) };
 }
 
 async function mainLeagues(userId: number, team: UserteamRow): Promise<OverviewLeague[]> {
@@ -80,8 +83,8 @@ async function mainLeagues(userId: number, team: UserteamRow): Promise<OverviewL
 }
 
 export async function loadOverview(userId: number, team: UserteamRow): Promise<TeamOverview> {
-  const [round, leagues, club] = await Promise.all([
-    latestRound(team),
+  const [points, leagues, club] = await Promise.all([
+    latestPoints(team),
     mainLeagues(userId, team),
     team.favouriteTeamCode ? prisma.elgTeam.findUnique({ where: { code: team.favouriteTeamCode }, select: { code: true, tvCode: true, crestUrl: true } }) : null,
   ]);
@@ -93,8 +96,7 @@ export async function loadOverview(userId: number, team: UserteamRow): Promise<T
       favouriteTeamTag: club ? teamTag(club) : null,
       crestUrl: isAllowedImageUrl(club?.crestUrl ?? null) ? club!.crestUrl : null,
     },
-    round,
-    seasonScore: Number(team.seasonScore),
+    ...points,
     leagues,
   };
 }

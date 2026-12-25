@@ -999,12 +999,38 @@ describe('Phase 6: no team writes from the lock', () => {
   });
 });
 
-describe('Phase 6: scores and ranks', () => {
-  const lineup = () => {
-    const d = fullDraft(1);
-    return { slots: d.slots.map((s) => ({ slot: s.slot, position: s.position, role: s.role, playerId: s.playerId })), captainPlayerId: 1, formation: '2-2-1', bank: 10 };
-  };
+const lineup = () => {
+  const d = fullDraft(1);
+  return { slots: d.slots.map((s) => ({ slot: s.slot, position: s.position, role: s.role, playerId: s.playerId })), captainPlayerId: 1, formation: '2-2-1', bank: 10 };
+};
 
+// Turn 1 completed (player 1, the captain: base 19.8), Turn 2 live: AAA–BBB on (AAA leads 50–40, player 1 has 10
+// points), CCC–DDD already final with no lines. Players 3, 4, 13, 14 (CCC/DDD) are DNP; AAA/BBB players without
+// minutes have 0 so far.
+function liveTurnTwo() {
+  m('turn').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) =>
+    where.id === 7 ? { status: 'COMPLETED', round: { seasonCode: 'E2026' } } : { status: 'LOCKED', round: { seasonCode: 'E2026' } },
+  );
+  m('playerPerformance').findMany.mockImplementation(async ({ where }: { where: { turnId: number } }) =>
+    where.turnId === 7 ? [{ playerId: 1, baseScore: D(19.8), dnp: false, outcome: 'PLAYED' }] : [],
+  );
+  m('turnGame').findMany.mockResolvedValue([
+    { gameCode: 'E2026_1', finalAt: null, game: { homeCode: 'AAA', awayCode: 'BBB' } },
+    { gameCode: 'E2026_2', finalAt: new Date(), game: { homeCode: 'CCC', awayCode: 'DDD' } },
+  ]);
+  const zero = { points: 0, total_rebounds: 0, assistances: 0, steals: 0, blocks_favour: 0, fouls_received: 0, turnovers: 0, blocks_against: 0, fouls_commited: 0, field_goals_made_2: 0, field_goals_attempted_2: 0, field_goals_made_3: 0, field_goals_attempted_3: 0, free_throws_made: 0, free_throws_attempted: 0 };
+  db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => {
+    const text = sql.join('?');
+    if (text.includes('elg_live_games')) return [{ game_code: 'E2026_1', home_score: 50, away_score: 40, overtimes: 0 }, { game_code: 'E2026_2', home_score: 70, away_score: 60, overtimes: 0 }];
+    if (text.includes('elg_live_stats')) return [{ ...zero, game_code: 'E2026_1', player_code: 'P1', is_home: true, time_played: 600, points: 10 }];
+    return [];
+  });
+  m('userteamTurn').findMany.mockImplementation(async ({ where }: { where: { turnId?: number } }) =>
+    where.turnId === 8 ? [...teams.values()].map((t) => ({ userteamId: t.id, lineup: lineup() })) : [{ lineup: lineup(), turn: { id: 7, number: 1 } }],
+  );
+}
+
+describe('Phase 6: scores and ranks', () => {
   it('lists my teams with season score, global rank and the current Round\'s score and rank', async () => {
     savedTeam({ seasonScore: D(312.4), globalRank: 7 });
     m('userteam').findMany.mockImplementationOnce(async () =>
@@ -1124,32 +1150,6 @@ describe('Phase 6: scores and ranks', () => {
     });
   });
 
-  // Turn 1 completed (player 1, the captain: base 19.8), Turn 2 live: AAA–BBB on (AAA leads 50–40, player 1 has 10
-  // points), CCC–DDD already final with no lines. Players 3, 4, 13, 14 (CCC/DDD) are DNP; AAA/BBB players without
-  // minutes have 0 so far.
-  function liveTurnTwo() {
-    m('turn').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) =>
-      where.id === 7 ? { status: 'COMPLETED', round: { seasonCode: 'E2026' } } : { status: 'LOCKED', round: { seasonCode: 'E2026' } },
-    );
-    m('playerPerformance').findMany.mockImplementation(async ({ where }: { where: { turnId: number } }) =>
-      where.turnId === 7 ? [{ playerId: 1, baseScore: D(19.8), dnp: false, outcome: 'PLAYED' }] : [],
-    );
-    m('turnGame').findMany.mockResolvedValue([
-      { gameCode: 'E2026_1', finalAt: null, game: { homeCode: 'AAA', awayCode: 'BBB' } },
-      { gameCode: 'E2026_2', finalAt: new Date(), game: { homeCode: 'CCC', awayCode: 'DDD' } },
-    ]);
-    const zero = { points: 0, total_rebounds: 0, assistances: 0, steals: 0, blocks_favour: 0, fouls_received: 0, turnovers: 0, blocks_against: 0, fouls_commited: 0, field_goals_made_2: 0, field_goals_attempted_2: 0, field_goals_made_3: 0, field_goals_attempted_3: 0, free_throws_made: 0, free_throws_attempted: 0 };
-    db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => {
-      const text = sql.join('?');
-      if (text.includes('elg_live_games')) return [{ game_code: 'E2026_1', home_score: 50, away_score: 40, overtimes: 0 }, { game_code: 'E2026_2', home_score: 70, away_score: 60, overtimes: 0 }];
-      if (text.includes('elg_live_stats')) return [{ ...zero, game_code: 'E2026_1', player_code: 'P1', is_home: true, time_played: 600, points: 10 }];
-      return [];
-    });
-    m('userteamTurn').findMany.mockImplementation(async ({ where }: { where: { turnId?: number } }) =>
-      where.turnId === 8 ? [...teams.values()].map((t) => ({ userteamId: t.id, lineup: lineup() })) : [{ lineup: lineup(), turn: { id: 7, number: 1 } }],
-    );
-  }
-
   it('GET /:id/scores during Turn 2: Turn 1 players keep their Round points; DNP only once a game is final', async () => {
     const t = savedTeam();
     liveTurnTwo();
@@ -1158,7 +1158,7 @@ describe('Phase 6: scores and ranks', () => {
       { id: 8, number: 2, status: 'LOCKED', userteamTurns: [{ lineup: lineup(), score: null }] },
     ]);
     roundRows.set(`${t.id}:3`, { score: D(39.6), rank: 1, final: false });
-    const body = await json<{ current: { total: number; slots: Record<string, unknown>[] }; roundScore: number }>(await call('GET', `/api/userteams/${t.id}/scores`, undefined, 'me'));
+    const body = await json<{ current: { total: number; slots: Record<string, unknown>[] }; roundScore: number; seasonScore: number }>(await call('GET', `/api/userteams/${t.id}/scores`, undefined, 'me'));
     const bySlot = new Map(body.current.slots.map((x) => [x.slot as number, x]));
     // Player 1, captain: 10 live, AAA leading → 11 base, ×2 = 22 this Turn; 39.6 in Turn 1.
     expect(bySlot.get(1)).toMatchObject({ points: 22, earlier: { turns: [1], points: 39.6, dnp: false }, roundPoints: 61.6, roundDnp: false });
@@ -1170,6 +1170,8 @@ describe('Phase 6: scores and ranks', () => {
     expect(bySlot.get(11)).toMatchObject({ points: 10 });
     expect(body.current.total).toBe(32);
     expect(body.roundScore).toBe(71.6);
+    // The mock team has 0 stored season points: the total moves by the live Turn's 32.
+    expect(body.seasonScore).toBe(32);
   });
 
   it('GET /:id/scores live: a player has 0 from the tip-off of his own game, and nothing before it', async () => {
@@ -1229,17 +1231,17 @@ describe('Phase 6: scores and ranks', () => {
     expect(bySlot.get(11)).toMatchObject({ points: 5 });
   });
 
-  it('lists my teams with the live Turn added to the Round score (home card)', async () => {
-    const t = savedTeam();
+  it('lists my teams with the live Turn added to the Round score and the season total (home card)', async () => {
+    const t = savedTeam({ seasonScore: D(39.6) });
     liveTurnTwo();
     settings = settingsRow({ currentTurnId: 8, currentTurn: { id: 8, number: 2, lockAt: new Date(Date.now() - 60_000), roundId: 3 } });
     m('userteam').findMany.mockImplementationOnce(async () => [{ ...teams.get(t.id)!, slots: [], rounds: [{ roundId: 3, score: D(39.6), rank: 1, final: false, round: { number: 16 } }] }]);
     const body = await json<{ items: Record<string, unknown>[] }>(await call('GET', '/api/userteams', undefined, 'me'));
-    expect(body.items[0]).toMatchObject({ roundScore: 71.6, roundRank: 1, latestRound: { number: 16, points: 71.6, rank: null, live: true, final: false } });
+    expect(body.items[0]).toMatchObject({ seasonScore: 71.6, roundScore: 71.6, roundRank: 1, latestRound: { number: 16, points: 71.6, rank: null, live: true, final: false } });
   });
 
-  it('GET /:id/overview adds the live Turn to the Round, without a rank', async () => {
-    const t = savedTeam({ globalRank: 1 });
+  it('GET /:id/overview adds the live Turn to the Round, without a rank, and to the season total', async () => {
+    const t = savedTeam({ globalRank: 1, seasonScore: D(39.6) });
     liveTurnTwo();
     settings = settingsRow({ currentTurnId: 8, currentTurn: { id: 8, number: 2, lockAt: new Date(Date.now() - 60_000), roundId: 3 } });
     m('userteamRound').findFirst.mockResolvedValue({ roundId: 3, score: D(39.6), rank: 9, final: false, round: { number: 16 } });
@@ -1248,6 +1250,7 @@ describe('Phase 6: scores and ranks', () => {
     // In the Round's first Turn the stored row is the last Round's: its points don't count here.
     m('userteamRound').findFirst.mockResolvedValue({ roundId: 2, score: D(88.1), rank: 3, final: true, round: { number: 15 } });
     expect(await round()).toMatchObject({ number: 16, points: 32, live: true });
+    expect((await json<TeamOverview>(await call('GET', `/api/userteams/${t.id}/overview`, undefined, 'me'))).seasonScore).toBe(71.6);
   });
 
   it('GET /:id/scores is for my own teams only', async () => {
@@ -1296,6 +1299,14 @@ describe('Phase 6: viewing another team', () => {
     // Only locked or completed Turns: the team's unlocked changes never show.
     expect(m('userteamTurn').findFirst.mock.calls[0]![0].where).toMatchObject({ userteamId: 9, turn: { status: { in: ['LOCKED', 'COMPLETED'] } } });
     expect(m('userteamSlot').findMany).not.toHaveBeenCalled();
+  });
+
+  it('adds the live Turn to the other team\'s season total', async () => {
+    m('userteamTurn').findFirst.mockResolvedValue({ ...snapshotRow('LOCKED'), turn: { id: 8, number: 2, status: 'LOCKED', round: { id: 3, number: 16, name: 'Round 16' } } });
+    liveTurnTwo();
+    const body = await json<{ team: { seasonScore: number }; turnScore: number }>(await call('GET', '/api/userteam-views/9', undefined, 'other'));
+    // Player 1: 11 so far; player 2, the captain, has 0.
+    expect(body).toMatchObject({ turnScore: 11, team: { seasonScore: 91 } });
   });
 
   it('shows an empty court before the team\'s first lock, and 404 for a team never saved', async () => {

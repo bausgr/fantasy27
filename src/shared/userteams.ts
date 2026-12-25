@@ -109,7 +109,7 @@ export interface UserteamSummary {
   /** Bank + the squad at today's prices. */
   value: number;
   saved: boolean;
-  /** Phase 6: points so far this season, and the Global League rank (null until the first completed Turn). */
+  /** Phase 6: points so far this season (a live Turn's too), and the Global League rank (null until the first completed Turn). */
   seasonScore: number;
   globalRank: number | null;
   /** The current Round's points and rank (provisional until the Round is completed). */
@@ -348,7 +348,7 @@ export interface OverviewLeague {
 export interface TeamOverview {
   team: { id: number; name: string; saved: boolean; favouriteTeamTag: string | null; crestUrl: string | null };
   round: LatestRound | null;
-  /** Points of the season's completed Turns. */
+  /** Points of the season so far: completed Turns plus the live one. */
   seasonScore: number;
   /** Global, then the manager's country (left out when unknown), then the favourite club. */
   leagues: OverviewLeague[];
