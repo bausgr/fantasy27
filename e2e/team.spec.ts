@@ -51,11 +51,15 @@ test('create, fill and save a team; it survives a reload @desktop-only', async (
   // Still the team's first Round: Random team stays.
   await expect(page.getByRole('button', { name: 'Random team' })).toBeVisible();
 
+  // My team opens the first team's overview.
   await page.goto('/team');
-  await expect(page.getByRole('link', { name: /E2E Fast Break/ }).first()).toBeVisible();
-  await checkA11y(page, testInfo, 'my-teams');
+  await expect(page).toHaveURL(/\/team\/\d+$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'E2E Fast Break' })).toBeVisible();
 
-  // The team link opens the overview; Manage team goes on to the roster, and back.
+  // Home lists the player's teams. The link opens the overview; Manage team goes on to the roster, and back.
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: /E2E Fast Break/ }).first()).toBeVisible();
+  await checkA11y(page, testInfo, 'home-signed-in');
   await page.getByRole('link', { name: /E2E Fast Break/ }).first().click();
   await expect(page).toHaveURL(/\/team\/\d+$/);
   await expect(page.getByRole('heading', { level: 1, name: 'E2E Fast Break' })).toBeVisible();
@@ -103,7 +107,7 @@ test('a second team can be renamed and deleted; its place is free again @desktop
   await dialog.getByRole('button', { name: 'Delete team' }).click();
   await expect(page).toHaveURL(/\/$/);
 
-  await page.goto('/team');
+  await page.goto('/');
   await expect(page.getByRole('link', { name: /E2E Fast Break/ }).first()).toBeVisible();
   await expect(page.getByText('E2E Renamed')).toHaveCount(0);
 });
