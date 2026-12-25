@@ -83,7 +83,7 @@ function cachedGameState() {
       liveGames,
       firstGame: first ? { home: team(first.home), away: team(first.away), tipOffAt: shownTipOff(first, sim) } : null,
       sponsor: settings.sponsorText ? { text: settings.sponsorText, url: sponsorUrl } : null,
-      // Its Live games and Check results last 20 s each: the pages then ask every 5 s instead of every 60 s.
+      // The admin moves it on by hand and looks at once: the pages then ask every 5 s instead of every 60 s.
       ...(sim.active && { simulation: true as const }),
     };
   });

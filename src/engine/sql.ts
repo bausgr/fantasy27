@@ -22,7 +22,11 @@ export async function completeTurn(db: Db, turnId: number): Promise<CompletionRe
   return row.s;
 }
 
-/** Everything the player app caches that a lock or a completion changes. */
+/**
+ * Everything the player app caches that a lock or a completion changes. The settings first: the rest is built from
+ * them, so cleared at the same time a request in between could store the old status again for its whole 60 s.
+ */
 export async function clearEngineCaches(): Promise<void> {
-  await Promise.all(['settings:', 'public:', 'market:', 'rank:', 'live:'].map((prefix) => invalidate(prefix)));
+  await invalidate('settings:');
+  await Promise.all(['public:', 'market:', 'rank:', 'live:'].map((prefix) => invalidate(prefix)));
 }

@@ -374,7 +374,20 @@ describe('the season simulation', () => {
     const quiet = async () => undefined;
     const start = (options: Partial<Parameters<Sim['runSimulation']>[2]> = {}) =>
       sim.runSimulation(db, {} as EuroleagueApi, { seed: 27, sync: false, manual: [mine], pauses: true, report: quiet, ...options });
-    const go = (options: Partial<Parameters<Sim['continueSimulation']>[1]> = {}) => sim.continueSimulation(db, { report: quiet, lockedMs: 0, ...options });
+    const go = (options: Partial<Parameters<Sim['continueSimulation']>[1]> = {}) => sim.continueSimulation(db, { report: quiet, ...options });
+    /** The three moves of a Turn: Live games, Check results, the next open mode. */
+    const playTurn = async () => (await go(), await go(), go());
+    /** What an owner can change, for every team. */
+    const allTeams = () =>
+      rows(c, `SELECT t.id, t.captain_player_id, t.bank, t.formation, (SELECT jsonb_agg(jsonb_build_array(s.slot, s.role, s.player_id) ORDER BY s.slot) FROM userteam_slots s WHERE s.userteam_id = t.id) AS slots FROM userteams t ORDER BY t.id`);
+    /** The owner's second team, saved as it is through the app's own save code. */
+    const saveOther = async () => {
+      const { findOwnTeam, savedDraft } = await import('../src/userteams/state.js');
+      const { saveTeam } = await import('../src/userteams/save.js');
+      const { user_id } = await one<{ user_id: number }>(c, `SELECT user_id FROM userteams WHERE id = $1`, [other]);
+      const team = await findOwnTeam(user_id, other);
+      return saveTeam(user_id, other, { ...savedDraft(team), baseVersion: team.version });
+    };
     const game = () => one<{ status: string; turn: number }>(c, `SELECT status, current_turn_id AS turn FROM game_settings`);
     const scratch = async () => (await rows(c, `SELECT 1 FROM pg_namespace WHERE nspname = 'f27_sim'`)).length === 1;
     const scoreOfMine = async (turn: string) => (await rows<{ score: string | null }>(c, `SELECT score FROM userteam_turns WHERE userteam_id = $1 AND turn_id = $2`, [mine, turns[turn]]))[0]?.score;
@@ -401,45 +414,72 @@ describe('the season simulation', () => {
       expect(await game()).toEqual({ status: 'TRADES_OPEN', turn: turns['1.1'] });
     });
 
-    it('plays one Turn: locked and checked with live scores, then stops at the next open phase', async () => {
+    it('makes one move per Continue: Live games, Check results, then the evaluation and the next open mode', async () => {
       // The owner saves their team while the run waits (here: a copy of the second team's lineup).
       await c.query(`INSERT INTO userteam_slots (userteam_id, slot, position, role, player_id) SELECT $1, slot, position, role, player_id FROM userteam_slots WHERE userteam_id = $2`, [mine, other]);
       await c.query(
         `UPDATE userteams m SET first_saved_at = now(), joined_round_id = $3, captain_player_id = o.captain_player_id, bank = o.bank FROM userteams o WHERE m.id = $1 AND o.id = $2`,
         [mine, other, roundIds[0]],
       );
+      const atLock = await allTeams();
       const { turnScores } = await import('../src/engine/live-scores.js');
-      const seen: { status: string; live: number; final: boolean; ended: number }[] = [];
+      const look = async () => {
+        const scores = await turnScores(turns['1.1']!);
+        const { ended } = await one<{ ended: number }>(c, `SELECT count(*)::int AS ended FROM turn_games WHERE turn_id = $1 AND final_at IS NOT NULL`, [turns['1.1']]);
+        return { ...(await game()), live: Object.values(scores.players).filter((p) => p.base !== null).length, final: scores.final, ended };
+      };
+
+      const live = await go();
+      expect(live).toMatchObject({ paused: true, endedAt: { round: 1, turn: 1, status: 'GAME_LOCKED' } });
+      const inLive = await look();
+      expect(inLive).toMatchObject({ status: 'GAME_LOCKED', turn: turns['1.1'], final: false, ended: 0 });
+      expect(inLive.live).toBeGreaterThanOrEqual(22);
+      expect(await allTeams()).toEqual(atLock);
+      await expect(saveOther()).rejects.toThrow(/locked/i);
+
+      const check = await go();
+      expect(check).toMatchObject({ paused: true, endedAt: { round: 1, turn: 1, status: 'CHECK_LIVE_SCORES' } });
+      const inCheck = await look();
+      expect(inCheck).toMatchObject({ status: 'CHECK_LIVE_SCORES', turn: turns['1.1'], final: false, ended: 1 });
+      expect(inCheck.live).toBeGreaterThanOrEqual(22);
+      expect(await allTeams()).toEqual(atLock);
+      await expect(saveOther()).rejects.toThrow(/locked/i);
+      expect(await scoreOfMine('1.1')).toBeNull(); // nothing is evaluated before the next Continue
+
+      // The simulated teams move only once the evaluation is done and the next mode is open.
+      const evaluated: { score: string | null | undefined; status: string; teams: unknown }[] = [];
       const next = await go({
         report: async (_p, message) => {
-          if (!message || !/live games|check results/.test(message)) return;
-          const scores = await turnScores(turns['1.1']!);
-          const { ended } = await one<{ ended: number }>(c, `SELECT count(*)::int AS ended FROM turn_games WHERE turn_id = $1 AND final_at IS NOT NULL`, [turns['1.1']]);
-          seen.push({ status: (await game()).status, live: Object.values(scores.players).filter((p) => p.base !== null).length, final: scores.final, ended });
+          if (message === 'Round 1 Turn 1 completed.') evaluated.push({ score: await scoreOfMine('1.1'), status: (await game()).status, teams: await allTeams() });
         },
       });
-      expect(seen.map((s) => [s.status, s.final, s.ended])).toEqual([['GAME_LOCKED', false, 0], ['CHECK_LIVE_SCORES', false, 1]]);
-      expect(seen.every((s) => s.live >= 22)).toBe(true);
+      expect(evaluated).toEqual([{ score: expect.any(String), status: 'SUBS_OPEN', teams: atLock }]);
       expect(next).toMatchObject({ paused: true, endedAt: { round: 1, turn: 2, status: 'SUBS_OPEN' } });
       expect(next.rounds.map((r) => [r.round, r.turns, r.checks])).toEqual([[1, 1, 'OK']]);
-      expect(await scoreOfMine('1.1')).not.toBeNull();
-      expect(await scoreOfMine('1.1')).toBeDefined();
+    }, 180_000);
+
+    it('locks the Turn on the next Continue when the step to Live games stopped halfway', async () => {
+      const { showLiveGames } = await import('../src/sim/world.js');
+      await showLiveGames(db, turns['1.2']!); // the live scores are in, the lock was never made
+      expect((await game()).status).toBe('SUBS_OPEN');
+      expect(await go()).toMatchObject({ paused: true, endedAt: { round: 1, turn: 2, status: 'GAME_LOCKED' } });
+      expect(await rows(c, `SELECT 1 FROM userteam_turns WHERE turn_id = $1`, [turns['1.2']])).toHaveLength(26);
     }, 180_000);
 
     it('keeps its place when a step is stopped, and goes on from there', async () => {
+      await go(); // Check results
       const stop = new AbortController();
       await expect(
         go({
           signal: stop.signal,
-          lockedMs: 60_000, // the stop also ends the wait
           report: async (_p, message) => {
-            if (message?.includes('live games')) stop.abort();
+            if (message === 'Round 1 Turn 2 completed.') stop.abort();
           },
         }),
       ).rejects.toThrow(/stopped/i);
       expect(await scratch()).toBe(true);
-      expect(await game()).toEqual({ status: 'GAME_LOCKED', turn: turns['1.2'] });
-      const next = await go();
+      expect(await game()).toEqual({ status: 'TRADES_OPEN', turn: turns['2.1'] });
+      const next = await go(); // the simulated teams' moves were still missing: no lock yet
       expect(next).toMatchObject({ paused: true, endedAt: { round: 2, turn: 1, status: 'TRADES_OPEN' } });
       expect(next.rounds.map((r) => [r.round, r.turns, r.checks])).toEqual([[1, 2, 'OK'], [2, 0, 'OK']]);
       expect(next.rounds[0]!.leader).not.toBeNull();
@@ -457,7 +497,7 @@ describe('the season simulation', () => {
     }, 180_000);
 
     it('ends where the real game stands, with everything put back', async () => {
-      const last = await go();
+      const last = await playTurn();
       expect(last).toMatchObject({ paused: false, endedAt: report.endedAt });
       expect(last.rounds.map((r) => [r.round, r.turns, r.checks])).toEqual([[1, 2, 'OK'], [2, 2, 'OK'], [3, 0, 'OK']]);
       expect(last.rounds.every((r) => r.refusedSaves === 0)).toBe(true);
@@ -468,7 +508,7 @@ describe('the season simulation', () => {
 
     it('can be ended halfway: the originals come back and the game stays where it is', async () => {
       await start();
-      await go();
+      await playTurn();
       const ended = await sim.endSimulation(db, { report: quiet });
       expect(ended).toMatchObject({ paused: false, endedAt: { round: 1, turn: 2, status: 'SUBS_OPEN' } });
       expect(ended.rounds.map((r) => [r.round, r.turns])).toEqual([[1, 1]]);
@@ -477,12 +517,25 @@ describe('the season simulation', () => {
       await expect(sim.endSimulation(db, { report: quiet })).rejects.toThrow('No simulation is paused');
     }, 180_000);
 
-    it('starts again from Round 1 only when asked to', async () => {
+    it.each([
+      ['Live games', 1, 'GAME_LOCKED'],
+      ['Check results', 2, 'CHECK_LIVE_SCORES'],
+    ])('can be ended in %s', async (_name, moves, status) => {
       await start();
+      for (let i = 0; i < moves; i++) await go();
+      expect(await sim.endSimulation(db, { report: quiet })).toMatchObject({ paused: false, endedAt: { round: 1, turn: 1, status } });
+      expect(await scratch()).toBe(false);
+      expect(await snapshot()).toEqual(before);
+    }, 180_000);
+
+    it('starts again from Round 1 only when asked to, also from Check results', async () => {
+      await start();
+      await go();
       await go();
       const again = await start({ restart: true });
       expect(again).toMatchObject({ paused: true, endedAt: { round: 1, turn: 1, status: 'TRADES_OPEN' }, warnings: [] });
       expect(await rows(c, `SELECT 1 FROM userteam_turns`)).toEqual([]);
+      expect(await rows(c, `SELECT 1 FROM turn_games WHERE final_at IS NOT NULL`)).toEqual([]);
       await sim.endSimulation(db, { report: quiet });
       expect(await snapshot()).toEqual(before);
     }, 180_000);

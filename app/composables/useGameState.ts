@@ -1,6 +1,6 @@
 // The game state behind the status strip and the home hero. One copy for the whole page: loaded on mount,
-// refetched every 60 s while the tab is visible (every 5 s during a season simulation, whose Live games and Check
-// results last 20 s each), when the tab comes back, and when a countdown reaches zero.
+// refetched every 60 s while the tab is visible (every 5 s during a season simulation, which the admin moves on by
+// hand), when the tab comes back, and when a countdown reaches zero.
 // Browser only (onMounted), so the module-level state is never filled on the server.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { apiRequest } from '~/composables/useApi';

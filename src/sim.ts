@@ -1,6 +1,6 @@
 // npm run sim [-- --seed 27] [-- --no-sync] [-- --manual "Team name"] [-- --pauses] [-- --restart]: the season simulation
 // from the command line, as a "Season simulation" job (so the ticker of a running dev server waits for it).
-//   --pauses         stop at every open phase; then: npm run sim -- --continue (the next step)
+//   --pauses         stop at every game mode; then: npm run sim -- --continue (the next one)
 //   --restart        start again from Round 1 although a run with pauses is waiting
 //   --restore-times  end a paused run, or put back the originals of one that stopped halfway
 // Local databases only. See src/sim/run.ts and the f27-season-sim skill.
@@ -9,6 +9,7 @@ import { clearEngineCaches } from './engine/sql.js';
 import { engineApi } from './engine/ticker.js';
 import { DEFAULT_COMPETITION } from './game/rules.js';
 import { readJob, startJob } from './jobs/runner.js';
+import { isLockedStatus } from './shared/team-rules.js';
 import { continueJob, DEFAULT_SEED, simulationAllowedHere, simulationJob, type SimReport } from './sim/run.js';
 import { clearDeadSimulation } from './sim/liveness.js';
 import { findTeamsByName } from './sim/managers.js';
@@ -61,7 +62,7 @@ function printReport(report: SimReport): void {
   if (report.manual.length > 0) console.log(`Left to their owner: ${report.manual.join(', ')}`);
   console.log(`Managers: ${report.users.join(', ')}`);
   console.log(`Sim users' password: in ${report.passwordFile}`);
-  if (report.paused) console.log('Make your own moves in the app, then: npm run sim -- --continue');
+  if (report.paused) console.log(`${isLockedStatus(report.endedAt.status) ? 'Teams are locked: look around as long as you like' : 'Make your own moves in the app'}, then: npm run sim -- --continue`);
   if (report.warnings.length > 0) {
     console.log('\nWarnings:');
     for (const w of report.warnings) console.log(`  - ${w}`);

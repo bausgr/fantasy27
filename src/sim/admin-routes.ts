@@ -3,9 +3,9 @@
 // (src/sim/guard.ts), so it never runs in production or on Vercel.
 //   GET  /allowed  { allowed }  (the nav shows the Testing link only when true)
 //   GET  /         where the game stands, the admin's own teams, the paused run and the last job (result: SimReport)
-//   POST /run      { manualTeamIds?, pauses?, restart? } (own teams the admin plays; stop at every open phase; start over
+//   POST /run      { manualTeamIds?, pauses?, restart? } (own teams the admin plays; stop at every game mode; start over
 //                  a paused run): 202 with the "season-sim" job (409 while one runs or waits); syncs first, seed 27
-//   POST /continue the paused run's next step, up to the next open phase: 202 with its job (409 when none is paused)
+//   POST /continue the paused run's next step, to the next game mode: 202 with its job (409 when none is paused)
 //   POST /end      ends the paused run where it is: 202 with its job (409 when none is paused)
 import { Router } from 'express';
 import { z } from 'zod';
@@ -54,7 +54,7 @@ simulationRouter.get('/', async (req, res) => {
   await clearDeadSimulation(prisma); // a run that died (server restart) shows as failed, not as running for an hour
   const settings = await prisma.gameSettings.findUnique({
     where: { competition: DEFAULT_COMPETITION },
-    select: { seasonCode: true, status: true, currentRound: { select: { number: true } }, currentTurn: { select: { number: true } } },
+    select: { seasonCode: true, status: true, currentTurnId: true, currentRound: { select: { number: true } }, currentTurn: { select: { number: true } } },
   });
   const [teams, myTeams, lastJob, progress] = await Promise.all([
     settings ? prisma.userteam.count({ where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode } }) : 0,
@@ -70,7 +70,13 @@ simulationRouter.get('/', async (req, res) => {
       teams,
     },
     myTeams,
-    paused: progress && { round: progress.round, turn: progress.turn, manual: progress.manual.map((t) => t.name) },
+    paused: progress && {
+      round: progress.round,
+      turn: progress.turn,
+      // null: its Turn isn't the current one (completed on Turn control), or the simulated teams still have to move.
+      status: progress.phase === 'OPEN' && settings?.currentTurnId === progress.turnId ? settings.status : null,
+      manual: progress.manual.map((t) => t.name),
+    },
     lastJob,
   });
 });

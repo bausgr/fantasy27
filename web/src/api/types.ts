@@ -588,7 +588,7 @@ export interface SimRoundReport {
 export interface SimReport {
   rounds: SimRoundReport[];
   endedAt: { round: number; turn: number; status: string };
-  /** It waits at an open phase (missing in reports from before 2026-12-23). */
+  /** It waits in a game mode (missing in reports from before 2026-12-23). */
   paused?: boolean;
   unpriced: string[];
   departedAdded: string[];
@@ -605,7 +605,10 @@ export interface SimulationState {
   state: { round: number | null; turn: number | null; status: GameStatus | null; teams: number };
   /** The signed-in admin's own teams. */
   myTeams: { id: number; name: string }[];
-  /** The run waiting at an open phase, with the teams left to their owner. */
-  paused: { round: number; turn: number; manual: string[] } | null;
+  /**
+   * The run waiting for the admin, with the game mode it waits in and the teams left to their owner. No mode when the
+   * last step didn't finish or the Turn was completed on Turn control: Continue then picks it up.
+   */
+  paused: { round: number; turn: number; status: GameStatus | null; manual: string[] } | null;
   lastJob: Job | null;
 }
