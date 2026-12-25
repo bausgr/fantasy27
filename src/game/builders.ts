@@ -1,7 +1,7 @@
 import type { Db } from '../db.js';
 import { effectiveStatus, isLockedStatus } from '../engine/status.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
-import type { GamePosition } from '../generated/prisma/client.js';
+import { Prisma, type GamePosition } from '../generated/prisma/client.js';
 import type { JobReport } from '../jobs/runner.js';
 import { syncRosters } from '../sync/rosters.js';
 import { DEFAULT_COMPETITION, EUROLEAGUE, positionFromRoster, TURN_TIME_ZONE, type CompetitionRules } from './rules.js';
@@ -422,7 +422,7 @@ const BATCH = 100;
 
 /**
  * The "Build game players" job: from the season's active roster stints. Locked rows are kept. Rows it creates get
- * `addedRoundId` (the Round current at the build; null for the season's first build), for Missing prices' "Added during the season".
+ * `addedRoundId` (the Round current at the build; null for the season's first build).
  * A head coach belongs to his club for the whole season (Chris, 2026-12-18): when a club changes coach, its existing
  * coach row moves to the new coach (`playerCode`, so the name and photo) and keeps its price, initial value,
  * statistics and place in every team; locked rows too, since who coaches the club isn't an edited field. The club's
@@ -537,8 +537,12 @@ export interface ChangedPlayer {
   teamCode: string;
   /** The club he left (club changes only). */
   fromTeamCode?: string;
-  /** The stored price; null = none yet (simulatedRoundChanges only). */
+  /** Of a player who joined, in roundSquadChanges only: his players.id, initial value and price (null = none yet). */
+  id?: number;
+  initialValue?: number | null;
   price?: number | null;
+  /** roundSquadChanges only: the day he joined this club, or left it (the roster's date; null = none stored). */
+  since?: Date | null;
 }
 
 export interface PlayerChanges {
@@ -631,61 +635,77 @@ export async function checkNewPlayers(
 }
 
 /**
- * The same question while a season simulation stands at a Round: what changed in the clubs' squads since the Round
- * before. Only reads the stored roster dates, at each Round's real first lock (the simulation keeps them in
- * f27_sim.saved_state), with the rules of applyRoundSquads (src/sim/world.ts), which has already put the squads in place.
+ * What changed in the clubs' squads between the Round before and this one: the stored roster dates at each Round's first
+ * lock, with the rules of applyRoundSquads (src/sim/world.ts). Only reads. `saved` = during a season simulation, which
+ * moves the lock times and puts each Round's squads in the players table: the real ones are in f27_sim.saved_state.
+ * Null when one of the two Rounds has no lock time yet, so there is nothing to compare.
  */
-export async function simulatedRoundChanges(db: Db, seasonCode: string, roundNumber: number): Promise<PlayerChanges> {
+export async function roundSquadChanges(db: Db, seasonCode: string, roundNumber: number, saved: boolean): Promise<PlayerChanges | null> {
   const changes: PlayerChanges = {
     added: [], moved: [], left: [], returned: [], coaches: [], positions: [],
     missingPosition: [], lockedMoved: [], lockedLeft: [], failedClubs: [],
   };
   // The season's first Round has nothing before it.
   if (roundNumber <= 1) return changes;
-  const rows = await db.$queryRaw<{ coach: boolean; code: string; name: string; club: string | null; before: string | null; price: number | null }[]>`
-    WITH d AS (
-      SELECT r.number, min(s.value::timestamptz) AS at
-        FROM f27_sim.saved_state s JOIN turns t ON s.kind = 'lock' AND s.key = t.id::text JOIN rounds r ON r.id = t.round_id
-       WHERE r.competition = ${DEFAULT_COMPETITION} AND r.season_code = ${seasonCode} AND r.number IN (${roundNumber}, ${roundNumber - 1})
-       GROUP BY r.number
-    ),
-    orig AS (
-      SELECT p.id, p.price, p.position, s.value::jsonb AS v
+  const lockAt = saved ? Prisma.sql`s.value::timestamptz` : Prisma.sql`t.lock_at`;
+  const savedLocks = saved ? Prisma.sql`JOIN f27_sim.saved_state s ON s.kind = 'lock' AND s.key = t.id::text` : Prisma.empty;
+  const locks = await db.$queryRaw<{ number: number; at: Date | null }[]>`
+    SELECT r.number, min(${lockAt}) AS at
+      FROM turns t JOIN rounds r ON r.id = t.round_id ${savedLocks}
+     WHERE r.competition = ${DEFAULT_COMPETITION} AND r.season_code = ${seasonCode} AND r.number IN (${roundNumber}, ${roundNumber - 1})
+     GROUP BY r.number`;
+  const lockOf = (number: number) => locks.find((row) => row.number === number)?.at?.toISOString();
+  const lock = lockOf(roundNumber);
+  const lockBefore = lockOf(roundNumber - 1);
+  if (!lock || !lockBefore) return null;
+
+  const players = saved
+    ? Prisma.sql`
+      SELECT p.id, p.position, p.price, p.initial_value, s.value::jsonb->>'playerCode' AS player_code, s.value::jsonb->>'teamCode' AS team_code,
+             (s.value::jsonb->>'active')::boolean AS active, (s.value::jsonb->>'locked')::boolean AS locked
         FROM f27_sim.saved_state s JOIN players p ON s.kind = 'player' AND p.id = s.key::int
-       WHERE p.competition = ${DEFAULT_COMPETITION} AND p.season_code = ${seasonCode}
-    ),
+       WHERE p.competition = ${DEFAULT_COMPETITION} AND p.season_code = ${seasonCode}`
+    : Prisma.sql`
+      SELECT p.id, p.position, p.price, p.initial_value, p.player_code, p.team_code, p.active, p.locked
+        FROM players p WHERE p.competition = ${DEFAULT_COMPETITION} AND p.season_code = ${seasonCode}`;
+  const rows = await db.$queryRaw<
+    { coach: boolean; id: number | null; code: string; name: string; club: string | null; before: string | null; since: Date | null; initial_value: number | null; price: number | null }[]
+  >`
+    WITH d (number, at) AS (VALUES (${roundNumber}::int, ${lock}::timestamptz), (${roundNumber - 1}::int, ${lockBefore}::timestamptz)),
+    orig AS (${players}),
     squad AS (
-      SELECT DISTINCT ON (d.number, o.id) d.number, o.id, rs.player_code, rs.team_code, o.price
+      SELECT DISTINCT ON (d.number, o.id) d.number, o.id, rs.player_code, rs.team_code, rs.start_date, rs.end_date, o.initial_value, o.price
         FROM orig o CROSS JOIN d
-        JOIN elg_season_rosters rs ON rs.season_code = ${seasonCode} AND rs.type = 'J' AND rs.player_code = o.v->>'playerCode'
-       WHERE o.position <> 'HC' AND NOT (NOT (o.v->>'active')::boolean AND (o.v->>'locked')::boolean)
+        JOIN elg_season_rosters rs ON rs.season_code = ${seasonCode} AND rs.type = 'J' AND rs.player_code = o.player_code
+       WHERE o.position <> 'HC' AND (o.active OR NOT o.locked)
          AND coalesce(rs.start_date, '-infinity'::timestamptz) <= d.at AND (rs.end_date IS NULL OR rs.end_date > d.at)
        ORDER BY d.number, o.id, rs.start_date DESC NULLS LAST, rs.external_id DESC
     ),
     coach AS (
-      SELECT DISTINCT ON (d.number, rs.team_code) d.number, rs.team_code, rs.player_code
+      SELECT DISTINCT ON (d.number, rs.team_code) d.number, rs.team_code, rs.player_code, rs.start_date
         FROM d JOIN elg_season_rosters rs ON rs.season_code = ${seasonCode} AND rs.type = 'E'
-       WHERE rs.team_code IN (SELECT v->>'teamCode' FROM orig WHERE position = 'HC')
+       WHERE rs.team_code IN (SELECT team_code FROM orig WHERE position = 'HC')
          AND coalesce(rs.start_date, '-infinity'::timestamptz) <= d.at AND (rs.end_date IS NULL OR rs.end_date > d.at)
        ORDER BY d.number, rs.team_code, rs.start_date DESC NULLS LAST, rs.external_id DESC
     ),
     diff AS (
-      SELECT false AS coach, coalesce(n.player_code, b.player_code) AS code, n.team_code AS club, b.team_code AS before, coalesce(n.price, b.price) AS price
+      SELECT false AS coach, n.id, coalesce(n.player_code, b.player_code) AS code, n.team_code AS club, b.team_code AS before,
+             CASE WHEN n.id IS NULL THEN b.end_date ELSE n.start_date END AS since, n.initial_value, n.price
         FROM (SELECT * FROM squad WHERE number = ${roundNumber}) n
         FULL JOIN (SELECT * FROM squad WHERE number = ${roundNumber - 1}) b ON b.id = n.id
        WHERE n.team_code IS DISTINCT FROM b.team_code
       UNION ALL
-      SELECT true, n.player_code, n.team_code, NULL, NULL
+      SELECT true, NULL, n.player_code, n.team_code, NULL, n.start_date, NULL, NULL
         FROM coach n JOIN coach b ON b.team_code = n.team_code AND b.number = ${roundNumber - 1}
        WHERE n.number = ${roundNumber} AND n.player_code <> b.player_code
     )
-    SELECT diff.coach, diff.code, e.name, diff.club, diff.before, diff.price::float8 AS price
+    SELECT diff.coach, diff.id, diff.code, e.name, diff.club, diff.before, diff.since, diff.initial_value::float8 AS initial_value, diff.price::float8 AS price
       FROM diff JOIN elg_players e ON e.code = diff.code
      ORDER BY coalesce(diff.club, diff.before), e.name`;
   for (const row of rows) {
-    const who = { playerCode: row.code, name: row.name, teamCode: (row.club ?? row.before)! };
+    const who = { playerCode: row.code, name: row.name, teamCode: (row.club ?? row.before)!, since: row.since };
     if (row.coach) changes.coaches.push(who);
-    else if (row.before === null) changes.added.push({ ...who, price: row.price });
+    else if (row.before === null) changes.added.push({ ...who, id: row.id!, initialValue: row.initial_value, price: row.price });
     else if (row.club === null) changes.left.push(who);
     else changes.moved.push({ ...who, fromTeamCode: row.before });
   }

@@ -639,8 +639,12 @@ export interface ChangedPlayer {
   name: string;
   teamCode: string;
   fromTeamCode?: string;
-  /** During a season simulation: the stored price, null = none yet. */
+  /** From a comparison of two Rounds, of a player who joined: his id, initial value and price (null = none yet). */
+  id?: number;
+  initialValue?: number | null;
   price?: number | null;
+  /** From a comparison of two Rounds: the day he joined this club, or left it. */
+  since?: string | null;
 }
 
 /** The `changes` of that job's result (src/game/builders.ts, PlayerChanges). */
@@ -655,4 +659,14 @@ export interface PlayerChanges {
   lockedMoved: ChangedPlayer[];
   lockedLeft: ChangedPlayer[];
   failedClubs: string[];
+}
+
+/** GET /api/game-players/squad-changes: one Round's squads compared with the Round before. */
+export interface SquadChanges {
+  /** Null (like `latest`) before the season's first Round. */
+  round: number | null;
+  /** The newest Round that can be shown. */
+  latest: number | null;
+  /** Null when one of the two Rounds has no lock time yet. */
+  changes: PlayerChanges | null;
 }

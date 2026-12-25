@@ -390,12 +390,69 @@ describe('POST /api/game-players/check-new', () => {
   });
 });
 
+/** The first locks of Rounds 15 and 16, as roundSquadChanges reads them. */
+const LOCKS = [{ number: 15, at: new Date('2026-12-10T18:00:00Z') }, { number: 16, at: new Date('2026-12-17T18:00:00Z') }];
+
+describe('GET /api/game-players/squad-changes', () => {
+  const get = (query = '', who: 'admin' | 'me' = 'admin') => call('GET', `/api/game-players/squad-changes${query}`, undefined, who);
+  type Body = { round: number | null; latest: number | null; changes: { added: unknown[] } | null };
+  const since = new Date('2026-12-15T00:00:00Z');
+  /** `simulation`: f27_sim exists. */
+  const answer = (locks: unknown[], simulation = false) =>
+    (db.$queryRaw as Fn).mockImplementation(async (sql: TemplateStringsArray) => {
+      const text = sql.join('');
+      if (text.includes('to_reg')) return [{ exists: simulation }];
+      if (text.includes('min(')) return locks;
+      return [{ coach: false, id: 9, code: 'N1', name: 'NEW, ONE', club: 'BAS', before: null, since, initial_value: 8.2, price: 8.4 }];
+    });
+  beforeEach(() => {
+    settings = settingsRow();
+    m('round').findFirst.mockResolvedValue(null);
+  });
+
+  it('is for admins only', async () => {
+    expect((await get('', 'me')).status).toBe(403);
+  });
+
+  it.each([false, true])('shows the current Round by default, in any game status (simulation: %s)', async (simulation) => {
+    answer(LOCKS, simulation);
+    const res = await get();
+    expect(res.status).toBe(200);
+    const body = await json<Body>(res);
+    expect(body).toMatchObject({ round: 16, latest: 16 });
+    expect(body.changes!.added).toEqual([{ id: 9, playerCode: 'N1', name: 'NEW, ONE', teamCode: 'BAS', since: since.toISOString(), initialValue: 8.2, price: 8.4 }]);
+  });
+
+  it('shows an earlier Round, and never one the game has not reached', async () => {
+    answer([{ number: 14, at: new Date('2026-12-03T18:00:00Z') }, LOCKS[0]]);
+    expect(await json(await get('?round=15'))).toMatchObject({ round: 15, latest: 16 });
+    expect((await get('?round=17')).status).toBe(404);
+    expect((await get('?round=x')).status).toBe(400);
+  });
+
+  it('has nothing to compare without a lock time, and no Round before the season starts', async () => {
+    answer([LOCKS[0]]);
+    expect(await json(await get())).toEqual({ round: 16, latest: 16, changes: null });
+    clearMemoryCache();
+    settings = settingsRow({ currentRound: null, currentTurn: null });
+    expect(await json(await get())).toEqual({ round: null, latest: null, changes: null });
+  });
+
+  it("offers another season's Rounds up to the last started one", async () => {
+    m('round').findFirst.mockResolvedValue({ number: 16 });
+    answer(LOCKS);
+    expect(await json(await get('?season=E2025'))).toMatchObject({ round: 16, latest: 16 });
+    expect(m('round').findFirst.mock.calls[0]![0].where).toMatchObject({ seasonCode: 'E2025' });
+  });
+});
+
 describe('GET /api/game-players/simulated-round', () => {
   const open = (over: Record<string, unknown> = {}) =>
     settingsRow({ status: 'TRADES_OPEN', currentTurn: { id: 7, number: 1, status: 'UPCOMING', roundId: 3, lockAt: new Date(Date.now() + 86_400_000) }, ...over });
   const get = (path = '', who: 'admin' | 'me' = 'admin') => call('GET', `/api/game-players/simulated-round${path}`, undefined, who);
   const simulating = (rows: unknown[] = []) =>
-    (db.$queryRaw as Fn).mockImplementation(async (sql: TemplateStringsArray) => (sql.join('').includes('to_regnamespace') ? [{ exists: true }] : rows));
+    (db.$queryRaw as Fn).mockImplementation(async (sql: TemplateStringsArray) =>
+      sql.join('').includes('to_reg') ? [{ exists: true }] : sql.join('').includes('min(') ? LOCKS : rows);
 
   it('is for admins only', async () => {
     expect((await get('', 'me')).status).toBe(403);
@@ -412,12 +469,12 @@ describe('GET /api/game-players/simulated-round', () => {
 
   it('reports the changes without starting a job or writing', async () => {
     settings = open();
-    simulating([{ coach: false, code: 'N1', name: 'NEW, ONE', club: 'BAS', before: null, price: 8.2 }]);
+    simulating([{ coach: false, id: 9, code: 'N1', name: 'NEW, ONE', club: 'BAS', before: null, since: null, initial_value: 8.2, price: 8.2 }]);
     const res = await get('/changes');
     expect(res.status).toBe(200);
     const body = await json<{ round: number; changes: { added: unknown[] } }>(res);
     expect(body.round).toBe(16);
-    expect(body.changes.added).toEqual([{ playerCode: 'N1', name: 'NEW, ONE', teamCode: 'BAS', price: 8.2 }]);
+    expect(body.changes.added).toEqual([{ id: 9, playerCode: 'N1', name: 'NEW, ONE', teamCode: 'BAS', since: null, initialValue: 8.2, price: 8.2 }]);
     expect(m('job').create).not.toHaveBeenCalled();
   });
 

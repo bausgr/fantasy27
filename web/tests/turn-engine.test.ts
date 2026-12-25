@@ -370,44 +370,84 @@ describe('Missing prices page', () => {
     addedRound: { number: 16 },
   });
 
-  it('"Added during the season" lists the added players with their Round, priced ones too; the old link leads here', async () => {
+  it('shows the squad changes of the current Round, of earlier ones from the menu, and takes a missing price; the old link leads here', async () => {
     signedIn();
-    const queries: URLSearchParams[] = [];
+    const none = { added: [], moved: [], left: [], returned: [], coaches: [], positions: [], missingPosition: [], lockedMoved: [], lockedLeft: [], failedClubs: [] };
+    const asked: string[] = [];
     let price: number | null = null;
+    let listLoads = 0;
     server.use(
-      http.get(url('/api/rounds'), () => HttpResponse.json({ season: 'E2026', items: [{ id: 3, name: 'Round 16', turns: [] }], unassigned: [] } as unknown as RoundsResponse)),
-      http.get(url('/api/game-players'), ({ request }) => {
-        const query = new URL(request.url).searchParams;
-        queries.push(query);
-        return HttpResponse.json(page(query.get('added') ? [newPlayer(1, price), newPlayer(2, 7.5)] : [newPlayer(1, price)]));
+      http.get(url('/api/game-players'), () => {
+        listLoads += 1;
+        return HttpResponse.json(page([]));
       }),
-      http.patch(url('/api/game-players/1'), () => {
+      http.get(url('/api/game-players/squad-changes'), ({ request }) => {
+        const round = Number(new URL(request.url).searchParams.get('round') || 4);
+        asked.push(new URL(request.url).search);
+        if (round === 3) return HttpResponse.json({ round, latest: 4, changes: none });
+        if (round === 2) return HttpResponse.json({ error: 'Out of order.' }, { status: 500 });
+        return HttpResponse.json({
+          round,
+          latest: 4,
+          changes: {
+            ...none,
+            added: [
+              { id: 1, playerCode: 'J1', name: 'JOINED, ONE', teamCode: 'BAS', since: '2026-09-30T00:00:00.000Z', initialValue: 8.2, price: 8.4 },
+              { id: 2, playerCode: 'J2', name: 'JOINED, TWO', teamCode: 'OLY', since: '2026-10-01T00:00:00.000Z', initialValue: price, price },
+            ],
+            left: [{ playerCode: 'L1', name: 'GONE, ONE', teamCode: 'BAS', since: '2026-09-29T00:00:00.000Z' }],
+            moved: [{ playerCode: 'M1', name: 'MOVED, ONE', teamCode: 'OLY', fromTeamCode: 'PAN', since: null }],
+            coaches: [{ playerCode: 'C1', name: 'COACH, NEW', teamCode: 'PAN', since: null }],
+          },
+        });
+      }),
+      http.patch(url('/api/game-players/2'), () => {
         price = 6.5;
-        return HttpResponse.json(newPlayer(1, price));
+        return HttpResponse.json(newPlayer(2, price));
       }),
     );
     await renderApp('/new-players');
     const user = userEvent.setup();
-    expect(await screen.findByRole('heading', { name: /^Missing prices · .* 1$/ })).toBeTruthy();
+    const section = await screen.findByRole('region', { name: 'EuroLeague team changes · Round 4' });
     expect(screen.queryByRole('link', { name: 'New players' })).toBeNull();
-    expect(screen.queryByLabelText('Added in')).toBeNull();
+    const row = within(section).getByText('JOINED, ONE').closest('tr')!;
+    for (const cell of ['BAS', '30 Sept 2026', '8.2 cr', '8.4 cr']) expect(within(row).getByRole('cell', { name: cell })).toBeTruthy();
+    expect(section.textContent).toMatch(/2 new players/);
+    expect(section.textContent).toMatch(/1 player left\s*GONE, ONE \(BAS, 29 Sept 2026\)/);
+    expect(section.textContent).toMatch(/1 player changed club\s*MOVED, ONE \(PAN → OLY\)/);
+    expect(section.textContent).toMatch(/1 new head coach\s*COACH, NEW \(PAN\)/);
 
-    await user.click(screen.getByLabelText('Added during the season'));
-    expect(await screen.findByText('7.5 cr')).toBeTruthy();
-    expect(queries.at(-1)!.get('added')).toBe('true');
-    expect(queries.at(-1)!.get('noPrice')).toBeFalsy();
-    expect(within(screen.getByText('NEW, PLAYER2').closest('tr')!).getByRole('cell', { name: 'Round 16' })).toBeTruthy();
+    // A price typed here reloads the section and the list below.
+    const loadsBefore = listLoads;
+    await user.type(within(section).getByLabelText('Price of JOINED, TWO (credits)'), '6.5');
+    await user.click(within(section).getByRole('button', { name: 'Save price' }));
+    expect(await within(section).findAllByText('6.5 cr')).toHaveLength(2);
+    await waitFor(() => expect(listLoads).toBe(loadsBefore + 1));
 
-    await user.selectOptions(screen.getByLabelText('Added in'), await screen.findByRole('option', { name: 'Round 16' }));
-    await waitFor(() => expect(queries.at(-1)!.get('addedRound')).toBe('3'));
+    // Earlier Rounds, down to Round 2; the menu stays when one can't be loaded.
+    const menu = within(section).getByLabelText('Round');
+    expect(within(menu).getAllByRole('option').map((o) => o.textContent)).toEqual(['Round 4 (latest)', 'Round 3', 'Round 2']);
+    await user.selectOptions(menu, '3');
+    expect(await screen.findByText('No changes: the squads are the same as in Round 2.')).toBeTruthy();
+    expect(asked.at(-1)).toMatch(/season=E2026.*round=3/);
+    await user.selectOptions(menu, '2');
+    expect(await screen.findByText('Out of order.')).toBeTruthy();
+    await user.selectOptions(within(screen.getByRole('region', { name: 'EuroLeague team changes' })).getByLabelText('Round'), '3');
+    expect(await screen.findByText('No changes: the squads are the same as in Round 2.')).toBeTruthy();
+  });
 
-    await user.type(screen.getByLabelText('Price of NEW, PLAYER1 (credits)'), '6.5');
-    await user.click(screen.getByRole('button', { name: 'Save price' }));
-    expect(await screen.findByText('6.5 cr')).toBeTruthy();
-
-    await user.click(screen.getByLabelText('Added during the season'));
-    await waitFor(() => expect(queries.at(-1)!.get('noPrice')).toBe('true'));
-    expect(queries.at(-1)!.get('addedRound')).toBeFalsy();
+  it.each([
+    [{ round: null, latest: null, changes: null }, "The season's first Round hasn't started yet."],
+    [{ round: 1, latest: 1, changes: { added: [], moved: [], left: [], coaches: [] } }, 'Round 1 is the start of the season: there is no earlier Round to compare with.'],
+    [{ round: 5, latest: 5, changes: null }, "Round 5 or the Round before has no lock time yet, so their squads can't be compared."],
+  ])('says why there are no squad changes to show (%#)', async (answer, text) => {
+    signedIn();
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page([]))),
+      http.get(url('/api/game-players/squad-changes'), () => HttpResponse.json(answer)),
+    );
+    await renderApp('/missing-prices');
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 
   it('Missing prices lists every unpriced game player, filters them, and a saved price takes the row off', async () => {
@@ -434,7 +474,6 @@ describe('Missing prices page', () => {
     const first = queries[0]!;
     expect(first.get('noPrice')).toBe('true');
     expect(first.get('active')).toBe('true');
-    expect(first.has('added')).toBe(false);
     expect(screen.getByRole('heading', { name: /Missing prices .* 2$/ })).toBeTruthy();
 
     await user.selectOptions(screen.getByLabelText('Position'), 'C');
