@@ -72,18 +72,34 @@ function seasonAverages(season: string, sim: SimView) {
     GROUP BY player_code`;
 }
 
+/** Average points and games per head coach's club, over its played games: as his pop-up (coachScore, averaged like averageScore). */
+async function coachAverages(season: string, sim: SimView): Promise<Map<string, { games: number; avg: number }>> {
+  const games = await prisma.elgGame.findMany({
+    where: { seasonCode: season, played: true, ...notHidden(sim) },
+    select: { homeCode: true, awayCode: true, homeScore: true, awayScore: true, overtimes: true },
+  });
+  const scores = new Map<string, number[]>();
+  const add = (club: string, score: number) => scores.set(club, [...(scores.get(club) ?? []), score]);
+  for (const g of games) {
+    add(g.homeCode, coachScore(g.homeScore, g.awayScore, g.overtimes));
+    add(g.awayCode, coachScore(g.awayScore, g.homeScore, g.overtimes));
+  }
+  return new Map([...scores].map(([club, list]) => [club, { games: list.length, avg: round1(list.reduce((sum, s) => sum + s, 0) / list.length) }]));
+}
+
 export async function loadMarket(): Promise<Market> {
   const settings = await loadGameSettings();
   const season = settings.seasonCode;
   return cached(`market:${DEFAULT_COMPETITION}:${season}`, MARKET_TTL, async () => {
     const roundId = settings.currentRound?.id ?? null;
     const sim = await loadSimView(season);
-    const [rows, averages, picks, completeTeams, roundGames, hot] = await Promise.all([
+    const [rows, averages, coaches, picks, completeTeams, roundGames, hot] = await Promise.all([
       prisma.player.findMany({
         where: { competition: DEFAULT_COMPETITION, seasonCode: season, active: true, price: { not: null } },
         select: playerSelect(season),
       }),
       seasonAverages(season, sim),
+      coachAverages(season, sim),
       prisma.userteamSlot.groupBy({
         by: ['playerId'],
         where: { userteam: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null }, ...ACTIVE_TEAM } },
@@ -110,13 +126,14 @@ export async function loadMarket(): Promise<Market> {
     for (const list of Object.values(fixtures)) list.sort((a, b) => a.turn - b.turn);
 
     const players: MarketPlayer[] = rows.map((row) => {
-      const view = toPlayerView(row, sim);
-      const t = totals.get(row.playerCode);
+      const view = toPlayerView(row);
+      const own = totals.get(row.playerCode);
+      const t = row.position === 'HC' ? coaches.get(row.teamCode) : own && { games: Number(own.games), avg: Number(own.avg_score) };
       return {
         ...view,
         hot: hot.has(row.id),
-        avgScore: t && t.games > 0 ? Number(t.avg_score) : null,
-        games: t ? Number(t.games) : 0,
+        avgScore: t && t.games > 0 ? t.avg : null,
+        games: t?.games ?? 0,
         pickedPct: completeTeams > 0 ? Math.round(((picked.get(row.id) ?? 0) / completeTeams) * 100) : 0,
       };
     });
@@ -169,7 +186,10 @@ function averageScore(games: readonly CardGame[], count?: number): number | null
   return scores.length ? round1(scores.reduce((sum, g) => sum + g.score, 0) / scores.length) : null;
 }
 
-export async function buildCard(season: string, code: string): Promise<PlayerCard | null> {
+/** The card without the picked %, which is cached apart (pickedPct below). */
+type CardBody = Omit<PlayerCard, 'pickedPct'>;
+
+export async function buildCard(season: string, code: string): Promise<CardBody | null> {
   const player = await prisma.player.findFirst({
     where: { competition: DEFAULT_COMPETITION, seasonCode: season, playerCode: code },
     select: { ...playerSelect(season), initialValue: true },
@@ -267,12 +287,11 @@ export async function buildCard(season: string, code: string): Promise<PlayerCar
   // dates: during a simulation the shown ones are all in the past.
   const now = new Date();
   const waitsForDate = new Set(storedGames.filter((g) => g.turnGame?.outcome === 'POSTPONED' && (g.tipOffAt ?? g.date) < now).map((g) => g.gameCode));
-  const view = toPlayerView(player, sim);
+  const view = toPlayerView(player);
   const initialValue = num(player.initialValue);
   return {
     player: { ...view, hot: hot.has(player.id) },
     gain: view.price !== null && initialValue !== null ? round1(view.price - initialValue) : null,
-    pickedPct: null,
     averages: { games: games.filter((g) => !g.dnp).length, season: averageScore(games), last5: averageScore(games, 5), last10: averageScore(games, 10) },
     games,
     next: clubGames
@@ -306,12 +325,12 @@ marketRouter.get('/players/:code/card', async (req, res) => {
   if (!code.success) throw new NotFound('Player not found.');
   const { seasonCode: season } = await loadGameSettings();
   // v2: the shape changed, so a deploy never serves a copy of the old one.
-  const card = await cached<PlayerCard | null>(
+  const card = await cached<CardBody | null>(
     `market:card:v2:${season}:${code.data}`,
     CARD_TTL,
     () => buildCard(season, code.data),
     (value) => (value !== null ? true : CARD_MISS_TTL),
   );
   if (!card) throw new NotFound('Player not found.');
-  res.json({ ...card, pickedPct: card.player.position === 'HC' ? null : await pickedPct(season, card.player.id) } satisfies PlayerCard);
+  res.json({ ...card, pickedPct: await pickedPct(season, card.player.id) } satisfies PlayerCard);
 });

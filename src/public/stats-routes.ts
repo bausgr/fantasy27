@@ -137,7 +137,7 @@ export async function buildSeasonStats(season: string): Promise<SeasonStats> {
   }));
 
   const players: StatsPlayer[] = gamePlayers.map((row) => {
-    const v = toPlayerView(row, sim);
+    const v = toPlayerView(row);
     const initialValue = num(row.initialValue);
     return {
       id: v.id,

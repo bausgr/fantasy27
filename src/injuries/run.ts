@@ -130,7 +130,8 @@ export async function runInjuries(db: Db, options: { fetchHtml?: FetchHtml; now?
         });
       }
     }, { timeout: 30_000 });
-    if (updates.length > 0) await invalidate('market:');
+    // Always: the comments are shown too, and they change without the status.
+    await invalidate('market:');
 
     const matched = reportRows.filter((r) => r.playerId !== null).length;
     return {

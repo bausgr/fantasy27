@@ -143,7 +143,7 @@ Game tables (edited in the panel or built by the jobs):
 | `turns` | `id`; unique `(round_id, number)` | One per game day; `lock_at` = first tip-off |
 | `turn_games` | `game_code` | The Turn a game belongs to; `locked` when the admin moved it; outcome (played / postponed / cancelled), `final_at`, `stats_final_at` |
 | `players` | `id`; unique `(competition, season_code, player_code)` | Game players: team, position (G/F/C/HC), `initial_value` and `price` (credits, one decimal), availability status and `availability_source` (`SCRAPER` or `ADMIN`) |
-| `injury_reports` | `id` | The latest injury report (replaced by each good run): club, player as listed, status, Round text, comments (admin only), matched game player |
+| `injury_reports` | `id` | The latest injury report (replaced by each good run): club, player as listed, status, Round text, comments (shown in the injury badge's tooltip), matched game player |
 | `injury_aliases` | `id`; unique `(competition, team_code, name_key)` | Report names matched by hand to a game player |
 | `jobs` | `id` | Background jobs (builds, Turn completion, live fetch, sync parts, reset): type, status, progress, result or error; one RUNNING job per type (partial unique index) |
 | `news`, `prizes` | `id` | Site content (news slug is unique; prizes per season and rank range) |

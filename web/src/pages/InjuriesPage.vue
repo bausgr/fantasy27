@@ -170,7 +170,7 @@ async function handBack(player: InjuryPlayer) {
 <template>
   <h1 class="sr-only">Injuries</h1>
   <SimulationNote :simulation="simulation">
-    <template #lead>this is today's real report, not that of {{ simulation?.round }}: older ones aren't stored. Everyone counts as Ready until the simulation ends.</template>
+    <template #lead>this is today's real report, not that of {{ simulation?.round }}: older ones aren't stored. The game shows these statuses during the simulation too.</template>
   </SimulationNote>
   <section class="card space-y-4 p-5" aria-labelledby="inj-title">
     <div>

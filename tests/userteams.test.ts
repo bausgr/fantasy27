@@ -194,6 +194,7 @@ beforeEach(() => {
   for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgTeam', 'elgGame', 'elgPlayerGameStat', 'player', 'userteam', 'userteamRound', 'userteamSlot', 'userteamTurn', 'playerPerformance', 'contactMessage', 'elgPlayer', 'elgSeasonRoster', 'playerStatistic']) {
     db[name] = model();
   }
+  m('elgGame').findMany.mockResolvedValue([]);
   clearMemoryCache();
   prices = new Map(GAME_PLAYERS.map(([id, , , price]) => [id, price]));
   teams = new Map();
@@ -785,6 +786,32 @@ describe('market and player card', () => {
     expect(sql).toContain('s.time_played > 0');
   });
 
+  it('sends the injury report\'s comment of the shown status, not for a status set by hand or for Ready', async () => {
+    const find = m('player').findMany.getMockImplementation()!;
+    const injuryRows = [{ status: 'UNCERTAIN', comments: 'Did not train' }, { status: 'OUT', comments: 'Out indefinitely (knee)' }];
+    const over: Record<number, object> = {
+      1: { availabilityStatus: 'OUT', availabilitySource: 'SCRAPER', injuryRows },
+      2: { availabilityStatus: 'OUT', availabilitySource: 'ADMIN', injuryRows },
+      3: { availabilityStatus: 'READY', availabilitySource: 'SCRAPER', injuryRows },
+      4: { availabilityStatus: 'OUT', availabilitySource: 'SCRAPER', injuryRows: [] },
+    };
+    m('player').findMany.mockImplementation(async (args: never) => ((await find(args)) as { id: number }[]).map((p) => ({ ...p, ...over[p.id] })));
+    const body = await json<{ players: { id: number; availabilityNote?: string }[] }>(await call('GET', '/api/public/market'));
+    const note = (id: number) => body.players.find((p) => p.id === id)!.availabilityNote;
+    expect(note(1)).toBe('Out indefinitely (knee)');
+    expect([2, 3, 4].map(note)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('gives a head coach the average of his club\'s results', async () => {
+    const result = (homeCode: string, awayCode: string, homeScore: number, awayScore: number, overtimes = 0) => ({ homeCode, awayCode, homeScore, awayScore, overtimes });
+    // AAA (coach 31): +25, −5 and, in overtime, +10.
+    m('elgGame').findMany.mockResolvedValue([result('AAA', 'BBB', 95, 70), result('CCC', 'AAA', 80, 70), result('AAA', 'CCC', 100, 85, 1)]);
+    const body = await json<{ players: { id: number; avgScore: number | null; games: number }[] }>(await call('GET', '/api/public/market'));
+    expect(body.players.find((p) => p.id === 31)).toMatchObject({ avgScore: 10, games: 3 });
+    expect(body.players.find((p) => p.id === 1)).toMatchObject({ avgScore: null, games: 0 });
+    expect(m('elgGame').findMany.mock.calls[0]![0]).toMatchObject({ where: { seasonCode: 'E2026', played: true } });
+  });
+
   it('is cleared when the admin changes the game settings (the Round and its fixtures)', async () => {
     await call('GET', '/api/public/market');
     m('gameSettings').upsert.mockImplementation(async () => settings);
@@ -902,12 +929,14 @@ describe('market and player card', () => {
       expect(card.games.map((g) => [g.gameCode, g.team.code, g.dnp])).toEqual([['G3A', 'AAA', false], ['G1B', 'BBB', true]]);
     });
 
-    it('scores a head coach on his club\'s results, without picked %', async () => {
+    it('scores a head coach on his club\'s results, with picked %', async () => {
       m('player').findFirst.mockResolvedValue({ ...playerRow(GAME_PLAYERS.find((p) => p[0] === 31)!), initialValue: null });
       m('elgGame').findMany.mockResolvedValue([game(1, 'AAA', 'BBB', { homeScore: 95 }), game(2, 'CCC', 'AAA')]);
+      m('userteamSlot').count.mockResolvedValue(1);
+      m('userteam').count.mockResolvedValue(8);
       const card = await show('P31');
       expect(card.games.map((g) => [g.round, g.score, g.dnp, g.pir])).toEqual([[2, -5, false, null], [1, 25, false, null]]);
-      expect(card).toMatchObject({ gain: null, pickedPct: null, averages: { games: 2, season: 10 } });
+      expect(card).toMatchObject({ gain: null, pickedPct: 13, averages: { games: 2, season: 10 } });
       expect(m('elgPlayerGameStat').findMany).not.toHaveBeenCalled();
     });
 

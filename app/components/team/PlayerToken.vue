@@ -65,7 +65,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       </button>
       <span v-if="captain" class="absolute left-full ml-1 bg-(--orange) text-(--on-orange) font-extrabold grid place-items-center rounded-full ring-2 ring-(--ink)" :class="compact ? 'bottom-0.5 w-4 h-4 text-[10px]' : 'bottom-1 w-5 h-5 text-xs'" aria-label="Captain">C</span>
       <span v-if="(player.availabilityStatus !== 'READY' && place.position !== 'HC') || player.hot" class="absolute -top-1 -left-2 flex flex-col gap-0.5">
-        <InjuryBadge v-if="player.availabilityStatus !== 'READY' && place.position !== 'HC'" :status="player.availabilityStatus" :label="player.availability" />
+        <InjuryBadge v-if="player.availabilityStatus !== 'READY' && place.position !== 'HC'" :status="player.availabilityStatus" :label="player.availability" :note="player.availabilityNote" />
         <HotBadge v-if="player.hot" />
       </span>
       <button

@@ -75,7 +75,7 @@ type Form = { playerCode: string; teamCode: string; position: string; initialVal
 const editing = ref<GamePlayer | null>(null);
 const formOpen = ref(false);
 const form = ref<Form>(emptyForm());
-/** The values as shown: a save sends only the changed ones, so a page left open (or a simulation, where everyone shows as Ready) can't undo the rest. */
+/** The values as shown: a save sends only the changed ones, so a page left open can't undo the rest. */
 let shownForm: Partial<Form> = {};
 const save = useSubmit();
 function emptyForm(): Form {
@@ -147,7 +147,7 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
 <template>
   <h1 class="sr-only">Game players</h1>
   <SimulationNote :simulation="data?.simulation">
-    Everyone shows as Ready: only today's injury report is stored. Prices can be entered as always; a club or “Active in the game” changed now goes back when the simulation ends.
+    The availability is today's, not that of the simulated Round. Prices can be entered as always; a club or “Active in the game” changed now goes back when the simulation ends.
   </SimulationNote>
   <section class="card space-y-4 p-5" aria-labelledby="gp-title">
     <div class="flex flex-wrap items-start justify-between gap-4">

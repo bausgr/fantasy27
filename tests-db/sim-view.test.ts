@@ -107,10 +107,10 @@ describe('during a simulation at Round 2 Turn 1, Trades open', () => {
     for (const g of shown) expect(g).toMatchObject({ played: false, homeScore: null, awayScore: null });
   });
 
-  it('Market: averages count Round 1 only, and everyone is Ready', async () => {
+  it('Market: averages count Round 1 only, with the current player status', async () => {
     const market = await api.loadMarket();
     // PIR 10: 11 with the win bonus in Turn 1, 10 in the lost Turn 2 game.
-    expect(market.players.find((p) => p.code === 'G1')).toMatchObject({ games: 2, avgScore: 10.5, availabilityStatus: 'READY', availability: 'Ready' });
+    expect(market.players.find((p) => p.code === 'G1')).toMatchObject({ games: 2, avgScore: 10.5, availabilityStatus: 'OUT', availability: 'Out' });
   });
 
   it('player pop-up: Round 1 games are played, Round 2 games come next', async () => {
@@ -118,7 +118,7 @@ describe('during a simulation at Round 2 Turn 1, Trades open', () => {
     expect(card.games.map((g) => g.round)).toEqual([1, 1]);
     expect(card.averages).toMatchObject({ games: 2, season: 10.5 });
     expect(card.next.map((g) => g.gameCode)).toEqual([games['2.1'], games['2.2']]);
-    expect(card.player.availabilityStatus).toBe('READY');
+    expect(card.player.availabilityStatus).toBe('OUT');
     const coach = (await api.buildCard('E2026', 'HC1'))!;
     expect(coach.games.map((g) => g.round)).toEqual([1, 1]);
   });
@@ -129,7 +129,7 @@ describe('during a simulation at Round 2 Turn 1, Trades open', () => {
     expect(stats.games[2]!.overtimes).toBe(0);
     expect(stats.lines).toHaveLength(4);
     expect(stats.coachLines).toHaveLength(2);
-    expect(stats.players.every((p) => p.availabilityStatus === 'READY')).toBe(true);
+    expect(stats.players.filter((p) => p.availabilityStatus !== 'READY').map((p) => [p.code, p.availabilityStatus])).toEqual([['G1', 'OUT']]);
   });
 
   it('Standings: after Round 1', async () => {
@@ -167,9 +167,9 @@ describe('during a simulation at Round 2 Turn 1, Trades open', () => {
     }
   });
 
-  it('the team page shows everyone as Ready', async () => {
+  it('the team page shows the current player status', async () => {
     const { views } = await api.loadPlayers('E2026', [guard]);
-    expect(views[0]!.availabilityStatus).toBe('READY');
+    expect(views[0]!.availabilityStatus).toBe('OUT');
   });
 
   it('admin dashboard: games, recent games, top players and score check stop at Round 1', async () => {
@@ -442,12 +442,12 @@ describe('admin data pages', () => {
       expect(await names(false)).toEqual(['GONE']);
     });
 
-    it('Game players: everyone is Ready, also in the filter', async () => {
+    it('Game players: the current status, also in the filter', async () => {
       const list = await get('/api/game-players?season=E2026');
       expect(list.simulation).toEqual(point);
-      expect(list.items.map((p) => p['availabilityStatus'])).toEqual(['READY', 'READY', 'READY']);
-      expect((await get('/api/game-players?season=E2026&availability=READY')).total).toBe(3);
-      expect((await get('/api/game-players?season=E2026&availability=OUT')).total).toBe(0);
+      expect(list.items.map((p) => p['availabilityStatus']).sort()).toEqual(['OUT', 'READY', 'READY']);
+      expect((await get('/api/game-players?season=E2026&availability=READY')).total).toBe(2);
+      expect((await get('/api/game-players?season=E2026&availability=OUT')).total).toBe(1);
     });
 
     it('Dashboard: the next lock at its real time', async () => {
@@ -491,7 +491,7 @@ describe('admin data pages', () => {
       expect(await settings.json()).toMatchObject({ tradesPerRound: 5, simulation: point });
       try {
         const player = await call('PATCH', `/api/game-players/${guard}`, { price: 11 });
-        expect(await player.json()).toMatchObject({ price: 11, availabilityStatus: 'READY' });
+        expect(await player.json()).toMatchObject({ price: 11, availabilityStatus: 'OUT' });
         expect(await one(c, `SELECT availability_status AS s FROM players WHERE id = $1`, [guard])).toEqual({ s: 'OUT' });
       } finally {
         await c.query(`UPDATE players SET price = 10, locked = false WHERE id = $1`, [guard]);

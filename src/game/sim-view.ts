@@ -1,7 +1,7 @@
 // What the public pages and the admin panel may show while a season simulation
 // is in progress (Chris, 2026-12-23): the box scores of the whole real season are stored, but a game counts as played
 // only once its Turn is completed or reaches Check results. Until then it is a game still to play, without a score.
-// Everyone shows as Ready, because only the latest injury report is kept. Game dates are the real ones: the simulation
+// Players keep their current status: only the latest injury report is kept. Game dates are the real ones: the simulation
 // moves the tip-offs in the database and keeps the originals in f27_sim.saved_state. Lock times stay the moved ones on
 // the public pages (the countdown); the admin pages show the real ones (shownLock). The admin data pages also show the
 // squads of the simulated Round (loadAdminSim) and refuse the writes the simulation would undo or that would overwrite

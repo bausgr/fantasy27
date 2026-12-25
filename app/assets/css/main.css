@@ -184,6 +184,14 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 .avail-stretch .avail-track { flex: 1 1 auto; width: auto; height: 3px; }
 .avail-mirror .avail-fill { inset: 0 0 0 auto; }
 .avail-label { font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+/* The tooltip of the injury badge (InjuryBadge.vue), with an arrow to the badge. */
+.badge-tip .avail-track { background: var(--ink); }
+.badge-tip-arrow { position: absolute; bottom: -5px; width: 8px; height: 8px; margin-left: -4px; rotate: 45deg; background: var(--panel-2); border: solid var(--line); border-width: 0 1px 1px 0; }
+.badge-tip.below .badge-tip-arrow { bottom: auto; top: -5px; border-width: 1px 0 0 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .badge-tip { animation: badge-tip-in 140ms ease-out both; }
+  @keyframes badge-tip-in { from { transform: translateY(4px); opacity: 0; } }
+}
 @media (prefers-reduced-motion: no-preference) {
   .tick { animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both; }
   @keyframes tick-in { from { transform: translateY(40%); opacity: 0; } }

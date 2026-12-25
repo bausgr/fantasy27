@@ -87,6 +87,8 @@ export interface TeamPlayerView {
   active: boolean;
   availabilityStatus: string;
   availability: string;
+  /** The injury report's comment on that status (the injury badge's tooltip); left out when there is none or the status was set by hand. */
+  availabilityNote?: string;
   /** Hot badge: his score beat his own price in each of the last 3 completed Rounds (Phase 6). */
   hot?: boolean;
 }
@@ -188,7 +190,7 @@ export interface MarketFixture {
 }
 
 export interface MarketPlayer extends TeamPlayerView {
-  /** Average base score over the season's played games; null before his first game. */
+  /** Average base score over the season's played games (a head coach: over his club's); null before the first game. */
   avgScore: number | null;
   games: number;
   /** Share of saved userteams holding him, 0–100 (whole numbers). */
@@ -268,8 +270,8 @@ export interface PlayerCard {
   player: TeamPlayerView;
   /** The season's price change so far (price − initial value). */
   gain: number | null;
-  /** Share of saved teams holding him, in %; null for head coaches. */
-  pickedPct: number | null;
+  /** Share of saved teams holding him, 0–100 (whole numbers). */
+  pickedPct: number;
   /** Average score per game played (DNP left out): season, last 5, last 10. */
   averages: { games: number; season: number | null; last5: number | null; last10: number | null };
   /** Newest first. */

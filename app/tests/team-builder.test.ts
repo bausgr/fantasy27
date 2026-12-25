@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/vue';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
@@ -412,15 +412,76 @@ describe('team builder', () => {
     expect(screen.getAllByText(/ sold\./).length).toBeGreaterThan(0);
   });
 
-  it('lists the players by credits, highest first, with only their club and opponent', async () => {
-    const top = player('C', 15);
+  it('marks a player who is not Ready with the injury badge in the list, never a head coach', async () => {
+    const hurt = player('C', 15, { availabilityStatus: 'OUT', availability: 'Out' });
+    const coach = player('HC', 14, { availabilityStatus: 'OUT', availability: 'Out' });
+    const fit = player('C', 13);
+    MARKET.players.push(hurt, coach, fit);
+    try {
+      show(state());
+      await screen.findByRole('button', { name: `Buy Player${hurt.id} for 15.0 credits` });
+      const rows = within(screen.getByRole('list', { name: 'Player list' })).getAllByRole('listitem');
+      expect(within(rows[0]!).getByTestId('injury-badge').textContent).toContain('Availability: Out');
+      expect(within(rows[1]!).queryByTestId('injury-badge')).toBeNull();
+      expect(within(rows[2]!).queryByTestId('injury-badge')).toBeNull();
+    } finally {
+      MARKET.players.splice(-3);
+    }
+  });
+
+  it('shows the status and the injury comment in a tooltip on the injury badge: hover, keyboard focus and tap', async () => {
+    const hurt = player('C', 15, { availabilityStatus: 'OUT', availability: 'Out', availabilityNote: 'Out indefinitely (knee)' });
+    MARKET.players.push(hurt);
+    try {
+      show(state());
+      await screen.findByRole('button', { name: `Buy Player${hurt.id} for 15.0 credits` });
+      const row = within(screen.getByRole('list', { name: 'Player list' })).getAllByRole('listitem')[0]!;
+      const badge = within(row).getByTestId('injury-badge');
+      const tooltip = () => screen.queryByRole('tooltip');
+
+      await fireEvent.pointerEnter(badge, { pointerType: 'mouse' });
+      expect(tooltip()!.textContent).toMatch(/Out\s*Out indefinitely \(knee\)/);
+      await fireEvent.keyDown(window, { key: 'Escape' });
+      expect(tooltip()).toBeNull();
+
+      const user = userEvent.setup();
+      const open = within(row).getAllByRole('button')[0]!;
+      for (let i = 0; i < 40 && document.activeElement !== open; i++) await user.tab();
+      expect(document.activeElement).toBe(open);
+      expect(tooltip()).not.toBeNull();
+      await user.tab();
+      expect(tooltip()).toBeNull();
+
+      // Open by keyboard focus already: a tap keeps it, a second one closes it.
+      await user.tab({ shift: true });
+      expect(tooltip()).not.toBeNull();
+      await fireEvent.pointerDown(badge, { pointerType: 'touch' });
+      await fireEvent.click(badge);
+      expect(tooltip()).not.toBeNull();
+      await fireEvent.click(badge);
+      expect(tooltip()).toBeNull();
+
+      // A tap shows the status and leaves the card closed; a tap elsewhere closes it.
+      await fireEvent.pointerDown(badge, { pointerType: 'touch' });
+      await fireEvent.click(badge);
+      expect(tooltip()).not.toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await fireEvent.pointerDown(document.body, { pointerType: 'touch' });
+      expect(tooltip()).toBeNull();
+    } finally {
+      MARKET.players.pop();
+    }
+  });
+
+  it('lists the players by credits, highest first, with their club, opponent, average and popularity', async () => {
+    const top = player('C', 15, { avgScore: 21.4, pickedPct: 37 });
     MARKET.players.push(top);
     try {
       show(state());
       await screen.findByRole('button', { name: `Buy Player${top.id} for 15.0 credits` });
       const rows = within(screen.getByRole('list', { name: 'Player list' })).getAllByRole('listitem');
       expect(within(rows[0]!).getByRole('button', { name: `Buy Player${top.id} for 15.0 credits` })).toBeTruthy();
-      expect(rows[0]!.textContent).not.toMatch(/avg score|picked by/);
+      expect(rows[0]!.textContent).toMatch(/Average fantasy points\s*21\.4\s*POP\s*Popularity\s*37%/);
       expect(screen.queryByLabelText('Sort by')).toBeNull();
     } finally {
       MARKET.players.pop();

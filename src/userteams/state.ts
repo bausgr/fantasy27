@@ -5,7 +5,6 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { ACTIVE_TEAM, AVAILABILITY_LABEL, DEFAULT_COMPETITION, EUROLEAGUE } from '../game/rules.js';
 import { num } from '../game/fields.js';
 import { loadGameSettings } from '../game/settings-routes.js';
-import { loadSimView, type SimView } from '../game/sim-view.js';
 import { splitName } from '../public/game-routes.js';
 import { isAllowedImageUrl } from '../shared/images.js';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Role, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
@@ -144,16 +143,19 @@ const playerSelect = (seasonCode: string) =>
     price: true,
     active: true,
     availabilityStatus: true,
+    availabilitySource: true,
+    injuryRows: { where: { comments: { not: null } }, select: { status: true, comments: true }, orderBy: { id: 'asc' } },
     elgPlayer: { select: { name: true, rosters: { where: { seasonCode }, select: { teamCode: true, headshotUrl: true }, orderBy: { externalId: 'desc' } } } },
     team: { select: { name: true, tvCode: true, crestUrl: true } },
   }) as const satisfies Prisma.PlayerSelect;
 
 type PlayerRow = Prisma.PlayerGetPayload<{ select: ReturnType<typeof playerSelect> }>;
 
-/** `sim`: during a season simulation everyone is Ready (only today's injury report is stored). */
-export function toPlayerView(row: PlayerRow, sim?: Pick<SimView, 'active'>): TeamPlayerView {
-  const availabilityStatus = sim?.active ? 'READY' : row.availabilityStatus;
+/** The status is the stored, current one, also during a season simulation (older injury reports aren't kept). */
+export function toPlayerView(row: PlayerRow): TeamPlayerView {
   const headshot = row.elgPlayer.rosters.find((r) => r.teamCode === row.teamCode && r.headshotUrl)?.headshotUrl ?? row.elgPlayer.rosters.find((r) => r.headshotUrl)?.headshotUrl ?? null;
+  // Listed twice: the row his status came from. A status set by hand has nothing to do with the report.
+  const note = row.availabilitySource === 'SCRAPER' && row.availabilityStatus !== 'READY' ? row.injuryRows.find((r) => r.status === row.availabilityStatus)?.comments : null;
   return {
     id: row.id,
     code: row.playerCode,
@@ -166,8 +168,9 @@ export function toPlayerView(row: PlayerRow, sim?: Pick<SimView, 'active'>): Tea
     headshotUrl: isAllowedImageUrl(headshot) ? headshot : null,
     price: num(row.price),
     active: row.active,
-    availabilityStatus,
-    availability: AVAILABILITY_LABEL[availabilityStatus],
+    availabilityStatus: row.availabilityStatus,
+    availability: AVAILABILITY_LABEL[row.availabilityStatus],
+    ...(note && { availabilityNote: note }),
   };
 }
 
@@ -197,15 +200,14 @@ export async function hotPlayerIds(seasonCode: string): Promise<Set<number>> {
 export async function loadPlayers(seasonCode: string, ids: Iterable<number>): Promise<{ rules: Map<number, TeamPlayer>; views: TeamPlayerView[] }> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return { rules: new Map(), views: [] };
-  const [rows, hot, sim] = await Promise.all([
+  const [rows, hot] = await Promise.all([
     prisma.player.findMany({
       where: { id: { in: unique }, competition: DEFAULT_COMPETITION, seasonCode },
       select: playerSelect(seasonCode),
     }),
     hotPlayerIds(seasonCode),
-    loadSimView(seasonCode),
   ]);
-  const views = rows.map((row) => ({ ...toPlayerView(row, sim), hot: hot.has(row.id) }));
+  const views = rows.map((row) => ({ ...toPlayerView(row), hot: hot.has(row.id) }));
   return { rules: new Map(views.map((v) => [v.id, { id: v.id, position: v.position, teamCode: v.teamCode, price: v.price, active: v.active }])), views };
 }
 
