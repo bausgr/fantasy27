@@ -1,7 +1,7 @@
 <!-- Schedule › Difficulty: each club's next 5 Rounds, every opponent with the FPT it allows per game to guards,
-     forwards or centers, in five bands (red = hard, grey = average, blue = easy). The number and an sr-only band name
-     are in every cell, so colour is never the only cue. Colours checked with the dataviz validator: each arm one hue
-     with stepped lightness, text at least 5.5:1 on every band. -->
+     forwards or centers, in five bands (Chris, 2026-12-24: dark red = very hard, light red, light grey = average, light
+     green, dark green = very easy). The number and an sr-only band name are in every cell, so colour is never the only
+     cue; text at least 5.3:1 on every band. An opponent that hasn't played yet has no number and no band. -->
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import TeamCrest from '~/components/home/TeamCrest.vue';
@@ -15,16 +15,29 @@ const POSITIONS: { key: FieldPosition; label: string; plural: string }[] = [
   { key: 'C', label: 'Centers', plural: 'centers' },
 ];
 const BAND_CLASS: Record<DifficultyBand, string> = {
-  'Very hard': 'bg-[#eb6263] text-(--ink)',
-  Hard: 'bg-[#8a3536] text-(--text)',
-  Average: 'bg-[#383838] text-(--text)',
-  Easy: 'bg-[#22579a] text-(--text)',
-  'Very easy': 'bg-[#338ced] text-(--ink)',
+  'Very hard': 'bg-[#a52a2a] text-(--text)',
+  Hard: 'bg-[#f28b82] text-(--ink)',
+  Average: 'bg-[#b4b4b4] text-(--ink)',
+  Easy: 'bg-[#8fdc9b] text-(--ink)',
+  'Very easy': 'bg-[#1b7038] text-(--text)',
 };
+const NO_BAND = 'bg-(--panel-2) text-(--text)';
 
 const pos = ref<FieldPosition>('G');
 const posName = computed(() => POSITIONS.find((p) => p.key === pos.value)!.plural);
 const view = computed(() => difficulty(props.stats, pos.value));
+/** The 3 easiest runs and the 3 hardest (hardest first), without a club in both. Empty before the first games. */
+const runs = computed(() => {
+  const rated = view.value.rows.filter((r) => r.run !== null);
+  return [
+    { key: 'easy', title: 'Easiest', rows: rated.slice(0, 3), edge: 'border-[#8fdc9b]', number: 'text-[#8fdc9b]' },
+    { key: 'hard', title: 'Hardest', rows: rated.slice(3).slice(-3).reverse(), edge: 'border-[#e5383b]', number: 'text-[#e5383b]' },
+  ].filter((g) => g.rows.length);
+});
+const roundsText = computed(() => {
+  const { rounds } = view.value;
+  return rounds.length > 1 ? `Rounds ${rounds[0]} to ${rounds.at(-1)}` : `Round ${rounds[0]}`;
+});
 const name = (code: string) => props.stats.clubs.get(code)?.shortName ?? code;
 const crest = (code: string) => props.stats.clubs.get(code)?.crestUrl ?? null;
 </script>
@@ -39,43 +52,39 @@ const crest = (code: string) => props.stats.clubs.get(code)?.crestUrl ?? null;
         </div>
       </div>
       <p class="text-sm text-(--muted) max-w-[60ch]">
-        Each cell is the opponent and the FPT it allows per game to {{ posName }} this season (league average {{ fixed(view.leagueAverage) }}). More allowed = an
+        Each cell is the opponent and the FPT it allows per game to {{ posName }} this season<template v-if="view.leagueAverage !== null"> (League Average: <strong class="font-bold">{{ fixed(view.leagueAverage) }}</strong>)</template>. More allowed = an
         easier game for your {{ posName }}.
       </p>
     </div>
-    <p v-if="!view.rounds.length" class="slab p-6 text-(--muted)">No games to come this season.</p>
+    <p v-if="!view.rounds.length" class="slab rounded-[10px] p-6 text-(--muted)">No games to come this season.</p>
     <template v-else>
-      <section aria-labelledby="easy-h" class="mb-8">
-        <h2 id="easy-h" class="display font-bold text-2xl mb-3">
-          Easiest runs for {{ posName }}, Rounds {{ view.rounds[0] }} to {{ view.rounds.at(-1) }}
-        </h2>
+      <section v-for="g in runs" :key="g.key" :aria-labelledby="`${g.key}-h`" class="mb-8">
+        <h2 :id="`${g.key}-h`" class="display font-bold text-2xl mb-3">{{ g.title }} runs for {{ posName }}, {{ roundsText }}</h2>
         <ol class="grid gap-2 md:grid-cols-3">
-          <li v-for="(r, i) in view.rows.slice(0, 3)" :key="r.club" class="flex items-center gap-3 bg-(--panel) border-l-4 border-(--orange) px-3 py-2.5">
-            <span class="num text-3xl text-(--orange) w-6" aria-hidden="true">{{ i + 1 }}</span>
+          <li v-for="(r, i) in g.rows" :key="r.club" class="flex items-center gap-3 bg-(--panel) rounded-[10px] border-l-4 px-3 py-2.5" :class="g.edge">
+            <span class="display font-normal text-3xl w-6" :class="g.number" aria-hidden="true">{{ i + 1 }}</span>
             <TeamCrest :code="clubTag(stats.clubs, r.club)" :url="crest(r.club)" />
             <span class="min-w-0 flex-1">
-              <span class="block display font-bold text-lg truncate">{{ name(r.club) }}</span>
-              <span class="block text-xs text-(--muted)">Opponents allow {{ fixed(r.run) }} FPT per game to {{ posName }}</span>
+              <span class="block display font-normal text-xl truncate">{{ name(r.club) }}</span>
+              <span class="block text-sm text-(--muted)">Opponents allow <strong class="font-bold">{{ fixed(r.run) }}</strong> FPT per game to {{ posName }}</span>
             </span>
           </li>
         </ol>
       </section>
       <section aria-labelledby="grid-h">
-        <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-          <h2 id="grid-h" class="display font-bold text-2xl">Fixture difficulty for {{ posName }}</h2>
-          <ul class="text-sm text-(--muted) flex flex-wrap gap-3" aria-label="Legend">
-            <li v-for="b in DIFFICULTY_BANDS" :key="b" class="inline-flex items-center gap-1.5"><span class="w-3 h-3" :class="BAND_CLASS[b]" aria-hidden="true"></span>{{ b }}</li>
-            <li>@ = away</li>
-          </ul>
-        </div>
-        <div class="slab relative overflow-x-auto scroll-x">
+        <h2 id="grid-h" class="sr-only">Fixture difficulty for {{ posName }}</h2>
+        <ul class="text-sm text-(--muted) flex flex-wrap sm:justify-end gap-3 mb-3" aria-label="Legend">
+          <li v-for="b in DIFFICULTY_BANDS" :key="b" class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm" :class="BAND_CLASS[b]" aria-hidden="true"></span>{{ b }}</li>
+          <li>@ = away</li>
+        </ul>
+        <div class="slab rounded-[10px] relative overflow-x-auto scroll-x">
           <table class="w-full text-sm border-collapse">
             <caption class="sr-only">Opponents of each club in the next {{ view.rounds.length }} Rounds, with the FPT each allows per game to {{ posName }}</caption>
             <thead>
-              <tr class="text-left text-(--muted)">
-                <th scope="col" class="px-3 py-2 font-semibold sticky left-0 bg-(--panel) z-10">Club</th>
+              <tr class="text-left text-(--muted) uppercase">
+                <th scope="col" class="px-3 py-2 font-semibold sticky left-0 bg-(--panel) z-10">Team</th>
                 <th v-for="rd in view.rounds" :key="rd" scope="col" class="px-1 py-2 font-semibold text-center display text-base">R{{ rd }}</th>
-                <th scope="col" class="px-3 py-2 font-semibold text-right">Run average</th>
+                <th scope="col" class="px-3 py-2 font-semibold text-right">Average</th>
               </tr>
             </thead>
             <tbody>
@@ -88,10 +97,10 @@ const crest = (code: string) => props.stats.clubs.get(code)?.crestUrl ?? null;
                 </th>
                 <td v-for="(c, i) in r.cells" :key="i" class="px-1 py-1">
                   <span v-if="!c" class="block text-center text-(--muted)">–</span>
-                  <span v-else class="block text-center py-1 min-w-16" :class="BAND_CLASS[c.band]">
-                    <span class="display font-bold block leading-tight">{{ c.home ? '' : '@' }}{{ clubTag(stats.clubs, c.opponent) }}</span>
-                    <span class="text-[11px] tabular-nums">{{ fixed(c.allowed) }}</span>
-                    <span class="sr-only">, {{ c.home ? 'home' : 'away' }}, {{ c.band.toLowerCase() }}</span>
+                  <span v-else class="block text-center rounded-md py-1 min-w-16" :class="c.band ? BAND_CLASS[c.band] : NO_BAND">
+                    <span class="display font-bold text-[17px] block leading-tight">{{ c.home ? '' : '@' }}{{ clubTag(stats.clubs, c.opponent) }}</span>
+                    <span class="text-[13px] font-bold tabular-nums">{{ fixed(c.allowed) }}</span>
+                    <span class="sr-only">, {{ c.home ? 'home' : 'away' }}, {{ c.band?.toLowerCase() ?? 'no games yet' }}</span>
                   </span>
                 </td>
                 <td class="px-3 text-right num text-lg">{{ fixed(r.run) }}</td>

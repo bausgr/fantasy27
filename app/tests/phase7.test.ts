@@ -5,11 +5,11 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { reactive } from 'vue';
+import { defineComponent, h, reactive } from 'vue';
 import { L, LINE_LENGTH, STATS_PAYLOAD_VERSION, type ScheduleResponse, type SeasonStats, type StandingsResponse, type StatsGame, type StatsPlayer } from '@shared/stats';
 import type { CardGame, PlayerCard, TeamPlayerView } from '@shared/userteams';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
-import { resetGameState } from '~/composables/useGameState';
+import { resetGameState, useGameState } from '~/composables/useGameState';
 import LineupsPage from '~/pages/lineups.vue';
 import SchedulePage from '~/pages/schedule.vue';
 import StandingsPage from '~/pages/standings.vue';
@@ -129,6 +129,18 @@ function season(): SeasonStats {
       [2, 3, 20],
       [0, 3, 10],
     ],
+  };
+}
+
+/** The same season with only these games played, as during a simulation: the others have no score and no box score. */
+function seasonAt(played: string[]): SeasonStats {
+  const data = season();
+  const done = (gi: number) => played.includes(data.games[gi]!.code);
+  return {
+    ...data,
+    lines: data.lines.filter((l) => done(l[L.game]!)),
+    coachLines: data.coachLines.filter(([gi]) => done(gi)),
+    games: data.games.map((g) => (played.includes(g.code) ? g : { ...g, played: false, homeScore: null, awayScore: null, overtimes: 0 })),
   };
 }
 
@@ -252,6 +264,26 @@ describe('season stats helpers', () => {
     // Bands by place among the clubs: with 4 clubs the most generous is only in the 4th fifth.
     expect(d.rows[0]!.cells[0]!.band).toBe('Easy');
     expect(d.rows.find((r) => r.club === 'BBB')!.cells[0]!.band).toBe('Average');
+  });
+
+  it('gives no difficulty before a club has played', () => {
+    const before = difficulty(indexStats(seasonAt([])), 'F');
+    expect(before.rounds).toEqual([1, 2, 3]);
+    expect(before.leagueAverage).toBeNull();
+    expect(before.rows.map((r) => r.run)).toEqual([null, null, null, null]);
+    expect(before.rows[0]!.cells[0]).toMatchObject({ opponent: 'BBB', allowed: null, band: null });
+
+    // Only AAA–BBB of Round 1 played: AAA allowed 20 to forwards, BBB none. CCC and DDD don't count as 0.
+    const d = difficulty(indexStats(seasonAt(['E_1'])), 'F');
+    expect(d.leagueAverage).toBeCloseTo(10);
+    const row = (club: string) => d.rows.find((r) => r.club === club)!;
+    expect(d.rounds).toEqual([1, 2, 3]);
+    expect(row('BBB').cells.map((c) => c && [c.opponent, c.allowed])).toEqual([null, ['AAA', 20], ['CCC', null]]);
+    expect(row('BBB').run).toBeCloseTo(20); // the opponent without games is left out
+    expect(row('AAA').cells[1]).toMatchObject({ opponent: 'BBB', allowed: 0, band: 'Very hard' });
+    // Rounds 1 and 2 only: CCC and DDD meet each other twice, so they have no number and go last.
+    const short = difficulty(indexStats(seasonAt(['E_1'])), 'F', 2).rows;
+    expect(short.map((r) => [r.club, r.run])).toEqual([['BBB', 20], ['AAA', 0], ['CCC', null], ['DDD', null]]);
   });
 
   it('picks key players: that game once played, else the season averages', () => {
@@ -696,6 +728,10 @@ describe('Schedule page', () => {
     })),
   });
 
+  beforeEach(() => {
+    server.use(http.get(url('/api/public/game-state'), () => HttpResponse.json({ status: 'TRADES_OPEN', round: { number: 3, name: 'Round 3', turnCount: 2 } })));
+  });
+
   it('opens at the current Round, shows key players, and switches Rounds', async () => {
     serveStats();
     server.use(http.get(url('/api/public/schedule'), () => HttpResponse.json(schedule())));
@@ -725,5 +761,52 @@ describe('Schedule page', () => {
     expect(within(first).getByRole('rowheader').textContent).toContain('Delta');
     expect(first.textContent).toContain('@AAA');
     expect(first.textContent).toContain('away, easy');
+    // The easiest runs, then the hardest (hardest first); with 4 clubs only one is left for the second list.
+    const runs = (name: string) => within(screen.getByRole('region', { name })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(runs('Easiest runs for forwards, Round 3')).toHaveLength(3);
+    expect(screen.getByText(/^Each cell is the opponent/).textContent).toMatch(/this season \(League Average: \d+\.\d\)\. More allowed/);
+    expect(runs('Hardest runs for forwards, Round 3')).toEqual([expect.stringMatching(/^1CCC\s*Charlie.*allow 0\.0 FPT/)]);
+  });
+
+  it('shows the opponents without a difficulty before the first game', async () => {
+    serveStats(seasonAt([]));
+    server.use(http.get(url('/api/public/schedule'), () => HttpResponse.json(schedule())));
+    route.hash = '#difficulty';
+    render(SchedulePage, { global: { plugins: [createPinia()] } });
+    const grid = await screen.findByRole('table', { name: /allows per game to guards/ });
+    expect(within(grid).getByRole('columnheader', { name: 'R1' })).toBeTruthy();
+    expect(within(grid).getAllByRole('row')[1]!.textContent).toContain('BBB–, home, no games yet');
+    expect(grid.textContent).not.toMatch(/hard|easy|average,/);
+    expect(screen.queryByRole('heading', { name: /(Easiest|Hardest) runs/ })).toBeNull();
+    expect(screen.queryByText(/league average/i)).toBeNull();
+  });
+
+  it('follows the game to the next Round without a reload', async () => {
+    let round = 2;
+    server.use(
+      http.get(url('/api/public/game-state'), () =>
+        HttpResponse.json({ status: 'TRADES_OPEN', statusChangedAt: null, round: { number: round, name: `Round ${round}`, turnCount: 1 }, turn: { number: 1, lockAt: null, confirmed: false }, liveGames: 0, firstGame: null, sponsor: null }),
+      ),
+      http.get(url('/api/public/stats/season'), () => HttpResponse.json(round === 2 ? seasonAt(['E_1', 'E_2']) : season(), { headers: { ETag: `"r${round}"` } })),
+      http.get(url('/api/public/schedule'), () => HttpResponse.json({ ...schedule(), currentRound: round })),
+    );
+    route.hash = '#difficulty';
+    render(SchedulePage, { global: { plugins: [createPinia()] } });
+    expect(await screen.findByRole('columnheader', { name: 'R2' })).toBeTruthy();
+    // A change is only noticed against an earlier read: wait for the first one (one shared copy of the game state).
+    render(
+      defineComponent({
+        setup() {
+          const { state } = useGameState();
+          return () => h('i', { 'data-testid': 'game-round' }, String(state.value?.round?.number));
+        },
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId('game-round').textContent).toBe('2'));
+
+    round = 3;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(screen.queryByRole('columnheader', { name: 'R2' })).toBeNull());
+    expect(screen.getByRole('columnheader', { name: 'R3' })).toBeTruthy();
   });
 });
