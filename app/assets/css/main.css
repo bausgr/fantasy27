@@ -98,21 +98,20 @@ body {
     linear-gradient(180deg, #4a535b, #2e343a);
 }
 /* The builder's 6th man, coach and bench slots: rows as high as a full token, so an empty slot moves nothing. */
-.reserve-grid { display: grid; grid-auto-rows: minmax(9rem, auto); gap: 2.25rem 1.5rem; }
+.reserve-grid { display: grid; grid-auto-rows: minmax(8.2rem, auto); gap: 2.25rem 1.5rem; }
 @media (min-width: 1536px) { .reserve-grid { column-gap: 2.5rem; } }
 /* 6th man and coach: room between their two panels (side by side on a phone). */
 .reserve-grid:not(.pale-slot) { column-gap: 2.25rem; }
-.reserve-grid .token-plate { background: var(--panel-2); }
-.reserve-grid > li { position: relative; display: grid; place-items: center; min-width: 112px; }
-@media (min-width: 640px) { .reserve-grid > li { min-width: 142px; } }
+.reserve-grid > li { position: relative; display: grid; place-items: center; min-width: 104px; }
+@media (min-width: 640px) { .reserve-grid { grid-auto-rows: minmax(8.6rem, auto); } .reserve-grid > li { min-width: 126px; } }
 /* A pale panel behind the 6th man, one behind the coach, and one behind all four bench players, a little larger than the slots (no layout change). */
 .pale-slot { position: relative; isolation: isolate; }
 .pale-slot::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 10px; background: rgba(230, 242, 248, 0.11); }
 /* The coach: a little darker. */
 .pale-slot-dim::before { background: rgba(230, 242, 248, 0.06); }
 /* The lower part of a name plate (price and next game, or points): the colours reversed, dark on light; the same height on every plate. */
-.token-details { --text: var(--ink); --muted: var(--muted-on-light); --line: #c0c8ce; background: #eff2f4; color: var(--text); height: 2.75rem; }
-.token-score { font-weight: 400; font-style: normal; }
+.token-details { --text: var(--ink); --muted: var(--muted-on-light); --line: #c0c8ce; background: #eff2f4; color: var(--text); height: 2.5rem; }
+.token-score { font-weight: 700; font-style: normal; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;

@@ -6,7 +6,7 @@ const props = defineProps<{ url: string | null; crest?: string | null; label: st
 const src = computed(() => props.crest || props.url);
 const broken = ref(false);
 watch(src, () => (broken.value = false));
-const SIZE = { xs: 'w-8 h-8', sm: 'w-10 h-10', md: 'w-11 h-11', court: 'w-12 h-12 sm:w-14 sm:h-14', lg: 'w-12 h-12 sm:w-16 sm:h-16' } as const;
+const SIZE = { xs: 'w-8 h-8', sm: 'w-10 h-10', md: 'w-11 h-11', court: 'w-11 h-11 sm:w-[50px] sm:h-[50px]', lg: 'w-12 h-12 sm:w-16 sm:h-16' } as const;
 </script>
 
 <template>
