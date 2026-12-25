@@ -306,6 +306,90 @@ describe('/api/euroleague-sync', () => {
   });
 });
 
+describe('POST /api/game-players/check-new', () => {
+  const check = () => call('POST', '/api/game-players/check-new', undefined, 'admin');
+  const open = (over: Record<string, unknown> = {}) =>
+    settingsRow({ status: 'TRADES_OPEN', currentTurn: { id: 7, number: 1, status: 'UPCOMING', roundId: 3, lockAt: new Date(Date.now() + 86_400_000) }, ...over });
+
+  it('is for admins only', async () => {
+    expect((await call('POST', '/api/game-players/check-new', undefined, 'me')).status).toBe(403);
+    expect(m('job').create).not.toHaveBeenCalled();
+  });
+
+  it('starts its job while trades are open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined); // the job itself has no fake data here
+    settings = open();
+    expect((await check()).status).toBe(202);
+    expect(m('job').create.mock.calls[0]![0].data.type).toBe('check-new-players');
+  });
+
+  it.each([
+    ['Substitutions open', () => open({ status: 'SUBS_OPEN' })],
+    ['Live games', () => open({ status: 'GAME_LOCKED' })],
+    ['Check results', () => open({ status: 'CHECK_LIVE_SCORES' })],
+    ['a lock time that has passed', () => open({ currentTurn: { id: 7, lockAt: new Date(Date.now() - 1000) } })],
+  ])('answers 409 in %s', async (_name, row) => {
+    settings = row();
+    const res = await check();
+    expect(res.status).toBe(409);
+    expect((await json<{ error: string }>(res)).error).toMatch(/Trades open/);
+    expect(m('job').create).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 while a season simulation is running or paused', async () => {
+    settings = open();
+    (db.$queryRaw as Fn).mockImplementation(async () => [{ exists: true }]);
+    const res = await check();
+    expect(res.status).toBe(409);
+    expect((await json<{ error: string }>(res)).error).toMatch(/simulation/);
+    expect(m('job').create).not.toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/game-players/simulated-round', () => {
+  const open = (over: Record<string, unknown> = {}) =>
+    settingsRow({ status: 'TRADES_OPEN', currentTurn: { id: 7, number: 1, status: 'UPCOMING', roundId: 3, lockAt: new Date(Date.now() + 86_400_000) }, ...over });
+  const get = (path = '', who: 'admin' | 'me' = 'admin') => call('GET', `/api/game-players/simulated-round${path}`, undefined, who);
+  const simulating = (rows: unknown[] = []) =>
+    (db.$queryRaw as Fn).mockImplementation(async (sql: TemplateStringsArray) => (sql.join('').includes('to_regnamespace') ? [{ exists: true }] : rows));
+
+  it('is for admins only', async () => {
+    expect((await get('', 'me')).status).toBe(403);
+    expect((await get('/changes', 'me')).status).toBe(403);
+  });
+
+  it('names the Round during a simulation, and none without one', async () => {
+    settings = open();
+    (db.$queryRaw as Fn).mockImplementation(async () => [{ exists: false }]);
+    expect(await json(await get())).toEqual({ round: null });
+    simulating();
+    expect(await json(await get())).toEqual({ round: 16 });
+  });
+
+  it('reports the changes without starting a job or writing', async () => {
+    settings = open();
+    simulating([{ coach: false, code: 'N1', name: 'NEW, ONE', club: 'BAS', before: null, price: 8.2 }]);
+    const res = await get('/changes');
+    expect(res.status).toBe(200);
+    const body = await json<{ round: number; changes: { added: unknown[] } }>(res);
+    expect(body.round).toBe(16);
+    expect(body.changes.added).toEqual([{ playerCode: 'N1', name: 'NEW, ONE', teamCode: 'BAS', price: 8.2 }]);
+    expect(m('job').create).not.toHaveBeenCalled();
+  });
+
+  it('answers 409 without a simulation, outside Trades open and while a step runs', async () => {
+    settings = open();
+    (db.$queryRaw as Fn).mockImplementation(async () => [{ exists: false }]);
+    expect((await get('/changes')).status).toBe(409);
+    simulating();
+    m('job').findFirst.mockResolvedValueOnce({ id: 9 });
+    expect((await get('/changes')).status).toBe(409);
+    clearMemoryCache();
+    settings = open({ status: 'SUBS_OPEN' });
+    expect((await get('/changes')).status).toBe(409);
+  });
+});
+
 describe('GET /api/cron/tick', () => {
   beforeEach(() => {
     settings = settingsRow({ status: 'TRADES_OPEN', currentTurn: { id: 7, number: 1, status: 'UPCOMING', roundId: 3, lockAt: new Date(Date.now() + 7 * 86_400_000) } });

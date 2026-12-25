@@ -612,3 +612,27 @@ export interface SimulationState {
   paused: { round: number; turn: number; status: GameStatus | null; manual: string[] } | null;
   lastJob: Job | null;
 }
+
+/** One player named by the "Check for new players" job. */
+export interface ChangedPlayer {
+  playerCode: string;
+  name: string;
+  teamCode: string;
+  fromTeamCode?: string;
+  /** During a season simulation: the stored price, null = none yet. */
+  price?: number | null;
+}
+
+/** The `changes` of that job's result (src/game/builders.ts, PlayerChanges). */
+export interface PlayerChanges {
+  added: ChangedPlayer[];
+  moved: ChangedPlayer[];
+  left: ChangedPlayer[];
+  returned: ChangedPlayer[];
+  coaches: ChangedPlayer[];
+  positions: ChangedPlayer[];
+  missingPosition: ChangedPlayer[];
+  lockedMoved: ChangedPlayer[];
+  lockedLeft: ChangedPlayer[];
+  failedClubs: string[];
+}

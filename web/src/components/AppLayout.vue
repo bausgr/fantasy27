@@ -29,7 +29,6 @@ const NAV = [
       { to: '/settings', label: 'Settings', icon: 'fa-sliders' },
       { to: '/rounds', label: 'Rounds and turns', icon: 'fa-layer-group' },
       { to: '/game-players', label: 'Game players', icon: 'fa-user-tag' },
-      { to: '/new-players', label: 'New players', icon: 'fa-user-plus' },
       { to: '/missing-prices', label: 'Missing prices', icon: 'fa-tag' },
       { to: '/injuries', label: 'Injuries', icon: 'fa-kit-medical' },
       { to: '/news', label: 'News', icon: 'fa-newspaper' },

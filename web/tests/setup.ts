@@ -10,7 +10,8 @@ window.scrollTo = () => {};
  * One MSW server for all component tests; each test adds its handlers with server.use().
  * Most pages read the clubs for their abbreviations: none by default, so codes show as they are.
  */
-export const server = setupServer(http.get('*/api/teams', () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 100, pages: 1 })));
+// No season simulation unless a test says so (the Missing prices page asks).
+export const server = setupServer(http.get('*/api/game-players/simulated-round', () => HttpResponse.json({ round: null })), http.get('*/api/teams', () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 100, pages: 1 })));
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
