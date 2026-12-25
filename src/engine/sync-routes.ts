@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import { loadGameSettings } from '../game/settings-routes.js';
+import { loadAdminSim, notDuringSimulation } from '../game/sim-view.js';
 import { JOB_LABELS, startJob, type JobType } from '../jobs/runner.js';
 import { invalidate } from '../lib/cache.js';
 import { NotFound } from '../lib/errors.js';
@@ -19,7 +20,8 @@ import { syncTeams } from '../sync/teams.js';
 import { engineApi } from './ticker.js';
 
 export const syncAdminRouter = Router();
-syncAdminRouter.use(requireAuth, requireAdmin);
+// Refused during a season simulation: it moved the tip-offs, and a sync would write today's over them.
+syncAdminRouter.use(requireAuth, requireAdmin, notDuringSimulation('You can fetch EuroLeague data again'));
 
 const PARTS = { teams: 'sync-teams', rosters: 'sync-rosters', games: 'sync-games', stats: 'sync-stats' } as const satisfies Record<string, JobType>;
 const partParam = z.enum(Object.keys(PARTS) as [keyof typeof PARTS, ...(keyof typeof PARTS)[]]);
@@ -78,5 +80,6 @@ syncAdminRouter.get('/runs', async (_req, res) => {
     parts: Object.keys(PARTS),
     labels: Object.fromEntries(RUN_TYPES.map((t) => [t, JOB_LABELS[t]])),
     runs: Object.fromEntries(RUN_TYPES.map((t, i) => [t, runs[i] ?? null])),
+    simulation: (await loadAdminSim()).point,
   });
 });

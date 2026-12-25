@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
 import type { Job, SyncPart, SyncRuns } from '@/api/types';
 import JobProgress from '@/components/JobProgress.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { formatDateTime } from '@/lib/format';
 import { JOB_STATUS_LABEL, JOB_STATUS_TONE } from '@/lib/game';
@@ -71,13 +72,16 @@ const resultText = (job: Job) =>
       Turn are on <RouterLink to="/turn-control" class="font-medium text-brand-700 hover:underline">Turn control</RouterLink>.
     </p>
   </section>
+  <SimulationNote :simulation="runs?.simulation">
+    <template #lead>nothing can be fetched until it has ended: a fetch would write today's data over the simulation's.</template>
+  </SimulationNote>
   <p v-if="loadError" class="card p-4 text-sm text-rose-800" role="alert">{{ loadError }}</p>
   <div class="grid gap-4 md:grid-cols-2">
     <section v-for="item in cards" :key="item.part" class="card space-y-3 p-5" :aria-labelledby="`el-${item.part}`">
       <!-- Title and Run on one row in every card, the text below at full width (the same layout whatever its length). -->
       <div class="flex items-center justify-between gap-3">
         <h2 :id="`el-${item.part}`" class="min-w-0 font-semibold text-slate-900">{{ item.title }}</h2>
-        <button type="button" class="btn-primary shrink-0" :aria-label="`Run ${item.title}`" :disabled="starting === item.part" @click="run(item.part)">
+        <button type="button" class="btn-primary shrink-0" :aria-label="`Run ${item.title}`" :disabled="starting === item.part || Boolean(runs?.simulation)" @click="run(item.part)">
           <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i>Run
         </button>
       </div>

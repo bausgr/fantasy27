@@ -8,6 +8,7 @@ import FormMessage from '@/components/FormMessage.vue';
 import JobProgress from '@/components/JobProgress.vue';
 import LockBadge from '@/components/LockBadge.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useSubmit } from '@/composables/useSubmit';
 import { useClubTag } from '@/composables/useTeams';
@@ -33,6 +34,8 @@ async function load() {
 }
 onMounted(load);
 
+/** During a season simulation the page only shows: the server refuses changes too. */
+const viewOnly = computed(() => Boolean(data.value?.simulation));
 const allTurns = computed(() => (data.value?.items ?? []).flatMap((round) => round.turns.map((turn) => ({ round, turn }))));
 const teamsOf = (game: { homeCode: string; awayCode: string }) => `${clubTag(game.homeCode)} – ${clubTag(game.awayCode)}`;
 
@@ -190,7 +193,7 @@ async function setOutcome(row: TurnGameRow, event: Event) {
           Rows you edit are locked and the build keeps them, as it does Turns that have locked or are completed, with their games. Times are shown in your time zone ({{ timeZone }}).
         </p>
       </div>
-      <button type="button" class="btn-primary" :disabled="build.saving.value" @click="startBuild">
+      <button v-if="data && !viewOnly" type="button" class="btn-primary" :disabled="build.saving.value" @click="startBuild">
         <i class="fa-solid fa-hammer" aria-hidden="true"></i>Build Rounds and Turns
       </button>
     </div>
@@ -199,13 +202,14 @@ async function setOutcome(row: TurnGameRow, event: Event) {
 
   <p v-if="loadError" class="card p-4 text-sm text-rose-800" role="alert">{{ loadError }}</p>
   <template v-else-if="data">
+    <SimulationNote :simulation="data.simulation">Dates and lock times are the season's real ones. Rounds and Turns can be changed again once the simulation has ended.</SimulationNote>
     <section v-if="data.unassigned.length" class="card p-5" aria-labelledby="unassigned-title">
       <h2 id="unassigned-title" class="font-semibold text-slate-900">Games in no Turn ({{ data.unassigned.length }})</h2>
-      <p class="mt-1 text-sm text-slate-600">Run the build, or assign them by hand.</p>
+      <p v-if="!viewOnly" class="mt-1 text-sm text-slate-600">Run the build, or assign them by hand.</p>
       <ul class="mt-3 flex flex-wrap gap-2 text-sm">
         <li v-for="game in data.unassigned" :key="game.gameCode" class="flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-1.5">
           <span class="num">R{{ game.gameday }} · {{ teamsOf(game) }} · {{ formatTipOff(game.tipOffAt) }}</span>
-          <button type="button" class="text-sm font-medium text-brand-700 hover:underline" @click="askMove(game.gameCode, teamsOf(game), null)">Assign</button>
+          <button v-if="!viewOnly" type="button" class="text-sm font-medium text-brand-700 hover:underline" @click="askMove(game.gameCode, teamsOf(game), null)">Assign</button>
         </li>
       </ul>
     </section>
@@ -222,7 +226,7 @@ async function setOutcome(row: TurnGameRow, event: Event) {
         <LockBadge :locked="round.locked" />
       </summary>
       <div class="space-y-4 border-t border-slate-200 px-5 py-4">
-        <div class="flex flex-wrap gap-2">
+        <div v-if="!viewOnly" class="flex flex-wrap gap-2">
           <button type="button" class="btn-secondary h-9" @click="editRound(round)"><i class="fa-solid fa-pen" aria-hidden="true"></i>Edit Round</button>
           <button v-if="round.locked" type="button" class="btn-secondary h-9" @click="unlock(`/api/rounds/${round.id}/unlock`, round.name)"><i class="fa-solid fa-lock-open" aria-hidden="true"></i>Unlock</button>
         </div>
@@ -233,7 +237,7 @@ async function setOutcome(row: TurnGameRow, event: Event) {
             <span class="text-sm text-slate-600">Lock: <span class="num font-medium text-slate-800">{{ formatTipOff(turn.lockAt) }}</span></span>
             <ToneBadge :tone="turn.status === 'COMPLETED' ? 'good' : turn.status === 'LOCKED' ? 'bad' : 'neutral'" :label="TURN_STATUS_LABEL[turn.status]" />
             <LockBadge :locked="turn.locked" />
-            <span class="ml-auto flex">
+            <span v-if="!viewOnly" class="ml-auto flex">
               <button type="button" class="icon-btn" :aria-label="`Edit ${round.name} Turn ${turn.number}`" @click="editTurn(turn)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
               <button v-if="turn.locked" type="button" class="icon-btn" :aria-label="`Unlock ${round.name} Turn ${turn.number}`" @click="unlock(`/api/turns/${turn.id}/unlock`, `Turn ${turn.number}`)"><i class="fa-solid fa-lock-open" aria-hidden="true"></i></button>
               <button v-if="!turn.games.length" type="button" class="icon-btn hover:text-rose-700" :aria-label="`Delete ${round.name} Turn ${turn.number}`" @click="askDeleteTurn(turn)"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
@@ -247,8 +251,10 @@ async function setOutcome(row: TurnGameRow, event: Event) {
               <ToneBadge v-if="row.outcome !== 'PLAYED'" tone="bad" :label="OUTCOME_LABEL[row.outcome]" />
               <ToneBadge v-if="row.locked" tone="warn" label="Moved by admin" />
               <span class="ml-auto flex items-center gap-3">
-                <label :for="`outcome-${row.gameCode}`" class="sr-only">Outcome of {{ gameLabel(row) }}</label>
+                <!-- “Played” is how the game counts, not that it was played: left out in a simulation, where it would mislead. -->
+                <label v-if="!viewOnly" :for="`outcome-${row.gameCode}`" class="sr-only">Outcome of {{ gameLabel(row) }}</label>
                 <select
+                  v-if="!viewOnly"
                   :id="`outcome-${row.gameCode}`"
                   class="field h-8 w-auto py-0 text-sm"
                   :value="row.outcome"
@@ -257,8 +263,8 @@ async function setOutcome(row: TurnGameRow, event: Event) {
                 >
                   <option v-for="o in OUTCOMES" :key="o" :value="o">{{ OUTCOME_LABEL[o] }}</option>
                 </select>
-                <button v-if="row.locked" type="button" class="text-sm font-medium text-slate-700 hover:underline" @click="unlock(`/api/turns/games/${encodeURIComponent(row.gameCode)}/unlock`, gameLabel(row))">Unlock</button>
-                <button v-if="turn.status !== 'COMPLETED'" type="button" class="text-sm font-medium text-brand-700 hover:underline" @click="askMove(row.gameCode, gameLabel(row), turn.id)">Move</button>
+                <button v-if="row.locked && !viewOnly" type="button" class="text-sm font-medium text-slate-700 hover:underline" @click="unlock(`/api/turns/games/${encodeURIComponent(row.gameCode)}/unlock`, gameLabel(row))">Unlock</button>
+                <button v-if="!viewOnly && turn.status !== 'COMPLETED'" type="button" class="text-sm font-medium text-brand-700 hover:underline" @click="askMove(row.gameCode, gameLabel(row), turn.id)">Move</button>
               </span>
             </li>
             <li v-if="!turn.games.length" class="px-4 py-3 text-slate-600">No games.</li>

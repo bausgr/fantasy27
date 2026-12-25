@@ -6,6 +6,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import FormField from '@/components/FormField.vue';
 import JobProgress from '@/components/JobProgress.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useSubmit } from '@/composables/useSubmit';
 import { useClubTag } from '@/composables/useTeams';
@@ -37,6 +38,10 @@ const turnTitle = computed(() => (data.value?.turn && round.value ? `${round.val
 type GameState = { label: string; tone: 'good' | 'warn' | 'neutral' | 'bad' };
 function gameState(g: EngineGame): GameState {
   if (g.outcome !== 'PLAYED') return { label: OUTCOME_LABEL[g.outcome], tone: 'bad' };
+  // In a simulation the real tip-offs are long past: the status says whether the games have started.
+  if (data.value?.simulation && data.value.status !== 'CHECK_LIVE_SCORES') {
+    return data.value.status === 'GAME_LOCKED' ? { label: 'Live', tone: 'bad' } : { label: 'Not started', tone: 'neutral' };
+  }
   if (g.statsFinalAt) return { label: 'Final stats in', tone: 'good' };
   // Stats written at the final whistle (by the sync) wait for the grace period before they count as final.
   if (g.finalAt || g.statsSyncedAt) return { label: 'Final · stats pending', tone: 'warn' };
@@ -83,6 +88,7 @@ const refetch = (g: EngineGame) => startJob(`/api/engine/refetch-final/${encodeU
 
 // Mark final: for a game the API never reports as played (after the lock, tipped off, not final yet).
 const canMarkFinal = (g: EngineGame) =>
+  !data.value?.simulation &&
   (data.value?.status === 'GAME_LOCKED' || data.value?.status === 'CHECK_LIVE_SCORES') &&
   g.outcome === 'PLAYED' &&
   !g.finalAt &&
@@ -166,6 +172,11 @@ async function confirmReset() {
   <h1 class="sr-only">Turn control</h1>
   <p v-if="loadError" class="card p-4 text-sm text-rose-800" role="alert">{{ loadError }}</p>
   <template v-else-if="data">
+    <SimulationNote :simulation="data.simulation">
+      <template #lead>showing {{ data.simulation?.round ?? 'the current Round' }}{{ data.simulation?.turn ? `, Turn ${data.simulation.turn}` : '' }} as it stood then.</template>
+      Dates and times are the season's real ones. The Turn locks when you press Continue in
+      <RouterLink to="/simulation" class="font-medium underline">Season simulation</RouterLink>, not at its lock time.
+    </SimulationNote>
     <section class="card p-5" aria-labelledby="tc-title">
       <div class="flex flex-wrap items-start justify-between gap-4">
         <div class="min-w-0">
@@ -197,7 +208,7 @@ async function confirmReset() {
       <ul v-if="data.warnings?.length" class="mt-4 space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert">
         <li v-for="w in data.warnings" :key="w"><i class="fa-solid fa-triangle-exclamation mr-1.5" aria-hidden="true"></i>{{ w }}</li>
       </ul>
-      <div v-if="data.turn" class="mt-4 flex flex-wrap gap-2">
+      <div v-if="data.turn && !data.simulation" class="mt-4 flex flex-wrap gap-2">
         <button type="button" class="btn-secondary" :disabled="starting" @click="fetchLive"><i class="fa-solid fa-satellite-dish" aria-hidden="true"></i>Fetch live now</button>
       </div>
       <div class="mt-4">
@@ -237,7 +248,7 @@ async function confirmReset() {
                 <p v-if="g.lastPolledAt" class="text-slate-600">Fetched {{ formatDateTime(g.lastPolledAt) }}</p>
               </td>
               <td class="td text-right">
-                <button v-if="g.outcome === 'PLAYED' && g.finalAt" type="button" class="btn-secondary h-9" :aria-label="`Re-fetch final stats of ${clubTag(g.home.code)}–${clubTag(g.away.code)}`" :disabled="starting" @click="refetch(g)">
+                <button v-if="!data.simulation && g.outcome === 'PLAYED' && g.finalAt" type="button" class="btn-secondary h-9" :aria-label="`Re-fetch final stats of ${clubTag(g.home.code)}–${clubTag(g.away.code)}`" :disabled="starting" @click="refetch(g)">
                   Re-fetch final stats
                 </button>
                 <button v-else-if="canMarkFinal(g)" type="button" class="btn-secondary h-9" :aria-label="`Mark final ${clubTag(g.home.code)}–${clubTag(g.away.code)}`" :disabled="starting" @click="askMarkFinal(g)">
@@ -265,7 +276,7 @@ async function confirmReset() {
       </button>
     </section>
 
-    <section v-if="data.resetAllowed" class="card border-2 border-dashed border-rose-300 p-5" aria-labelledby="tc-reset">
+    <section v-if="data.resetAllowed && !data.simulation" class="card border-2 border-dashed border-rose-300 p-5" aria-labelledby="tc-reset">
       <h2 id="tc-reset" class="font-semibold text-rose-900"><i class="fa-solid fa-flask mr-2" aria-hidden="true"></i>Testing only: reset the game to Round 1</h2>
       <p class="mt-1 max-w-3xl text-sm text-slate-700">
         Deletes every score, rank, player statistic and live snapshot of this season, sets prices back to their initial values and the game

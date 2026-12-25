@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client.js';
 import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { loadAdminSim, notDuringSimulation, shownStints, stintsActive, stintsBegun } from '../game/sim-view.js';
 import {
   formError,
   isForeignKeyError,
@@ -19,7 +20,8 @@ import {
 } from '../lib/http.js';
 
 export const rostersRouter = Router();
-rostersRouter.use(requireAuth, requireAdmin);
+// During a season simulation: the stints as they stood in the simulated Round, view-only.
+rostersRouter.use(requireAuth, requireAdmin, notDuringSimulation('Rosters can be changed'));
 
 /** Roster rows are keyed by the API's externalId; rows created in the panel get negative ids. */
 const idParam = z.coerce.number().int().min(-MAX_INT4).max(MAX_INT4);
@@ -71,11 +73,12 @@ rostersRouter.get('/', async (req, res) => {
     return;
   }
   const { search, season, team, type, active, locked, page, pageSize } = q.data;
+  const sim = await loadAdminSim(season);
   const where: Prisma.ElgSeasonRosterWhereInput = {
     seasonCode: season,
     teamCode: team,
     type,
-    active,
+    AND: [stintsBegun(sim), stintsActive(active, sim)],
     locked,
     ...(search && {
       OR: [
@@ -94,17 +97,18 @@ rostersRouter.get('/', async (req, res) => {
       take: pageSize,
     }),
   ]);
-  res.json({ items, ...pageInfo(total, page, pageSize) });
+  res.json({ items: shownStints(items, sim), ...pageInfo(total, page, pageSize), simulation: sim.point });
 });
 
 rostersRouter.get('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   const row = id.success ? await prisma.elgSeasonRoster.findUnique({ where: { externalId: id.data }, include }) : null;
-  if (!row) {
+  const [shown] = row ? shownStints([row], await loadAdminSim()) : [];
+  if (!shown) {
     res.status(404).json({ error: 'Roster stint not found.' });
     return;
   }
-  res.json(row);
+  res.json(shown);
 });
 
 rostersRouter.post('/', async (req, res) => {

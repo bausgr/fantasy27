@@ -109,6 +109,51 @@ describe('Turn control', () => {
     expect((screen.getByRole('button', { name: 'Complete Turn' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('in a simulation says so and shows the games as not started, whatever their real tip-off', async () => {
+    signedIn();
+    const upcoming = { finalAt: null, statsFinalAt: null, statsSyncedAt: null, homeScore: null, awayScore: null, played: false, gameStatus: null, tipOffAt: '2026-09-29T18:00:00.000Z' };
+    server.use(
+      http.get(url('/api/engine/turn'), () =>
+        HttpResponse.json(
+          turnData({ status: 'TRADES_OPEN', canComplete: false, simulation: { round: 'Round 1', turn: 1 }, blockers: ['E2026_1: no final stats yet.'], games: [game('E2026_1', upcoming)] }),
+        ),
+      ),
+    );
+    await renderApp('/turn-control');
+
+    expect((await screen.findByText('Simulation:')).closest('p')!.textContent).toContain('showing Round 1, Turn 1 as it stood then');
+    const row = screen.getByRole('link', { name: 'OLY – PAN' }).closest('tr')!;
+    expect(within(row).getByText('Not started')).toBeTruthy();
+    expect(within(row).getByText('—')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Fetch live now' })).toBeNull();
+  });
+
+  it('in a simulation shows Live games as live, without the buttons that ask the EuroLeague', async () => {
+    signedIn();
+    const live = { finalAt: null, statsFinalAt: null, statsSyncedAt: null, played: false, gameStatus: null, tipOffAt: '2026-09-29T18:00:00.000Z' };
+    server.use(
+      http.get(url('/api/engine/turn'), () =>
+        HttpResponse.json(turnData({ status: 'GAME_LOCKED', canComplete: false, simulation: { round: 'Round 1', turn: 1 }, games: [game('E2026_1', live)] })),
+      ),
+    );
+    await renderApp('/turn-control');
+
+    const row = (await screen.findByRole('link', { name: 'OLY – PAN' })).closest('tr')!;
+    expect(within(row).getByText('Live')).toBeTruthy();
+    expect(within(row).getByText('85–80')).toBeTruthy();
+    expect(within(row).queryByRole('button')).toBeNull();
+  });
+
+  it('in a simulation the Turn can still be completed from Check results', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ simulation: { round: 'Round 1', turn: 1 }, games: [game('E2026_1')] }))));
+    await renderApp('/turn-control');
+
+    expect(await screen.findByText('Final stats in')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Re-fetch final stats/ })).toBeNull();
+    expect((screen.getByRole('button', { name: 'Complete Turn' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('completes the Turn after confirmation and reports the new status', async () => {
     signedIn();
     const bodies: unknown[] = [];
@@ -175,6 +220,14 @@ describe('Turn control', () => {
     await renderApp('/turn-control');
     expect(await screen.findByRole('heading', { name: 'Round 16 · Turn 1' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reset to Round 1' })).toBeNull();
+  });
+
+  it('offers no Reset during a simulation, which has one of its own', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ resetAllowed: true, simulation: { round: 'Round 1', turn: 1 } }))));
+    await renderApp('/turn-control');
+    expect(await screen.findByText(/as it stood then/)).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /reset the game to Round 1/ })).toBeNull();
   });
 
   it('resets the game to Round 1 only after RESET is typed (testing only)', async () => {

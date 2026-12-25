@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { api } from '@/api/client';
 import type { Roster } from '@/api/types';
@@ -10,6 +10,7 @@ import LoadState from '@/components/LoadState.vue';
 import LockBadge from '@/components/LockBadge.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
@@ -38,6 +39,9 @@ const { data, loading, error, page, reload } = useList<Roster>('/api/rosters', (
   active: active.value,
   locked: locked.value,
 }));
+
+/** During a season simulation the page only shows: the server refuses changes too. */
+const viewOnly = computed(() => Boolean(data.value?.simulation));
 
 const editing = ref<Roster | null>(null);
 const formOpen = ref(false);
@@ -128,6 +132,7 @@ async function confirmDelete() {
 
 <template>
   <h1 class="sr-only">Rosters</h1>
+  <SimulationNote :simulation="data?.simulation">These are the squads of that Round. Rosters can be changed again once the simulation has ended.</SimulationNote>
   <section class="card min-w-0">
     <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
       <div class="sm:col-span-2">
@@ -165,7 +170,7 @@ async function confirmDelete() {
           <option value="false">Synced</option>
         </select>
       </div>
-      <div class="flex justify-end sm:col-span-2 lg:col-span-6">
+      <div v-if="!viewOnly" class="flex justify-end sm:col-span-2 lg:col-span-6">
         <button type="button" class="btn-primary" @click="openForm(null)"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add stint</button>
       </div>
     </div>
@@ -196,9 +201,11 @@ async function confirmDelete() {
             <td class="td hidden whitespace-nowrap lg:table-cell">{{ formatDate(row.endDate) }}</td>
             <td class="td"><LockBadge :locked="row.locked" /></td>
             <td class="td whitespace-nowrap text-right">
-              <button type="button" class="icon-btn" :aria-label="`Edit stint of ${row.player?.name ?? row.playerCode}`" @click="openForm(row)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
-              <button v-if="row.locked" type="button" class="icon-btn" :aria-label="`Unlock stint of ${row.player?.name ?? row.playerCode}`" title="Unlock: let the sync update it" @click="unlock(row)"><i class="fa-solid fa-lock-open" aria-hidden="true"></i></button>
-              <button type="button" class="icon-btn hover:text-rose-700" :aria-label="`Delete stint of ${row.player?.name ?? row.playerCode}`" @click="askDelete(row)"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+              <template v-if="!viewOnly">
+                <button type="button" class="icon-btn" :aria-label="`Edit stint of ${row.player?.name ?? row.playerCode}`" @click="openForm(row)"><i class="fa-solid fa-pen" aria-hidden="true"></i></button>
+                <button v-if="row.locked" type="button" class="icon-btn" :aria-label="`Unlock stint of ${row.player?.name ?? row.playerCode}`" title="Unlock: let the sync update it" @click="unlock(row)"><i class="fa-solid fa-lock-open" aria-hidden="true"></i></button>
+                <button type="button" class="icon-btn hover:text-rose-700" :aria-label="`Delete stint of ${row.player?.name ?? row.playerCode}`" @click="askDelete(row)"><i class="fa-solid fa-trash" aria-hidden="true"></i></button>
+              </template>
             </td>
           </tr>
         </tbody>

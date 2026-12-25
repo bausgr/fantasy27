@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { api } from '@/api/client';
 import type { Game } from '@/api/types';
@@ -9,6 +9,7 @@ import LoadState from '@/components/LoadState.vue';
 import LockBadge from '@/components/LockBadge.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
@@ -37,6 +38,9 @@ const { data, loading, error, page } = useList<Game>('/api/games', () => ({
   played: played.value,
   locked: locked.value,
 }));
+
+/** During a season simulation the page only shows: the server refuses changes too. */
+const viewOnly = computed(() => Boolean(data.value?.simulation));
 
 const formOpen = ref(false);
 const form = ref(gameForm(null));
@@ -70,6 +74,7 @@ const winner = (game: Game, home: boolean) => {
 
 <template>
   <h1 class="sr-only">Games</h1>
+  <SimulationNote :simulation="data?.simulation">Tip-offs are the real ones. Games can be changed again once the simulation has ended.</SimulationNote>
   <section class="card min-w-0">
     <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
       <div class="sm:col-span-2">
@@ -99,7 +104,7 @@ const winner = (game: Game, home: boolean) => {
           <option value="false">Synced</option>
         </select>
       </div>
-      <div class="flex justify-end sm:col-span-2 lg:col-span-5">
+      <div v-if="!viewOnly" class="flex justify-end sm:col-span-2 lg:col-span-5">
         <button type="button" class="btn-primary" @click="openForm"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add game</button>
       </div>
     </div>

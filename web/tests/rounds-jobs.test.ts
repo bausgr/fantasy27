@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { Job, RoundsResponse } from '@/api/types';
+import type { Job, RoundsResponse, TurnGameRow } from '@/api/types';
 import { server } from './setup';
 import { renderApp, signedIn, url } from './helpers';
 
@@ -49,6 +49,31 @@ describe('rounds page', () => {
 
     await waitFor(() => expect(moves).toEqual(['7/E2026_150']));
     expect(screen.getByRole('status').textContent).toContain('OLY – PAN moved.');
+  });
+
+  it('is view-only during a season simulation', async () => {
+    signedIn();
+    const row: TurnGameRow = {
+      gameCode: 'E2026_1',
+      outcome: 'PLAYED',
+      locked: true,
+      game: { date: '2026-12-09', tipOffAt: '2026-12-09T17:45:00.000Z', confirmedTime: true, homeCode: 'OLY', awayCode: 'PAN', played: false },
+    };
+    const round = rounds.items[0]!;
+    const simulated: RoundsResponse = {
+      ...rounds,
+      items: [{ ...round, locked: true, turns: [{ ...round.turns[0]!, locked: true, games: [row] }, { ...round.turns[0]!, id: 8, number: 2 }] }],
+      simulation: { round: 'Round 1', turn: 1 },
+    };
+    server.use(http.get(url('/api/rounds'), () => HttpResponse.json(simulated)));
+    await renderApp('/rounds');
+
+    expect((await screen.findByText('Simulation:')).closest('p')!.textContent).toContain('up to Round 1, Turn 1');
+    // “Delete” and “Move game” belong to the closed dialogs, which are always in the page.
+    for (const name of [/^Build Rounds/, /^Edit/, /^Unlock/, /^Delete Round/, 'Move', 'Assign']) {
+      expect(screen.queryByRole('button', { name, hidden: true })).toBeNull();
+    }
+    expect(screen.queryByLabelText(/^Outcome of/)).toBeNull();
   });
 
   it('sends only the changed fields of a Round or Turn, never the status it loaded with', async () => {

@@ -10,7 +10,6 @@ import { simulationRunning, startJob } from '../jobs/runner.js';
 import { effectiveStatus } from '../engine/status.js';
 import { seasonClubs } from '../engine/sync-routes.js';
 import { engineApi } from '../engine/ticker.js';
-import { simulationAllowedHere } from '../sim/guard.js';
 import { scratchExists } from '../sim/liveness.js';
 import { buildGamePlayers, checkNewPlayers, simulatedRoundChanges } from './builders.js';
 import { matchInitialValues, MAX_CSV_LENGTH, parseInitialValues } from './csv.js';
@@ -27,6 +26,7 @@ import {
 } from './fields.js';
 import { AVAILABILITY_LABEL, AVAILABILITY_VALUE, DEFAULT_COMPETITION } from './rules.js';
 import { loadGameSettings } from './settings-routes.js';
+import { assertNoSimulation, inSimulation, loadAdminSim } from './sim-view.js';
 
 /** /api/game-players: the game's players (price, position, availability) per season. */
 export const gamePlayersRouter = Router();
@@ -40,8 +40,12 @@ const include = {
 
 type PlayerRow = Player & { elgPlayer: { name: string }; team: { name: string }; addedRound: { number: number } | null };
 
-/** Money as numbers; the availability bar value and label derived from the status (never stored). */
-function toDto(row: PlayerRow) {
+/**
+ * Money as numbers; the availability bar value and label derived from the status (never stored). During a season
+ * simulation everyone shows as Ready, as on the public pages: only today's injury report is kept.
+ */
+async function toDto(stored: PlayerRow) {
+  const row = (await loadAdminSim(stored.seasonCode)).active ? { ...stored, availabilityStatus: 'READY' as const } : stored;
   return {
     ...row,
     initialValue: num(row.initialValue),
@@ -77,12 +81,15 @@ const playersQuery = listQuery.extend({
 
 gamePlayersRouter.get('/', async (req, res) => {
   const q = parseOrThrow(playersQuery, req.query, 'Invalid filters.');
+  const season = q.season ?? defaultSeason();
+  const sim = await loadAdminSim(season);
   const where: Prisma.PlayerWhereInput = {
     competition: DEFAULT_COMPETITION,
-    seasonCode: q.season ?? defaultSeason(),
+    seasonCode: season,
     teamCode: q.team,
     position: q.position,
-    availabilityStatus: q.availability,
+    // During a simulation everyone shows as Ready: that filter finds all, any other one nobody.
+    ...(!sim.active ? { availabilityStatus: q.availability } : q.availability && q.availability !== 'READY' && { id: { in: [] } }),
     active: q.active,
     locked: q.locked,
     ...(q.noPrice && { price: null }),
@@ -99,16 +106,13 @@ gamePlayersRouter.get('/', async (req, res) => {
     prisma.player.findMany({
       where,
       include,
-      orderBy: SORTS[q.sort],
+      orderBy: SORTS[sim.active && q.sort === 'availability' ? 'name' : q.sort],
       skip: (q.page - 1) * q.pageSize,
       take: q.pageSize,
     }),
   ]);
-  res.json({ items: rows.map(toDto), ...pageInfo(total, q.page, q.pageSize) });
+  res.json({ items: await Promise.all(rows.map(toDto)), ...pageInfo(total, q.page, q.pageSize), simulation: sim.point });
 });
-
-/** A season simulation is going, paused or stopped halfway (only ever on a local database). */
-const inSimulation = async (): Promise<boolean> => simulationAllowedHere().ok && (await scratchExists(prisma));
 
 /** The Round the simulation stands at (the Missing prices page follows it); null when there is no simulation. */
 gamePlayersRouter.get('/simulated-round', async (_req, res) => {
@@ -134,7 +138,7 @@ gamePlayersRouter.get('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   const row = id.success ? await prisma.player.findUnique({ where: { id: id.data }, include }) : null;
   if (!row) throw new NotFound('Game player not found.');
-  res.json(toDto(row));
+  res.json(await toDto(row));
 });
 
 // No defaults here: in Zod 4, .partial() keeps defaults, which would overwrite fields on PATCH.
@@ -174,7 +178,7 @@ gamePlayersRouter.post('/', async (req, res) => {
       data,
       include,
     });
-    res.status(201).json(toDto(row));
+    res.status(201).json(await toDto(row));
   } catch (err) {
     if (isUniqueError(err)) throw new Validation({ playerCode: ['This player is already in the game this season.'] });
     linkError(err);
@@ -211,11 +215,11 @@ gamePlayersRouter.patch('/:id', async (req, res) => {
         if (!exists) throw new NotFound('Game player not found.');
         throw new Conflict('This player already has a price. Reload the list.');
       }
-      res.json(toDto((await prisma.player.findUnique({ where: { id: id.data }, include }))!));
+      res.json(await toDto((await prisma.player.findUnique({ where: { id: id.data }, include }))!));
       return;
     }
     const row = await prisma.player.update({ where: { id: id.data }, data, include });
-    res.json(toDto(row));
+    res.json(await toDto(row));
   } catch (err) {
     if (isNotFound(err)) throw new NotFound('Game player not found.');
     linkError(err);
@@ -226,7 +230,7 @@ gamePlayersRouter.post('/:id/unlock', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   const { count } = id.success ? await prisma.player.updateMany({ where: { id: id.data }, data: { locked: false } }) : { count: 0 };
   if (!id.success || count === 0) throw new NotFound('Game player not found.');
-  res.json(toDto((await prisma.player.findUnique({ where: { id: id.data }, include }))!));
+  res.json(await toDto((await prisma.player.findUnique({ where: { id: id.data }, include }))!));
 });
 
 gamePlayersRouter.delete('/:id', async (req, res) => {
@@ -245,6 +249,8 @@ gamePlayersRouter.delete('/:id', async (req, res) => {
 /** Starts the "Build game players" job; answers 202 with the job to poll. */
 gamePlayersRouter.post('/build', async (req, res) => {
   const { season } = parseOrThrow(buildBody, req.body);
+  // It would put today's squads over the simulated Round's.
+  await assertNoSimulation('Game players can be built');
   const job = await startJob(prisma, 'build-game-players', req.user?.id, async (report) => {
     // Players the build adds while a Round of this season is current are that Round's new players.
     const settings = await loadGameSettings();

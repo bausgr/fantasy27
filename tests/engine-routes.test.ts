@@ -170,6 +170,50 @@ describe('/api/engine (Turn control)', () => {
     expect(await json(await call('GET', '/api/engine/turn', undefined, 'admin'))).toMatchObject({ canComplete: false, blockers: ['E2026_2: no final stats yet.'] });
   });
 
+  describe('GET /turn during a season simulation', () => {
+    const real = '2026-09-24T16:00:00.000Z';
+    type Body = { status: string; canComplete: boolean; blockers: string[]; simulation: unknown; turn: { lockAt: string }; games: Record<string, unknown>[] };
+    const turnIn = async (status: string) => {
+      const moved = new Date('2099-01-24T10:47:00Z');
+      settings = settingsRow({ status, currentTurn: { id: 7, number: 1, status: 'UPCOMING', roundId: 3, lockAt: moved } });
+      const games = turnGames([new Date(), new Date()]);
+      for (const g of games) g.game.tipOffAt = moved;
+      m('turnGame').findMany.mockResolvedValue(games);
+      (db.$queryRaw as Fn).mockImplementation(async (sql: TemplateStringsArray) => {
+        const text = sql.join('?');
+        if (text.includes('AS exists')) return [{ exists: true }];
+        if (text.includes('saved_state')) {
+          return [['lock', '7'], ['tip', 'E2026_1'], ['tip', 'E2026_2']].map(([kind, key]) => ({ kind, key, at: new Date(real) }));
+        }
+        if (text.includes('valuation')) return [{ game_code: 'E2026_2', n: 1 }];
+        return [];
+      });
+      return json<Body>(await call('GET', '/api/engine/turn', undefined, 'admin'));
+    };
+
+    it.each(['TRADES_OPEN', 'SUBS_OPEN'])('%s: no result yet, at the real times', async (status) => {
+      const body = await turnIn(status);
+      expect(body).toMatchObject({ status, canComplete: false, simulation: { round: 'Round 16', turn: 1 }, turn: { lockAt: real } });
+      expect(body.blockers).toEqual(['E2026_1: no final stats yet.', 'E2026_2: no final stats yet.']);
+      for (const g of body.games) {
+        expect(g).toMatchObject({ tipOffAt: real, homeScore: null, awayScore: null, played: false, finalAt: null, statsFinalAt: null, statsSyncedAt: null, pirMismatches: 0 });
+      }
+    });
+
+    it('Live games: the score, but nothing final', async () => {
+      const body = await turnIn('GAME_LOCKED');
+      expect(body.canComplete).toBe(false);
+      for (const g of body.games) expect(g).toMatchObject({ homeScore: 80, awayScore: 75, played: false, finalAt: null, statsFinalAt: null, pirMismatches: 0 });
+    });
+
+    it('Check results: the final scores and checks, and the Turn can be completed', async () => {
+      const body = await turnIn('CHECK_LIVE_SCORES');
+      expect(body).toMatchObject({ canComplete: true, blockers: [], turn: { lockAt: real } });
+      expect(body.games.map((g) => [g['homeScore'], g['pirMismatches'], g['tipOffAt']])).toEqual([[80, 0, real], [80, 1, real]]);
+      expect(body.games.every((g) => g['statsFinalAt'] !== null)).toBe(true);
+    });
+  });
+
   it('POST /complete-turn: 409 unless Check results', async () => {
     settings = settingsRow({ status: 'GAME_LOCKED' });
     const res = await call('POST', '/api/engine/complete-turn', { turnId: 7 }, 'admin');

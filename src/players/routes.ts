@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client.js';
 import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { loadAdminSim, notHidden, shownStints, stintsBegun } from '../game/sim-view.js';
 import {
   formError,
   isForeignKeyError,
@@ -18,6 +19,8 @@ import {
 } from '../lib/http.js';
 
 export const playersRouter = Router();
+// During a season simulation: the clubs of the simulated Round, and only the games it has reached. Personal details stay
+// editable (they don't depend on the date).
 playersRouter.use(requireAuth, requireAdmin);
 
 const codeParam = z.string().trim().min(1).max(20);
@@ -65,9 +68,11 @@ playersRouter.get('/', async (req, res) => {
     type: role,
   };
   const hasRosterFilter = Object.values(rosterFilter).some((v) => v !== undefined);
+  const sim = await loadAdminSim(season);
+  const begun = stintsBegun(sim);
   const where: Prisma.ElgPlayerWhereInput = {
     locked,
-    ...(hasRosterFilter && { rosters: { some: rosterFilter } }),
+    ...(hasRosterFilter && { rosters: { some: { ...rosterFilter, AND: [begun] } } }),
     ...(search && {
       OR: [
         { name: { contains: search, mode: 'insensitive' } },
@@ -75,7 +80,7 @@ playersRouter.get('/', async (req, res) => {
       ],
     }),
   };
-  const [total, items] = await prisma.$transaction([
+  const [total, rows] = await prisma.$transaction([
     prisma.elgPlayer.count({ where }),
     prisma.elgPlayer.findMany({
       where,
@@ -84,15 +89,21 @@ playersRouter.get('/', async (req, res) => {
       take: pageSize,
       include: {
         rosters: {
-          where: { seasonCode: season },
+          where: { seasonCode: season, AND: [begun] },
           orderBy: [{ active: 'desc' }, { startDate: 'desc' }],
-          take: 1,
-          select: { teamCode: true, dorsal: true, positionName: true, type: true, active: true, seasonCode: true },
+          // A simulation picks the stint after setting "active" as of its Round, so it needs them all.
+          ...(!sim.active && { take: 1 }),
+          select: { teamCode: true, dorsal: true, positionName: true, type: true, active: true, seasonCode: true, startDate: true, endDate: true },
         },
       },
     }),
   ]);
-  res.json({ items, ...pageInfo(total, page, pageSize) });
+  const items = rows.map((player) => ({
+    ...player,
+    // The sort is stable: among equals the newest stint stays first.
+    rosters: shownStints(player.rosters, sim).sort((a, b) => Number(b.active) - Number(a.active)).slice(0, 1),
+  }));
+  res.json({ items, ...pageInfo(total, page, pageSize), simulation: sim.point });
 });
 
 const detailQuery = z.object({ season: seasonCode.optional() });
@@ -116,8 +127,10 @@ playersRouter.get('/:code', async (req, res) => {
     return;
   }
   const season = q.data.season;
+  // The stints of every season are listed, so the simulated one's are always as of the simulated Round.
+  const sim = await loadAdminSim();
   const gameLog = await prisma.elgPlayerGameStat.findMany({
-    where: { playerCode: player.code, ...(season && { game: { seasonCode: season } }) },
+    where: { playerCode: player.code, ...notHidden(sim), ...(season && { game: { seasonCode: season } }) },
     orderBy: { game: { date: 'desc' } },
     include: {
       game: { select: { gameCode: true, date: true, homeCode: true, awayCode: true, seasonCode: true } },
@@ -128,8 +141,10 @@ playersRouter.get('/:code', async (req, res) => {
     played.length ? Math.round((played.reduce((sum, line) => sum + pick(line), 0) / played.length) * 10) / 10 : null;
   res.json({
     ...player,
+    rosters: shownStints(player.rosters, sim),
     gameLog,
     summary: { games: played.length, points: avg((l) => l.points), valuation: avg((l) => l.valuation) },
+    simulation: season === undefined || season === sim.season ? sim.point : null,
   });
 });
 

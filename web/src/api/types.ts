@@ -6,6 +6,8 @@ export interface Page<T> {
   page: number;
   pageSize: number;
   pages: number;
+  /** Set on the lists that follow a season simulation (src/game/sim-view.ts); null without one. */
+  simulation?: SimPoint | null;
 }
 
 export interface SessionUser {
@@ -160,12 +162,16 @@ export interface GameDetail extends Game {
   home: { name: string };
   away: { name: string };
   stats: StatLine[];
+  /** Set during a season simulation: the game as it stood then, view-only. */
+  simulation?: SimPoint | null;
 }
 
 export interface PlayerDetail extends Player {
   rosters: Roster[];
   gameLog: StatLine[];
   summary: { games: number; points: number | null; valuation: number | null };
+  /** Set during a season simulation: clubs, games and averages as they stood then. */
+  simulation?: SimPoint | null;
 }
 
 export interface User {
@@ -183,7 +189,7 @@ export interface User {
 export interface Dashboard {
   season: string;
   /** Where a season simulation in progress stands (the numbers stop there); null without one. */
-  simulation: { round: string | null; turn: number | null } | null;
+  simulation: SimPoint | null;
   game: {
     configured: boolean;
     seasonCode: string | null;
@@ -258,6 +264,8 @@ export interface GameSettings {
   lastLivePollAt: string | null;
   liveError: string | null;
   updatedAt: string | null;
+  /** Set during a season simulation: season, Round, Turn and status can't be changed by hand. */
+  simulation?: SimPoint | null;
 }
 
 export interface TurnGameRow {
@@ -293,10 +301,18 @@ export interface Round {
   turns: Turn[];
 }
 
+/** Where a season simulation in progress stands. */
+export interface SimPoint {
+  round: string | null;
+  turn: number | null;
+}
+
 export interface RoundsResponse {
   season: string;
   items: Round[];
   unassigned: { gameCode: string; gameday: number; homeCode: string; awayCode: string; tipOffAt: string | null; date: string }[];
+  /** Set during a season simulation: the page is view-only and shows the real times. */
+  simulation?: SimPoint | null;
 }
 
 export interface GamePlayer {
@@ -518,6 +534,8 @@ export interface EngineTurn {
   lastJob: Job | null;
   /** TESTING ONLY: the "Reset the game to Round 1" card is allowed here (never in Production). */
   resetAllowed: boolean;
+  /** Set during a season simulation: the Turn as it stood then, with the real times. */
+  simulation?: SimPoint | null;
 }
 
 export type SyncPart = 'teams' | 'rosters' | 'games' | 'stats';
@@ -527,6 +545,8 @@ export interface SyncRuns {
   parts: SyncPart[];
   labels: Record<string, string>;
   runs: Record<string, Job | null>;
+  /** Set during a season simulation: nothing can be fetched. */
+  simulation?: SimPoint | null;
 }
 
 /** Phase 7: the admin Injuries page (GET /api/injuries). */

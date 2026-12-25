@@ -470,6 +470,20 @@ describe('game settings', () => {
 });
 
 describe('rounds, turns and jobs', () => {
+  it.each([
+    ['POST', '/api/rounds/build', { season: 'E2026' }],
+    ['PATCH', '/api/rounds/1', { name: 'Round 1' }],
+    ['DELETE', '/api/rounds/1', undefined],
+    ['PATCH', '/api/turns/4', { lockAt: '2026-10-02T17:00:00.000Z' }],
+    ['PUT', '/api/turns/4/games/E2026_1', undefined],
+    ['PATCH', '/api/turns/games/E2026_1', { outcome: 'POSTPONED' }],
+  ])('%s %s answers 409 during a season simulation', async (method, path, body) => {
+    (db as unknown as { $queryRaw: Fn }).$queryRaw = vi.fn(async () => [{ exists: true }]);
+    const res = await call(method, path, body);
+    expect(res.status).toBe(409);
+    expect((await errorBody(res)).error).toMatch(/simulation/);
+  });
+
   it('answers 409 when a build of the same type is already running', async () => {
     mocked('job').updateMany.mockResolvedValue({ count: 0 });
     mocked('job').create.mockRejectedValue(knownError('P2002'));

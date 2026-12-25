@@ -9,6 +9,7 @@ import LoadState from '@/components/LoadState.vue';
 import LockBadge from '@/components/LockBadge.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
@@ -56,6 +57,7 @@ async function submit() {
 
 <template>
   <h1 class="sr-only">Players</h1>
+  <SimulationNote :simulation="data?.simulation">Clubs, numbers and positions are those of that Round; players who joined later are not listed yet.</SimulationNote>
   <section class="card min-w-0">
     <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
       <div class="sm:col-span-2">

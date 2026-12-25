@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Prisma } from '../generated/prisma/client.js';
 import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
+import { loadAdminSim, notDuringSimulation, notHidden } from '../game/sim-view.js';
 import {
   formError,
   isForeignKeyError,
@@ -18,7 +19,8 @@ import {
 
 /** player_game_stats rows, keyed by (game_code, player_code). */
 export const statLinesRouter = Router();
-statLinesRouter.use(requireAuth, requireAdmin);
+// During a season simulation: only the lines of the games it has reached, and view-only.
+statLinesRouter.use(requireAuth, requireAdmin, notDuringSimulation('Stat lines can be changed'));
 
 const keyParams = z.object({
   gameCode: z.string().trim().min(1).max(30),
@@ -116,7 +118,9 @@ statLinesRouter.get('/', async (req, res) => {
     return;
   }
   const { search, season, game, team, locked, page, pageSize } = q.data;
+  const sim = await loadAdminSim(season);
   const where: Prisma.ElgPlayerGameStatWhereInput = {
+    AND: [notHidden(sim)],
     gameCode: game,
     teamCode: team,
     locked,
@@ -138,7 +142,7 @@ statLinesRouter.get('/', async (req, res) => {
       take: pageSize,
     }),
   ]);
-  res.json({ items, ...pageInfo(total, page, pageSize) });
+  res.json({ items, ...pageInfo(total, page, pageSize), simulation: sim.point });
 });
 
 statLinesRouter.get('/:gameCode/:playerCode', async (req, res) => {
@@ -146,7 +150,7 @@ statLinesRouter.get('/:gameCode/:playerCode', async (req, res) => {
   const line = key.success
     ? await prisma.elgPlayerGameStat.findUnique({ where: { gameCode_playerCode: key.data }, include })
     : null;
-  if (!line) {
+  if (!line || (await loadAdminSim()).hidden.includes(line.gameCode)) {
     res.status(404).json({ error: 'Stat line not found.' });
     return;
   }

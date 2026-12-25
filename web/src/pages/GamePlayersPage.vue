@@ -12,6 +12,7 @@ import LoadState from '@/components/LoadState.vue';
 import LockBadge from '@/components/LockBadge.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
@@ -74,6 +75,8 @@ type Form = { playerCode: string; teamCode: string; position: string; initialVal
 const editing = ref<GamePlayer | null>(null);
 const formOpen = ref(false);
 const form = ref<Form>(emptyForm());
+/** The values as shown: a save sends only the changed ones, so a page left open (or a simulation, where everyone shows as Ready) can't undo the rest. */
+let shownForm: Partial<Form> = {};
 const save = useSubmit();
 function emptyForm(): Form {
   return { playerCode: '', teamCode: '', position: 'G', initialValue: '', price: '', availabilityStatus: 'READY', active: true };
@@ -91,15 +94,17 @@ function openForm(player: GamePlayer | null) {
         active: player.active,
       }
     : emptyForm();
+  shownForm = { ...form.value };
   save.reset();
   formOpen.value = true;
 }
 async function submit() {
   const player = editing.value;
   const { playerCode, ...fields } = form.value;
+  const changed = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== shownForm[key as keyof Form]));
   const result = await save.run(() =>
     player
-      ? api<GamePlayer>(`/api/game-players/${player.id}`, { method: 'PATCH', body: fields })
+      ? api<GamePlayer>(`/api/game-players/${player.id}`, { method: 'PATCH', body: changed })
       : api<GamePlayer>('/api/game-players', { method: 'POST', body: { ...fields, playerCode, seasonCode: season.current } }),
   );
   if (!result.ok) return;
@@ -141,6 +146,9 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
 
 <template>
   <h1 class="sr-only">Game players</h1>
+  <SimulationNote :simulation="data?.simulation">
+    Everyone shows as Ready: only today's injury report is stored. Prices can be entered as always; a club or “Active in the game” changed now goes back when the simulation ends.
+  </SimulationNote>
   <section class="card space-y-4 p-5" aria-labelledby="gp-title">
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
@@ -151,7 +159,7 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="button" class="btn-secondary" @click="importOpen = true"><i class="fa-solid fa-file-import" aria-hidden="true"></i>Import initial values</button>
-        <button type="button" class="btn-primary" :disabled="build.saving.value" @click="startBuild"><i class="fa-solid fa-hammer" aria-hidden="true"></i>Build game players</button>
+        <button type="button" class="btn-primary" :disabled="build.saving.value || Boolean(data?.simulation)" @click="startBuild"><i class="fa-solid fa-hammer" aria-hidden="true"></i>Build game players</button>
       </div>
     </div>
     <JobProgress :job-id="jobId" label="Build game players" @finished="buildFinished" />
@@ -238,7 +246,7 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
             <td class="td hidden text-right md:table-cell">{{ credits(player.initialValue) }}</td>
             <td class="td hidden sm:table-cell">
               <AvailabilityBar :status="player.availabilityStatus" />
-              <p v-if="player.availabilitySource === 'ADMIN'" class="mt-1 text-xs text-slate-600">
+              <p v-if="player.availabilitySource === 'ADMIN' && !data?.simulation" class="mt-1 text-xs text-slate-600">
                 <i class="fa-solid fa-hand" aria-hidden="true"></i> Set by hand
               </p>
             </td>

@@ -5,6 +5,7 @@ import type { GameSettings, GameStatus, RoundsResponse } from '@/api/types';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import FormField from '@/components/FormField.vue';
 import FormMessage from '@/components/FormMessage.vue';
+import SimulationNote from '@/components/SimulationNote.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useSubmit } from '@/composables/useSubmit';
 import { formatDateTime } from '@/lib/format';
@@ -17,6 +18,8 @@ const season = useSeasonStore();
 const settings = ref<GameSettings | null>(null);
 const rounds = ref<RoundsResponse['items']>([]);
 const loadError = ref<string | null>(null);
+/** A season simulation moves the season, Round, Turn and status on by itself: the server refuses them meanwhile. */
+const simulated = computed(() => Boolean(settings.value?.simulation));
 
 const STATUSES: GameStatus[] = ['TRADES_OPEN', 'GAME_LOCKED', 'CHECK_LIVE_SCORES', 'SUBS_OPEN'];
 
@@ -166,6 +169,7 @@ const STATUS_HELP: Record<GameStatus, string> = {
   <h1 class="sr-only">Game settings</h1>
   <p v-if="loadError" class="card p-4 text-sm text-rose-800" role="alert">{{ loadError }}</p>
   <template v-else-if="settings && form">
+    <SimulationNote :simulation="settings.simulation">The game season, Round, Turn and status move with it, so they can't be changed here until it has ended. The other settings can.</SimulationNote>
     <p v-if="!settings.exists" class="card border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
       No settings saved yet: these are the defaults. Saving creates them for the season chosen below ({{ form.seasonCode }}).
     </p>
@@ -186,7 +190,7 @@ const STATUS_HELP: Record<GameStatus, string> = {
         <div v-for="status in STATUSES" :key="status" class="rounded-lg border p-4" :class="status === settings.status ? 'border-brand-600 bg-brand-50' : 'border-slate-200'">
           <p class="font-medium text-slate-900">{{ GAME_STATUS_LABEL[status] }}</p>
           <p class="mt-1 text-xs text-slate-600">{{ STATUS_HELP[status] }}</p>
-          <button v-if="status !== settings.status" type="button" class="btn-secondary mt-3 h-9" @click="askStatus(status)">Set {{ GAME_STATUS_LABEL[status].toLowerCase() }}</button>
+          <button v-if="status !== settings.status" type="button" class="btn-secondary mt-3 h-9" :disabled="simulated" @click="askStatus(status)">Set {{ GAME_STATUS_LABEL[status].toLowerCase() }}</button>
           <p v-else class="mt-3 text-xs font-semibold text-brand-700">Current status</p>
         </div>
       </fieldset>
@@ -203,14 +207,14 @@ const STATUS_HELP: Record<GameStatus, string> = {
         <legend class="mb-2 text-sm font-semibold text-slate-900">Season, current Round and Turn</legend>
         <FormField label="Game season" :error="save.errors.value['seasonCode']" hint="Changing it clears the current Round and Turn." class="sm:col-span-2">
           <template #default="{ id, invalid, describedBy }">
-            <select :id="id" v-model="form.seasonCode" class="field sm:max-w-xs" :aria-invalid="invalid || undefined" :aria-describedby="describedBy" @change="seasonChanged">
+            <select :id="id" v-model="form.seasonCode" class="field sm:max-w-xs" :disabled="simulated" :aria-invalid="invalid || undefined" :aria-describedby="describedBy" @change="seasonChanged">
               <option v-for="code in seasonOptions" :key="code" :value="code">{{ code }}</option>
             </select>
           </template>
         </FormField>
         <FormField label="Current Round" :error="save.errors.value['currentRoundId']" :hint="rounds.length ? undefined : 'Build Rounds and Turns first (Rounds and turns page).'">
           <template #default="{ id, invalid, describedBy }">
-            <select :id="id" v-model="form.currentRoundId" class="field" :aria-invalid="invalid || undefined" :aria-describedby="describedBy" @change="roundChanged">
+            <select :id="id" v-model="form.currentRoundId" class="field" :disabled="simulated" :aria-invalid="invalid || undefined" :aria-describedby="describedBy" @change="roundChanged">
               <option value="">None</option>
               <option v-for="r in rounds" :key="r.id" :value="String(r.id)">{{ r.name }} ({{ r.phase }})</option>
             </select>
@@ -218,7 +222,7 @@ const STATUS_HELP: Record<GameStatus, string> = {
         </FormField>
         <FormField label="Current Turn" :error="save.errors.value['currentTurnId']">
           <template #default="{ id, invalid, describedBy }">
-            <select :id="id" v-model="form.currentTurnId" class="field" :disabled="!turnsOfRound.length" :aria-invalid="invalid || undefined" :aria-describedby="describedBy">
+            <select :id="id" v-model="form.currentTurnId" class="field" :disabled="simulated || !turnsOfRound.length" :aria-invalid="invalid || undefined" :aria-describedby="describedBy">
               <option value="">None</option>
               <option v-for="t in turnsOfRound" :key="t.id" :value="String(t.id)">T{{ t.number }} · lock {{ formatTipOff(t.lockAt) }}</option>
             </select>
