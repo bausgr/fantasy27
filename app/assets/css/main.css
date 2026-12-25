@@ -101,18 +101,27 @@ body {
    with the box's height, so the lines keep their distance from the middle at every width; a narrow box cuts the near corners. */
 .court-maple { position: relative; overflow: hidden; container-type: size; height: 460px; background: url('~/assets/court/maple.webp') 50% 0 / auto 100% no-repeat; --edge: 3.1rem; }
 @media (min-width: 640px) { .court-maple { height: 480px; --edge: 3.8rem; } }
-/* Where the starters stand (courtSpotsOf): centers just inside the baseline, forwards on the three-point line, guards at the bottom.
+/* Where the starters stand (courtSpotsOf): centers just inside the baseline, forwards on the three-point line (the outer ones higher and
+   wide), guards close together below it. A token is 24% of the court high, so in a full middle column nobody can move up.
    --x: the distance from the middle, in the court's height (cqh) like the picture. --edge keeps a token inside a narrow court. */
 .spot { position: absolute; left: 50%; translate: -50% -50%; isolation: isolate; }
 .spot::after { content: ''; position: absolute; z-index: -1; inset: auto 3% -8px; height: 16px; border-radius: 50%; background: rgba(0, 0, 0, 0.5); filter: blur(6px); }
 .spot-c { top: 33%; --x: 17cqh; }
-.spot-f { top: 59%; --x: 33cqh; }
-.spot-g { top: 85.5%; --x: 25cqh; }
+.spot-f { top: 59%; --x: 36.5cqh; }
+.spot-f:is(.spot-left, .spot-right) { top: 53%; }
+.spot-g { top: 82%; --x: 22cqh; }
+.court-maple:has(.spot-f:not(.spot-left, .spot-right)) .spot-g:not(.spot-left, .spot-right) { top: 85.5%; }
 .spot-left { left: max(var(--edge), 50% - var(--x)); }
 .spot-right { left: min(100% - var(--edge), 50% + var(--x)); }
-@container (min-width: 620px) {
+/* Two centers and two forwards: next to each other where there is room, else the forwards stay lower, clear of the centers' cards. */
+@container (max-width: 479.98px) {
+  .court-maple:has(.spot-c.spot-left) .spot-f:is(.spot-left, .spot-right) { top: 59%; }
+}
+@container (min-width: 480px) {
   .spot-c { --x: 18cqh; }
-  .spot-g { --x: 38cqh; }
+  .court-maple:has(.spot-f.spot-left) .spot-c { --x: 12.2cqh; }
+  .spot-f:is(.spot-left, .spot-right) { top: 52%; }
+  .spot-g { top: 81%; --x: 25cqh; }
 }
 /* On light wood: a dark disc in an empty slot, and a dark edge behind the ice-blue focus and drop outlines. */
 .court-maple .token-empty { background: rgba(16, 18, 20, 0.8); border-color: var(--muted); color: var(--text); }
