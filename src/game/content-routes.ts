@@ -3,9 +3,11 @@ import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { startJob } from '../jobs/runner.js';
 import { invalidateOnWrite } from '../lib/cache.js';
 import { NotFound, parseOrThrow, Validation } from '../lib/errors.js';
 import { idParam, isNotFound, isUniqueError, listQuery, optionalDateTime, optionalImageUrl, optionalText, pageInfo, requiredInt, seasonCode } from '../lib/http.js';
+import { runNews } from '../news/run.js';
 import { defaultSeason } from './fields.js';
 
 // ---------------------------------------------------------------------------
@@ -90,6 +92,12 @@ newsRouter.post('/', async (req, res) => {
     if (isUniqueError(err)) slugTaken();
     throw err;
   }
+});
+
+/** Adds the newest items of EuroLeague's news page that aren't here yet, as a job (src/news/run.ts). */
+newsRouter.post('/fetch', async (req, res) => {
+  const job = await startJob(prisma, 'news-fetch', req.user?.id, async (report) => ({ ...(await runNews(prisma, { report })) }));
+  res.status(202).json(job);
 });
 
 newsRouter.patch('/:id', async (req, res) => {

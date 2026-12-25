@@ -109,6 +109,7 @@ describe('auth guard', () => {
     ['GET', '/api/news'],
     ['GET', '/api/news/1'],
     ['POST', '/api/news'],
+    ['POST', '/api/news/fetch'],
     ['PATCH', '/api/news/1'],
     ['DELETE', '/api/news/1'],
     ['GET', '/api/prizes'],
