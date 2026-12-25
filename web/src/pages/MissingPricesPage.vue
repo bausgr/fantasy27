@@ -130,7 +130,7 @@ const attention = computed(() => {
   const c = changes.value;
   if (!c) return [];
   return [
-    { title: 'Not added: no position. Set it on the Rosters page, then check again', names: c.missingPosition.map(withClub) },
+    { title: 'Not added: no position. Set it on the Raw rosters page, then check again', names: c.missingPosition.map(withClub) },
     { title: 'Changed club, but locked: not changed here. Edit the club on the Game players page', names: c.lockedMoved.map(withClub) },
     { title: 'No club any more, but locked: still active. Set inactive on the Game players page', names: c.lockedLeft.map(withClub) },
     { title: 'Rosters that could not be fetched. Check again: until then, a player who joined one of these clubs can show as left', names: c.failedClubs.map(clubTag) },

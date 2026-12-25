@@ -1,12 +1,8 @@
 <script setup lang="ts">
-import type { Team } from '@/api/types';
 import { browserTimeZone } from '@/lib/game';
 import FormField from './FormField.vue';
 
 export interface GameForm {
-  game: string;
-  homeCode: string;
-  awayCode: string;
   gameday: string;
   round: string;
   groupName: string;
@@ -31,31 +27,12 @@ export interface GameForm {
 }
 
 const form = defineModel<GameForm>({ required: true });
-defineProps<{ errors: Record<string, string | undefined>; creating: boolean; teams: Team[] }>();
+defineProps<{ errors: Record<string, string | undefined> }>();
 const timeZone = browserTimeZone();
 </script>
 
 <template>
   <div class="grid gap-4 sm:grid-cols-3">
-    <template v-if="creating">
-      <FormField v-model="form.game" label="Game number" type="number" :error="errors['game']" required />
-      <FormField label="Home team" :error="errors['homeCode']" required>
-        <template #default="{ id, invalid, describedBy }">
-          <select :id="id" v-model="form.homeCode" class="field" :aria-invalid="invalid || undefined" :aria-describedby="describedBy">
-            <option value="" disabled>Choose</option>
-            <option v-for="t in teams" :key="t.code" :value="t.code">{{ t.name }}</option>
-          </select>
-        </template>
-      </FormField>
-      <FormField label="Away team" :error="errors['awayCode']" required>
-        <template #default="{ id, invalid, describedBy }">
-          <select :id="id" v-model="form.awayCode" class="field" :aria-invalid="invalid || undefined" :aria-describedby="describedBy">
-            <option value="" disabled>Choose</option>
-            <option v-for="t in teams" :key="t.code" :value="t.code">{{ t.name }}</option>
-          </select>
-        </template>
-      </FormField>
-    </template>
     <FormField v-model="form.date" label="Date" type="date" :error="errors['date']" required />
     <FormField v-model="form.startTime" label="Start time" type="time" :error="errors['startTime']" />
     <FormField v-model="form.endTime" label="End time" type="time" :error="errors['endTime']" />

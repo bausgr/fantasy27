@@ -85,14 +85,8 @@ async function confirmDelete() {
 // Box score lines
 const lineOpen = ref(false);
 const editingLine = ref<StatLine | null>(null);
-const newLineSide = ref<{ isHome: boolean; label: string }>({ isHome: true, label: '' });
 function editLine(line: StatLine) {
   editingLine.value = line;
-  lineOpen.value = true;
-}
-function addLine(isHome: boolean, label: string) {
-  editingLine.value = null;
-  newLineSide.value = { isHome, label };
   lineOpen.value = true;
 }
 async function lineChanged(message: string) {
@@ -119,7 +113,7 @@ const scoreMismatch = computed(() => {
 
 <template>
   <nav aria-label="Breadcrumb" class="text-sm text-slate-600">
-    <RouterLink to="/games" class="hover:text-brand-700">Games</RouterLink>
+    <RouterLink to="/games" class="hover:text-brand-700">Raw games</RouterLink>
     <i class="fa-solid fa-chevron-right mx-1 text-[10px]" aria-hidden="true"></i>
     <span aria-current="page" class="text-slate-900">{{ gameCode }}</span>
   </nav>
@@ -169,9 +163,6 @@ const scoreMismatch = computed(() => {
     <section v-for="side in sides" :key="side.label" class="card min-w-0" :aria-labelledby="`box-${side.label}`">
       <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
         <h2 :id="`box-${side.label}`" class="font-semibold text-slate-900">{{ side.tag }} · {{ side.name }} <span class="font-normal text-slate-500">({{ side.label }})</span></h2>
-        <button v-if="!viewOnly" type="button" class="shrink-0 text-sm font-medium whitespace-nowrap text-brand-700 hover:underline" @click="addLine(side.isHome, `${side.tag} (${side.label})`)">
-          <i class="fa-solid fa-plus mr-1" aria-hidden="true"></i>Add line
-        </button>
       </div>
       <div class="relative overflow-x-auto">
         <table class="num w-full min-w-[64rem] text-sm">
@@ -229,7 +220,7 @@ const scoreMismatch = computed(() => {
 
     <ModalDialog v-model:open="formOpen" size="lg" :title="`Edit schedule details · ${gameCode}`" description="Saving locks this game so the sync keeps your values." @submit="submit">
       <FormMessage :message="save.message.value" />
-      <GameFormFields v-model="form" :errors="save.errors.value" :creating="false" :teams="[]" />
+      <GameFormFields v-model="form" :errors="save.errors.value" />
       <template #actions>
         <button type="submit" class="btn-primary" :disabled="save.saving.value">Save game</button>
       </template>
@@ -238,9 +229,6 @@ const scoreMismatch = computed(() => {
     <StatLineDialog
       v-model:open="lineOpen"
       :line="editingLine"
-      :game-code="gameCode"
-      :is-home="newLineSide.isHome"
-      :team-label="newLineSide.label"
       @saved="lineChanged('Stat line saved and locked.')"
       @deleted="lineChanged('Stat line deleted.')"
     />

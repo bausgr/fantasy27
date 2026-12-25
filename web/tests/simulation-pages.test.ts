@@ -72,10 +72,9 @@ function serve(simulation: SimPoint | null) {
 // Path, a text that shows the page has loaded, and the buttons a simulation takes away.
 const VIEW_ONLY: [string, string | RegExp, (string | RegExp)[]][] = [
   ['/stats', 'ONE, PLAYER', [/^Edit stats for/]],
-  ['/games', 'E2026_1', ['Add game']],
-  ['/games/E2026_1', 'ONE, PLAYER', ['Edit schedule details', 'Unlock', 'Delete game', 'Add line', /^Edit stats for/]],
+  ['/games/E2026_1', 'ONE, PLAYER', ['Edit schedule details', 'Unlock', 'Delete game', /^Edit stats for/]],
   ['/players/P1', 'Roster stints', [/^Edit stats for/]],
-  ['/rosters', 'ONE, PLAYER', ['Add stint', /^Edit stint/, /^Unlock stint/, /^Delete stint/]],
+  ['/rosters', 'ONE, PLAYER', [/^Edit stint/, /^Unlock stint/, /^Delete stint/]],
 ];
 
 describe('data pages during a season simulation', () => {
@@ -106,7 +105,6 @@ describe('data pages during a season simulation', () => {
     serve(POINT);
     const { router } = await renderApp('/players');
     expect(await screen.findByText(NOTE)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Add player' })).toBeTruthy();
     await router.push('/players/P1');
     expect(await screen.findByRole('button', { name: 'Save player' })).toBeTruthy();
   });

@@ -164,7 +164,7 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
     </div>
     <JobProgress :job-id="jobId" label="Build game players" @finished="buildFinished" />
     <div v-if="missing.length" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 ring-inset" role="status">
-      <p class="font-medium">{{ missing.length }} players have no position in their roster stint and were not added. Fix the position on the Rosters page, then build again:</p>
+      <p class="font-medium">{{ missing.length }} players have no position in their roster stint and were not added. Fix the position on the Raw rosters page, then build again:</p>
       <ul class="mt-1 list-disc pl-5 text-xs">
         <li v-for="m in missing" :key="m.playerCode">{{ m.name }} ({{ m.playerCode }}, {{ clubTag(m.teamCode) }})</li>
       </ul>

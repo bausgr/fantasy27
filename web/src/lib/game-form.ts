@@ -6,9 +6,6 @@ import { fromDateTimeLocal, toDateTimeLocal } from './game';
 export function gameForm(game: Game | null): GameForm {
   const text = (value: string | number | null | undefined) => (value == null ? '' : String(value));
   return {
-    game: text(game?.game),
-    homeCode: game?.homeCode ?? '',
-    awayCode: game?.awayCode ?? '',
     gameday: text(game?.gameday),
     round: game?.round ?? 'RS',
     groupName: game?.groupName ?? 'Regular Season',
@@ -32,13 +29,7 @@ export function gameForm(game: Game | null): GameForm {
   };
 }
 
-/** Request body: the tip-off goes from the browser's local time to an ISO instant. */
-export function gameBody(form: GameForm) {
-  return { ...form, tipOffAt: fromDateTimeLocal(form.tipOffAt) };
-}
-
-/** PATCH body: everything but the identity fields (game number and teams can't change). */
+/** PATCH body: the tip-off goes from the browser's local time to an ISO instant. */
 export function gameUpdateBody(form: GameForm) {
-  const { game: _game, homeCode: _home, awayCode: _away, ...fields } = gameBody(form);
-  return fields;
+  return { ...form, tipOffAt: fromDateTimeLocal(form.tipOffAt) };
 }

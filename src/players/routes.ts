@@ -8,7 +8,6 @@ import {
   formError,
   isForeignKeyError,
   isNotFound,
-  isUniqueError,
   listQuery,
   optionalDateTime,
   optionalInt,
@@ -19,6 +18,7 @@ import {
 } from '../lib/http.js';
 
 export const playersRouter = Router();
+// No create route: rows come from the EuroLeague API only (src/engine/sync-routes.ts, npm run sync).
 // During a season simulation: the clubs of the simulated Round, and only the games it has reached. Personal details stay
 // editable (they don't depend on the date).
 playersRouter.use(requireAuth, requireAdmin);
@@ -39,9 +39,6 @@ const playerFields = z.object({
   birthDate: optionalDateTime,
   birthCountryCode: optionalText(10),
   birthCountryName: optionalText(),
-});
-const createSchema = playerFields.extend({
-  code: z.string().trim().min(1, 'Enter the person code.').max(20).regex(/^[A-Za-z0-9_-]+$/, 'Letters, digits, - and _ only.'),
 });
 const updateSchema = playerFields.partial();
 
@@ -146,23 +143,6 @@ playersRouter.get('/:code', async (req, res) => {
     summary: { games: played.length, points: avg((l) => l.points), valuation: avg((l) => l.valuation) },
     simulation: season === undefined || season === sim.season ? sim.point : null,
   });
-});
-
-playersRouter.post('/', async (req, res) => {
-  const body = createSchema.safeParse(req.body);
-  if (!body.success) {
-    res.status(400).json(formError(body.error));
-    return;
-  }
-  try {
-    res.status(201).json(await prisma.elgPlayer.create({ data: { ...body.data, locked: true } }));
-  } catch (err) {
-    if (isUniqueError(err)) {
-      res.status(409).json({ error: 'A person with this code already exists.', fields: { code: ['Already in use.'] } });
-      return;
-    }
-    throw err;
-  }
 });
 
 playersRouter.patch('/:code', async (req, res) => {

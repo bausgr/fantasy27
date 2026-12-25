@@ -433,11 +433,11 @@ describe('admin data pages', () => {
     });
 
     it.each([
-      ['POST', '/api/stat-lines', {}],
+      ['POST', '/api/stat-lines/E2026_1/G1/unlock', undefined],
       ['PATCH', '/api/stat-lines/E2026_1/G1', { points: 1 }],
       ['PATCH', '/api/games/E2026_1', { homeScore: 1 }],
       ['DELETE', '/api/games/E2026_1', undefined],
-      ['POST', '/api/rosters', {}],
+      ['POST', '/api/rosters/1/unlock', undefined],
       ['PATCH', '/api/rosters/1', { active: false }],
       ['POST', '/api/game-players/build', { season: 'E2026' }],
       ['POST', '/api/euroleague-sync/games', undefined],

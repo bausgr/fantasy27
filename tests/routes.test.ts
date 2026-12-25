@@ -279,28 +279,16 @@ describe('locking', () => {
   });
 });
 
-describe('roster rows created in the panel', () => {
-  const row = { seasonCode: 'E2026', teamCode: 'PAN', playerCode: 'P001', type: 'J', active: true };
-  beforeEach(() => {
-    (db as Record<string, unknown>)['$transaction'] = vi.fn(async (fn: (tx: typeof db) => unknown) => fn(db));
-  });
-
-  it('takes the next negative id, and reads it again when another admin took it first', async () => {
-    mocked('elgSeasonRoster').aggregate.mockResolvedValueOnce({ _min: { externalId: -3 } }).mockResolvedValueOnce({ _min: { externalId: -4 } });
-    mocked('elgSeasonRoster').create.mockRejectedValueOnce(knownError('P2002')).mockImplementationOnce(async ({ data }: { data: object }) => data);
-    const res = await call('POST', '/api/rosters', row);
-    expect(res.status).toBe(201);
-    expect(mocked('elgSeasonRoster').create.mock.calls.map((c) => (c[0] as { data: { externalId: number } }).data.externalId)).toEqual([-4, -5]);
-    expect(lastData(mocked('elgSeasonRoster').create)).toMatchObject({ locked: true, typeName: 'Player' });
-  });
-
-  it('asks to try again (409) after three clashes', async () => {
-    mocked('elgSeasonRoster').aggregate.mockResolvedValue({ _min: { externalId: null } });
-    mocked('elgSeasonRoster').create.mockRejectedValue(knownError('P2002'));
-    const res = await call('POST', '/api/rosters', row);
-    expect(res.status).toBe(409);
-    expect((await errorBody(res)).error).toBe('Another admin added a roster row at the same moment. Try again.');
-    expect(mocked('elgSeasonRoster').create).toHaveBeenCalledTimes(3);
+describe('raw EuroLeague rows', () => {
+  it.each([
+    ['/api/teams', 'elgTeam'],
+    ['/api/players', 'elgPlayer'],
+    ['/api/rosters', 'elgSeasonRoster'],
+    ['/api/games', 'elgGame'],
+    ['/api/stat-lines', 'elgPlayerGameStat'],
+  ])("can't be added by hand: POST %s answers 404", async (path, model) => {
+    expect((await call('POST', path, { code: 'NEW', name: 'New' })).status).toBe(404);
+    expect(mocked(model).create).not.toHaveBeenCalled();
   });
 });
 
@@ -366,25 +354,6 @@ describe('stat lines', () => {
     const res = await call('PATCH', '/api/stat-lines/E2026_1/P1', { points: '' });
     expect(res.status).toBe(400);
     expect((await errorBody(res)).fields?.points).toBeDefined();
-  });
-
-  it('puts a new line on the team that matches isHome, locked', async () => {
-    mocked('elgGame').findUnique.mockResolvedValue({ homeCode: 'MAD', awayCode: 'BAR' });
-    mocked('elgPlayerGameStat').create.mockResolvedValue({});
-    const counts = Object.fromEntries(
-      ['timePlayed', 'valuation', 'points', 'totalRebounds', 'defensiveRebounds', 'offensiveRebounds', 'assistances', 'steals', 'turnovers', 'blocksFavour', 'blocksAgainst', 'foulsCommited', 'foulsReceived', 'plusMinus'].map((k) => [k, 0]),
-    );
-    const res = await call('POST', '/api/stat-lines', {
-      ...counts,
-      ...storedShots,
-      gameCode: 'E2026_1',
-      playerCode: 'P1',
-      isHome: false,
-      startFive: false,
-      startFive2: false,
-    });
-    expect(res.status).toBe(201);
-    expect(lastData(mocked('elgPlayerGameStat').create)).toMatchObject({ teamCode: 'BAR', locked: true, accuracyMade: 6, accuracyAttempted: 11 });
   });
 });
 

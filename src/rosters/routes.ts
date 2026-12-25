@@ -6,9 +6,7 @@ import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { loadAdminSim, notDuringSimulation, shownStints, stintsActive, stintsBegun } from '../game/sim-view.js';
 import {
   formError,
-  isForeignKeyError,
   isNotFound,
-  isUniqueError,
   listQuery,
   MAX_INT4,
   optionalDateTime,
@@ -20,10 +18,11 @@ import {
 } from '../lib/http.js';
 
 export const rostersRouter = Router();
+// No create route: rows come from the EuroLeague API only (src/engine/sync-routes.ts, npm run sync).
 // During a season simulation: the stints as they stood in the simulated Round, view-only.
 rostersRouter.use(requireAuth, requireAdmin, notDuringSimulation('Rosters can be changed'));
 
-/** Roster rows are keyed by the API's externalId; rows created in the panel get negative ids. */
+/** Roster rows are keyed by the API's externalId; rows once created in the panel have negative ids. */
 const idParam = z.coerce.number().int().min(-MAX_INT4).max(MAX_INT4);
 
 const POSITION_NAMES: Record<number, string> = { 1: 'Guard', 2: 'Forward', 3: 'Center' };
@@ -37,11 +36,6 @@ const rosterFields = z.object({
   dorsal: optionalText(5),
   position: optionalInt(1, 3),
   lastTeam: optionalText(),
-});
-const createSchema = rosterFields.extend({
-  seasonCode,
-  teamCode: z.string().trim().min(1, 'Choose a team.').max(10),
-  playerCode: z.string().trim().min(1, 'Enter the person code.').max(20),
 });
 const updateSchema = rosterFields.partial();
 
@@ -109,44 +103,6 @@ rostersRouter.get('/:id', async (req, res) => {
     return;
   }
   res.json(shown);
-});
-
-rostersRouter.post('/', async (req, res) => {
-  const body = createSchema.safeParse(req.body);
-  if (!body.success) {
-    res.status(400).json(formError(body.error));
-    return;
-  }
-  try {
-    // Two admins creating at the same moment read the same lowest id, and the second insert hits the unique key:
-    // read the lowest id again (three tries; after that the admin is asked to try again).
-    for (let attempt = 1; ; attempt++) {
-      try {
-        const row = await prisma.$transaction(async (tx) => {
-          const lowest = await tx.elgSeasonRoster.aggregate({ _min: { externalId: true } });
-          const externalId = Math.min(lowest._min.externalId ?? 0, 0) - 1;
-          return tx.elgSeasonRoster.create({
-            data: { ...body.data, ...derivedNames(body.data), externalId, locked: true },
-            include,
-          });
-        });
-        res.status(201).json(row);
-        return;
-      } catch (err) {
-        if (!isUniqueError(err) || attempt >= 3) throw err;
-      }
-    }
-  } catch (err) {
-    if (isUniqueError(err)) {
-      res.status(409).json({ error: 'Another admin added a roster row at the same moment. Try again.' });
-      return;
-    }
-    if (isForeignKeyError(err)) {
-      res.status(400).json({ error: 'Unknown team or person code.', fields: { playerCode: ['Check the team and person code.'] } });
-      return;
-    }
-    throw err;
-  }
 });
 
 rostersRouter.patch('/:id', async (req, res) => {

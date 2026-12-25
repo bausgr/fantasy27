@@ -14,8 +14,8 @@ import { useToastStore } from '@/stores/toast';
 const toast = useToastStore();
 
 const PARTS: { part: SyncPart; title: string; text: string }[] = [
-  { part: 'teams', title: 'Teams, players and coaches', text: 'The clubs of the season, their players and head coaches.' },
-  { part: 'rosters', title: 'Rosters', text: 'Who plays for which club this season, with headshots and joining dates. Run “Build game players” afterwards for new players.' },
+  { part: 'teams', title: 'Teams', text: 'The clubs of the season.' },
+  { part: 'rosters', title: 'Players, coaches and rosters', text: 'Every player and head coach, and who plays for which club this season, with headshots and joining dates. Run “Build game players” afterwards for new players.' },
   { part: 'games', title: 'Schedule and games', text: 'The season schedule, then tip-off times, scores and overtimes of every game.' },
   { part: 'stats', title: 'Stats of played games', text: 'Player stat lines of played games that have none yet. A whole season takes long: use npm run sync for that.' },
 ];

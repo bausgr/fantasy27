@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import { api } from '@/api/client';
 import type { Roster } from '@/api/types';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import FetchButton from '@/components/FetchButton.vue';
 import FormField from '@/components/FormField.vue';
 import FormMessage from '@/components/FormMessage.vue';
 import LoadState from '@/components/LoadState.vue';
@@ -15,7 +16,7 @@ import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
 import { useSubmit } from '@/composables/useSubmit';
 import { useClubTag, useTeams } from '@/composables/useTeams';
-import { formatDate, seasonLabel, toDateInput } from '@/lib/format';
+import { formatDate, toDateInput } from '@/lib/format';
 import { useSeasonStore } from '@/stores/season';
 import { useToastStore } from '@/stores/toast';
 
@@ -45,59 +46,39 @@ const viewOnly = computed(() => Boolean(data.value?.simulation));
 
 const editing = ref<Roster | null>(null);
 const formOpen = ref(false);
-const emptyForm = () => ({
-  teamCode: '',
-  playerCode: '',
-  type: 'J' as 'J' | 'E',
-  active: true,
-  dorsal: '',
-  position: '',
-  startDate: '',
-  endDate: '',
-  lastTeam: '',
+const rosterForm = (row: Roster | null) => ({
+  type: row?.type ?? 'J',
+  active: row?.active ?? true,
+  dorsal: row?.dorsal ?? '',
+  position: row?.position == null ? '' : String(row.position),
+  startDate: toDateInput(row?.startDate),
+  endDate: toDateInput(row?.endDate),
+  lastTeam: row?.lastTeam ?? '',
 });
-const form = ref(emptyForm());
+const form = ref(rosterForm(null));
 const save = useSubmit();
 
-function openForm(row: Roster | null) {
+function openForm(row: Roster) {
   editing.value = row;
-  form.value = row
-    ? {
-        teamCode: row.teamCode,
-        playerCode: row.playerCode,
-        type: row.type,
-        active: row.active,
-        dorsal: row.dorsal ?? '',
-        position: row.position == null ? '' : String(row.position),
-        startDate: toDateInput(row.startDate),
-        endDate: toDateInput(row.endDate),
-        lastTeam: row.lastTeam ?? '',
-      }
-    : emptyForm();
+  form.value = rosterForm(row);
   save.reset();
   formOpen.value = true;
 }
 
 async function submit() {
   const row = editing.value;
-  const { teamCode, playerCode, startDate, endDate, ...rest } = form.value;
-  const fields = { ...rest, startDate, endDate };
-  // The form shows dates only: send a date on edit only when it changed, so its time of day is kept.
-  const patch = row
-    ? {
-        ...rest,
-        ...(startDate !== toDateInput(row.startDate) && { startDate }),
-        ...(endDate !== toDateInput(row.endDate) && { endDate }),
-      }
-    : undefined;
-  const result = await save.run(() =>
-    row
-      ? api<Roster>(`/api/rosters/${row.externalId}`, { method: 'PATCH', body: patch })
-      : api<Roster>('/api/rosters', { method: 'POST', body: { ...fields, teamCode, playerCode, seasonCode: season.current } }),
-  );
+  if (!row) return;
+  const { startDate, endDate, ...rest } = form.value;
+  // The form shows dates only: send a date only when it changed, so its time of day is kept.
+  const patch = {
+    ...rest,
+    ...(startDate !== toDateInput(row.startDate) && { startDate }),
+    ...(endDate !== toDateInput(row.endDate) && { endDate }),
+  };
+  const result = await save.run(() => api<Roster>(`/api/rosters/${row.externalId}`, { method: 'PATCH', body: patch }));
   if (!result.ok) return;
   formOpen.value = false;
-  toast.show(row ? 'Roster stint saved and locked.' : 'Roster stint added.');
+  toast.show('Roster stint saved and locked.');
   void reload();
 }
 
@@ -131,7 +112,7 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <h1 class="sr-only">Rosters</h1>
+  <h1 class="sr-only">Raw rosters</h1>
   <SimulationNote :simulation="data?.simulation">These are the squads of that Round. Rosters can be changed again once the simulation has ended.</SimulationNote>
   <section class="card min-w-0">
     <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
@@ -170,9 +151,14 @@ async function confirmDelete() {
           <option value="false">Synced</option>
         </select>
       </div>
-      <div v-if="!viewOnly" class="flex justify-end sm:col-span-2 lg:col-span-6">
-        <button type="button" class="btn-primary" @click="openForm(null)"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add stint</button>
-      </div>
+      <FetchButton
+        class="sm:col-span-2 lg:col-span-6"
+        part="rosters"
+        label="Rosters"
+        hint="Every club's players, head coaches and roster stints of the game's season. Edited (locked) rows are kept."
+        :disabled="Boolean(data?.simulation)"
+        @fetched="reload"
+      />
     </div>
     <div class="relative overflow-x-auto">
       <table class="w-full text-sm">
@@ -218,23 +204,12 @@ async function confirmDelete() {
   <ModalDialog
     v-model:open="formOpen"
     size="lg"
-    :title="editing ? `Edit stint · ${editing.player?.name ?? editing.playerCode}` : `Add stint · ${seasonLabel(season.current)}`"
-    :description="editing ? 'Saving locks this stint so the sync keeps your values.' : 'Stints added here are locked; the sync never overwrites them.'"
+    :title="`Edit stint · ${editing?.player?.name ?? editing?.playerCode}`"
+    description="Saving locks this stint so the sync keeps your values."
     @submit="submit"
   >
     <FormMessage :message="save.message.value" />
     <div class="grid gap-4 sm:grid-cols-2">
-      <template v-if="!editing">
-        <FormField label="Team" :error="save.errors.value['teamCode']" required>
-          <template #default="{ id, invalid, describedBy }">
-            <select :id="id" v-model="form.teamCode" class="field" :aria-invalid="invalid || undefined" :aria-describedby="describedBy">
-              <option value="" disabled>Choose a team</option>
-              <option v-for="t in teams" :key="t.code" :value="t.code">{{ t.name }}</option>
-            </select>
-          </template>
-        </FormField>
-        <FormField v-model="form.playerCode" label="Person code" hint="The player must exist on the Players page." :error="save.errors.value['playerCode']" required />
-      </template>
       <FormField label="Role" :error="save.errors.value['type']">
         <template #default="{ id }">
           <select :id="id" v-model="form.type" class="field">

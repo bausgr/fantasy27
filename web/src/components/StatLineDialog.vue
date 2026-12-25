@@ -10,11 +10,8 @@ import ModalDialog from './ModalDialog.vue';
 
 const open = defineModel<boolean>('open', { required: true });
 const props = defineProps<{
-  /** The line to edit; null to add a line to `gameCode`. */
+  /** The line to edit; null while the dialog has none yet. */
   line: StatLine | null;
-  gameCode: string;
-  isHome?: boolean;
-  teamLabel?: string;
 }>();
 const emit = defineEmits<{ saved: [line: StatLine]; deleted: [] }>();
 
@@ -41,7 +38,6 @@ const COUNTS = [
 ] as const;
 type CountKey = (typeof COUNTS)[number][0];
 
-const playerCode = ref('');
 const dorsal = ref('');
 const time = ref('');
 const starter = ref(false);
@@ -53,7 +49,6 @@ const timeError = ref<string | undefined>();
 watch(open, (isOpen) => {
   if (!isOpen) return;
   const line = props.line;
-  playerCode.value = line?.playerCode ?? '';
   dorsal.value = line?.dorsal == null ? '' : String(line.dorsal);
   time.value = line ? minutes(line.timePlayed) : '0:00';
   starter.value = line?.startFive ?? false;
@@ -63,12 +58,12 @@ watch(open, (isOpen) => {
   save.reset();
 });
 
-const title = computed(() =>
-  props.line ? `Edit stats · ${props.line.player?.name ?? props.line.playerCode}` : `Add stat line${props.teamLabel ? ` · ${props.teamLabel}` : ''}`,
-);
+const title = computed(() => `Edit stats · ${props.line?.player?.name ?? props.line?.playerCode ?? ''}`);
 const key = computed(() => props.line && `/api/stat-lines/${encodeURIComponent(props.line.gameCode)}/${encodeURIComponent(props.line.playerCode)}`);
 
 async function submit() {
+  if (!key.value) return;
+  const path = key.value;
   const seconds = parseMinutes(time.value);
   timeError.value = seconds === undefined ? 'Use minutes:seconds, e.g. 24:05.' : undefined;
   if (seconds === undefined) return;
@@ -79,20 +74,7 @@ async function submit() {
     timePlayed: seconds,
     startFive: starter.value,
   };
-  const result = await save.run(() =>
-    key.value
-      ? api<StatLine>(key.value, { method: 'PATCH', body })
-      : api<StatLine>('/api/stat-lines', {
-          method: 'POST',
-          body: {
-            ...body,
-            gameCode: props.gameCode,
-            playerCode: playerCode.value,
-            isHome: props.isHome ?? true,
-            startFive2: false,
-          },
-        }),
-  );
+  const result = await save.run(() => api<StatLine>(path, { method: 'PATCH', body }));
   if (!result.ok) return;
   open.value = false;
   emit('saved', result.value);
@@ -113,12 +95,11 @@ async function remove() {
     v-model:open="open"
     size="xl"
     :title="title"
-    :description="line ? 'Saving locks this line so the sync keeps your values.' : 'Lines added here are locked; the sync never overwrites them.'"
+    description="Saving locks this line so the sync keeps your values."
     @submit="submit"
   >
     <FormMessage :message="save.message.value" />
     <div class="num grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <FormField v-if="!line" v-model="playerCode" class="col-span-2" label="Person code" hint="The player must exist on the Players page." :error="save.errors.value['playerCode']" required />
       <FormField v-model="time" label="Minutes (m:ss)" :error="timeError ?? save.errors.value['timePlayed']" inputmode="numeric" />
       <FormField v-model="dorsal" label="Jersey #" type="number" :error="save.errors.value['dorsal']" />
       <FormField v-for="[k, label] in COUNTS" :key="k" v-model="counts[k]" :label="label" type="number" :error="save.errors.value[k]" />

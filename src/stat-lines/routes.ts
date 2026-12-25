@@ -6,9 +6,7 @@ import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { loadAdminSim, notDuringSimulation, notHidden } from '../game/sim-view.js';
 import {
   formError,
-  isForeignKeyError,
   isNotFound,
-  isUniqueError,
   listQuery,
   optionalInt,
   requiredInt,
@@ -19,6 +17,7 @@ import {
 
 /** player_game_stats rows, keyed by (game_code, player_code). */
 export const statLinesRouter = Router();
+// No create route: rows come from the EuroLeague API only (src/engine/sync-routes.ts, npm run sync).
 // During a season simulation: only the lines of the games it has reached, and view-only.
 statLinesRouter.use(requireAuth, requireAdmin, notDuringSimulation('Stat lines can be changed'));
 
@@ -84,11 +83,6 @@ export function derived(line: Shots) {
   };
 }
 
-const createSchema = statFields.extend({
-  gameCode: z.string().trim().min(1, 'Choose a game.').max(30),
-  playerCode: z.string().trim().min(1, 'Enter the person code.').max(20),
-  isHome: z.boolean(),
-});
 const updateSchema = statFields.partial();
 const shotSelect = {
   fieldGoalsMade2: true,
@@ -155,41 +149,6 @@ statLinesRouter.get('/:gameCode/:playerCode', async (req, res) => {
     return;
   }
   res.json(line);
-});
-
-statLinesRouter.post('/', async (req, res) => {
-  const body = createSchema.safeParse(req.body);
-  if (!body.success) {
-    res.status(400).json(formError(body.error));
-    return;
-  }
-  const badShots = shotErrors(body.data);
-  if (badShots) {
-    res.status(400).json({ error: 'Please check the form.', fields: badShots });
-    return;
-  }
-  const game = await prisma.elgGame.findUnique({
-    where: { gameCode: body.data.gameCode },
-    select: { homeCode: true, awayCode: true },
-  });
-  if (!game) {
-    res.status(400).json({ error: 'Unknown game.', fields: { gameCode: ['Unknown game code.'] } });
-    return;
-  }
-  const teamCode = body.data.isHome ? game.homeCode : game.awayCode;
-  try {
-    res.status(201).json(await prisma.elgPlayerGameStat.create({ data: { ...body.data, ...derived(body.data), teamCode, locked: true }, include }));
-  } catch (err) {
-    if (isUniqueError(err)) {
-      res.status(409).json({ error: 'This player already has a line in this game.', fields: { playerCode: ['Already in this game.'] } });
-      return;
-    }
-    if (isForeignKeyError(err)) {
-      res.status(400).json({ error: 'Unknown person code.', fields: { playerCode: ['Unknown person code.'] } });
-      return;
-    }
-    throw err;
-  }
 });
 
 statLinesRouter.patch('/:gameCode/:playerCode', async (req, res) => {

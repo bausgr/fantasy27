@@ -7,9 +7,7 @@ import { asUpcoming, loadAdminSim, notDuringSimulation, type AdminSim } from '..
 import {
   dateOnly,
   formError,
-  isForeignKeyError,
   isNotFound,
-  isUniqueError,
   listQuery,
   optionalDateTime,
   optionalInt,
@@ -20,6 +18,7 @@ import {
 } from '../lib/http.js';
 
 export const gamesRouter = Router();
+// No create route: rows come from the EuroLeague API only (src/engine/sync-routes.ts, npm run sync).
 // During a season simulation: a game it has not reached yet is still to play, at its real tip-off, and the pages are
 // view-only (a form filled with the hidden results would save them over the real ones).
 gamesRouter.use(requireAuth, requireAdmin, notDuringSimulation('Games can be changed'));
@@ -57,14 +56,6 @@ const gameFields = z.object({
   homeOtPoints: z.coerce.number().int().min(0, 'Must be 0 or more.').max(200).optional(),
   awayOtPoints: z.coerce.number().int().min(0, 'Must be 0 or more.').max(200).optional(),
 });
-const createSchema = gameFields
-  .extend({
-    seasonCode,
-    game: z.coerce.number().int().min(1).max(10_000),
-    homeCode: z.string().trim().min(1, 'Choose the home team.').max(10),
-    awayCode: z.string().trim().min(1, 'Choose the away team.').max(10),
-  })
-  .refine((g) => g.homeCode !== g.awayCode, { message: 'Home and away must differ.', path: ['awayCode'] });
 const updateSchema = gameFields.partial();
 
 const gameQuery = listQuery.extend({
@@ -170,28 +161,6 @@ gamesRouter.get('/:code', async (req, res) => {
   const stats = sim.hidden.includes(game.gameCode) ? [] : game.stats;
   const sum = (home: boolean) => stats.filter((s) => s.isHome === home).reduce((t, s) => t + s.points, 0);
   res.json({ ...shownGame(game, sim), stats, score: stats.length ? { home: sum(true), away: sum(false) } : null, simulation: sim.point });
-});
-
-gamesRouter.post('/', async (req, res) => {
-  const body = createSchema.safeParse(req.body);
-  if (!body.success) {
-    res.status(400).json(formError(body.error));
-    return;
-  }
-  const gameCode = `${body.data.seasonCode}_${body.data.game}`;
-  try {
-    res.status(201).json(await prisma.elgGame.create({ data: { ...body.data, gameCode, locked: true } }));
-  } catch (err) {
-    if (isUniqueError(err)) {
-      res.status(409).json({ error: `Game ${gameCode} already exists.`, fields: { game: ['Already in use this season.'] } });
-      return;
-    }
-    if (isForeignKeyError(err)) {
-      res.status(400).json({ error: 'Unknown team code.', fields: { homeCode: ['Check the team codes.'] } });
-      return;
-    }
-    throw err;
-  }
 });
 
 gamesRouter.patch('/:code', async (req, res) => {

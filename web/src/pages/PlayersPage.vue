@@ -1,25 +1,17 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
-import { api } from '@/api/client';
-import type { Player, PlayerListItem } from '@/api/types';
-import FormField from '@/components/FormField.vue';
-import FormMessage from '@/components/FormMessage.vue';
+import type { PlayerListItem } from '@/api/types';
+import FetchButton from '@/components/FetchButton.vue';
 import LoadState from '@/components/LoadState.vue';
 import LockBadge from '@/components/LockBadge.vue';
-import ModalDialog from '@/components/ModalDialog.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
 import SimulationNote from '@/components/SimulationNote.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
-import { useSubmit } from '@/composables/useSubmit';
 import { useClubTag, useTeams } from '@/composables/useTeams';
 import { useSeasonStore } from '@/stores/season';
-import { useToastStore } from '@/stores/toast';
 
 const season = useSeasonStore();
-const router = useRouter();
-const toast = useToastStore();
 const teams = useTeams();
 const clubTag = useClubTag();
 
@@ -29,7 +21,7 @@ const position = ref('');
 const role = ref('');
 const locked = ref('');
 const debouncedSearch = useDebounced(search);
-const { data, loading, error, page } = useList<PlayerListItem>('/api/players', () => ({
+const { data, loading, error, page, reload } = useList<PlayerListItem>('/api/players', () => ({
   season: season.current,
   search: debouncedSearch.value,
   team: team.value,
@@ -37,26 +29,10 @@ const { data, loading, error, page } = useList<PlayerListItem>('/api/players', (
   role: role.value,
   locked: locked.value,
 }));
-
-const formOpen = ref(false);
-const form = ref({ code: '', name: '', countryName: '' });
-const save = useSubmit();
-function openForm() {
-  form.value = { code: '', name: '', countryName: '' };
-  save.reset();
-  formOpen.value = true;
-}
-async function submit() {
-  const result = await save.run(() => api<Player>('/api/players', { method: 'POST', body: form.value }));
-  if (!result.ok) return;
-  formOpen.value = false;
-  toast.show(`${result.value.name} added. Add a roster stint to put them on a team.`);
-  await router.push(`/players/${encodeURIComponent(result.value.code)}`);
-}
 </script>
 
 <template>
-  <h1 class="sr-only">Players</h1>
+  <h1 class="sr-only">Raw players</h1>
   <SimulationNote :simulation="data?.simulation">Clubs, numbers and positions are those of that Round; players who joined later are not listed yet.</SimulationNote>
   <section class="card min-w-0">
     <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-6 lg:items-end">
@@ -96,9 +72,14 @@ async function submit() {
           <option value="false">Synced</option>
         </select>
       </div>
-      <div class="flex justify-end sm:col-span-2 lg:col-span-6">
-        <button type="button" class="btn-primary" @click="openForm"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add player</button>
-      </div>
+      <FetchButton
+        class="sm:col-span-2 lg:col-span-6"
+        part="rosters"
+        label="Players and coaches"
+        hint="Every club's players, head coaches and roster stints of the game's season. Edited (locked) rows are kept."
+        :disabled="Boolean(data?.simulation)"
+        @fetched="reload"
+      />
     </div>
     <div class="relative overflow-x-auto">
       <table class="w-full text-sm">
@@ -132,14 +113,4 @@ async function submit() {
     </div>
     <PaginationBar v-if="data" v-model="page" :pages="data.pages" :total="data.total" label="people" />
   </section>
-
-  <ModalDialog v-model:open="formOpen" title="Add player" description="Players added here are locked; the sync never overwrites them." @submit="submit">
-    <FormMessage :message="save.message.value" />
-    <FormField v-model="form.code" label="Person code" hint="The EuroLeague person code, e.g. 009846" :error="save.errors.value['code']" required />
-    <FormField v-model="form.name" label="Name" hint="As the API writes it: SURNAME, FIRST NAME" :error="save.errors.value['name']" required />
-    <FormField v-model="form.countryName" label="Country" :error="save.errors.value['countryName']" />
-    <template #actions>
-      <button type="submit" class="btn-primary" :disabled="save.saving.value">Add player</button>
-    </template>
-  </ModalDialog>
 </template>

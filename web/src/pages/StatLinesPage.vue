@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { StatLine } from '@/api/types';
+import FetchButton from '@/components/FetchButton.vue';
 import LoadState from '@/components/LoadState.vue';
 import LockBadge from '@/components/LockBadge.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
@@ -46,7 +47,7 @@ function changed(message: string) {
 </script>
 
 <template>
-  <h1 class="sr-only">Player stats</h1>
+  <h1 class="sr-only">Raw player stats</h1>
   <SimulationNote :simulation="data?.simulation">Stat lines can be changed again once the simulation has ended.</SimulationNote>
   <section class="card min-w-0">
     <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
@@ -73,6 +74,14 @@ function changed(message: string) {
           <option value="false">Synced</option>
         </select>
       </div>
+      <FetchButton
+        class="sm:col-span-2 lg:col-span-5"
+        part="stats"
+        label="Player stats"
+        hint="The stat lines of played games of the game's season that have none yet. A whole season takes long: use npm run sync for that."
+        :disabled="Boolean(data?.simulation)"
+        @fetched="reload"
+      />
     </div>
     <div class="relative overflow-x-auto">
       <table class="num w-full min-w-[48rem] text-sm">
@@ -115,12 +124,10 @@ function changed(message: string) {
     </div>
     <PaginationBar v-if="data" v-model="page" :pages="data.pages" :total="data.total" label="lines" />
   </section>
-  <p v-if="!viewOnly" class="text-xs text-slate-600">To add a line, open the game and use “Add line” in the team's box score.</p>
 
   <StatLineDialog
     v-model:open="lineOpen"
     :line="editingLine"
-    :game-code="editingLine?.gameCode ?? ''"
     @saved="changed('Stat line saved and locked.')"
     @deleted="changed('Stat line deleted.')"
   />

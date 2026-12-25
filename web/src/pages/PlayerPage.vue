@@ -165,7 +165,7 @@ const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${clubTag(l
             </table>
             <p v-if="!player.rosters.length" class="px-5 py-6 text-center text-sm text-slate-600">No roster stints.</p>
           </div>
-          <p class="border-t border-slate-200 px-5 py-3 text-xs text-slate-600">Edit stints on the <RouterLink :to="{ path: '/rosters', query: { search: player.code } }" class="font-medium text-brand-700 hover:underline">Rosters page</RouterLink>.</p>
+          <p class="border-t border-slate-200 px-5 py-3 text-xs text-slate-600">Edit stints on the <RouterLink :to="{ path: '/rosters', query: { search: player.code } }" class="font-medium text-brand-700 hover:underline">Raw rosters page</RouterLink>.</p>
         </section>
 
         <section class="card min-w-0" aria-labelledby="logTitle">
@@ -210,7 +210,6 @@ const opponent = (line: StatLine) => (line.game ? (line.isHome ? `vs ${clubTag(l
     <StatLineDialog
       v-model:open="lineOpen"
       :line="editingLine"
-      :game-code="editingLine?.gameCode ?? ''"
       @saved="lineChanged('Stat line saved and locked.')"
       @deleted="lineChanged('Stat line deleted.')"
     />

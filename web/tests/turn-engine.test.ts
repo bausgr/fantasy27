@@ -340,9 +340,9 @@ describe('EuroLeague API page', () => {
     await renderApp('/euroleague-api');
     const user = userEvent.setup();
 
-    const teams = await screen.findByRole('region', { name: 'Teams, players and coaches' });
+    const teams = await screen.findByRole('region', { name: 'Teams' });
     expect(await within(teams).findByText('HTTP 503 from the API')).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Rosters' })).getByText('Never run from the panel.')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Players, coaches and rosters' })).getByText('Never run from the panel.')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'Run Schedule and games' }));
     await waitFor(() => expect(started).toEqual(['games']));
