@@ -90,7 +90,7 @@ describe('home hero', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Round 17, Turn 1 of 2 locks in' })).toBeTruthy();
     expect(screen.getByText(/^5/).textContent?.replace(/\s+/g, '')).toBe('5h04m03s');
-    expect(screen.getByText(/Make your trades before then/)).toBeTruthy();
+    expect(screen.getByText(/^First tip-off:/).textContent?.trim()).toMatch(/^First tip-off: .+ vs .+, \d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}$/);
     expect(screen.getByRole('link', { name: 'How to play' }).getAttribute('href')).toBe('/rules');
     expect(screen.queryByRole('link', { name: 'My team' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Create account' })).toBeTruthy();
@@ -100,7 +100,7 @@ describe('home hero', () => {
     show(gameState({ status: 'SUBS_OPEN', turn: { number: 2, lockAt: null, confirmed: false } }));
 
     expect(await screen.findByText('TBC')).toBeTruthy();
-    expect(screen.getByText(/time to be confirmed\. Make your substitutions before then\./)).toBeTruthy();
+    expect(screen.getByText(/^First tip-off:/).textContent?.trim()).toMatch(/ vs .+, time to be confirmed$/);
   });
 
   it('shows Games on while the game is locked', async () => {

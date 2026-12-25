@@ -126,7 +126,7 @@ function openGame(code: string) {
         <div class="flex items-start gap-4">
           <PlayerPhoto :url="player.headshotUrl" :crest="player.position === 'HC' ? player.crestUrl : null" :label="player.position" size="lg" />
           <div class="min-w-0 flex-1">
-            <h2 :id="`${uid}-title`" class="display font-bold text-3xl leading-none"><span class="block font-[Barlow] text-sm font-normal text-(--muted) leading-tight">{{ displayName(player.firstName) }}</span>{{ ' ' }}{{ shortName(player) }}</h2>
+            <h2 :id="`${uid}-title`" class="display font-bold text-3xl leading-none"><span class="block font-(family-name:--font-body) text-sm font-normal text-(--muted) leading-tight">{{ displayName(player.firstName) }}</span>{{ ' ' }}{{ shortName(player) }}</h2>
             <p class="text-sm mt-1"><strong class="text-(--orange)">{{ player.position }}</strong> · {{ player.teamName }}</p>
             <p v-if="!coach" class="mt-1"><AvailabilityBar :status="player.availabilityStatus" :label="player.availability" /></p>
             <p v-if="player.hot" class="flex items-center gap-1.5 text-sm font-semibold text-[#f2c14e] mt-1"><span aria-hidden="true"><HotBadge small /></span>Hot: beat his price 3 Rounds in a row</p>

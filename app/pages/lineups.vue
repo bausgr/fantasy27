@@ -148,7 +148,7 @@ function open(p: StatsPlayer) {
               <li v-for="p in side.list" :key="p.id">
                 <button
                   type="button"
-                  class="w-full flex items-center gap-2 hover:bg-(--panel-2) rounded-[10px] px-1.5 sm:px-3 py-1.5 cursor-pointer min-h-12"
+                  class="w-full flex items-center gap-1.5 sm:gap-2 hover:bg-(--panel-2) rounded-[10px] px-1.5 sm:px-3 py-1.5 cursor-pointer min-h-12"
                   :class="away ? 'flex-row-reverse text-right' : 'text-left'"
                   @click="open(p)"
                 >
@@ -156,10 +156,10 @@ function open(p: StatsPlayer) {
                     <span aria-hidden="true">{{ p.position }}</span><span class="sr-only">{{ POSITION_NAME[p.position] }}</span>
                   </span>
                   <span class="flex-1 min-w-0">
-                    <span class="block display font-normal text-lg leading-tight uppercase truncate">{{ displayName(p.surname) }}</span>
+                    <span class="block display font-normal text-base sm:text-lg leading-tight uppercase truncate">{{ displayName(p.surname) }}</span>
                     <AvailabilityBar :status="p.availabilityStatus" :label="p.availability" line stretch :class="{ 'avail-mirror': away }" />
                   </span>
-                  <span class="w-12 shrink-0 text-center text-sm text-(--muted) tabular-nums">{{ fixed(p.price) }}cr</span>
+                  <span class="w-10 sm:w-12 shrink-0 text-center text-[13px] sm:text-sm text-(--muted) tabular-nums">{{ fixed(p.price) }}cr</span>
                 </button>
               </li>
             </ul>

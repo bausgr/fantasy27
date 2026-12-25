@@ -50,7 +50,7 @@ for (const path of PUBLIC) {
 test('team builder: player card dialog by keyboard @desktop-only', async ({ page }) => {
   await signInPlayer(page, E2E_PLAYER.email);
   await expect(page).not.toHaveURL(/\/login/);
-  await page.goto('/team');
+  await page.goto('/');
   await settled(page);
   // team.spec runs first and saves this team (running this file alone fails here).
   await page.getByRole('link', { name: /E2E Fast Break/ }).first().click();
