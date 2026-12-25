@@ -83,7 +83,7 @@ const unmatchedCount = computed(() => (data.value?.rows ?? []).filter((r) => r.p
 
 // Matching a row by hand: the club's game players, loaded once per club.
 const clubPlayers = ref<Record<string, GamePlayer[]>>({});
-const choice = ref<Record<number, string>>({});
+const choice = ref<Record<number, string | undefined>>({});
 const matching = ref<number | null>(null);
 async function loadClub(teamCode: string) {
   if (clubPlayers.value[teamCode] || !data.value?.settings) return;
@@ -238,7 +238,8 @@ async function handBack(player: InjuryPlayer) {
                   @focus="loadClub(row.teamCode ?? '')"
                   @pointerdown="loadClub(row.teamCode ?? '')"
                 >
-                  <option value="">Choose a {{ clubTag(row.teamCode) }} player…</option>
+                  <!-- undefined, not '': a row has no choice yet, and the select shows the option equal to it. -->
+                  <option :value="undefined">Choose a {{ clubTag(row.teamCode) }} player…</option>
                   <option v-for="p in clubPlayers[row.teamCode ?? ''] ?? []" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
                 </select>
                 <button type="submit" class="btn-secondary" :disabled="!choice[row.id] || matching === row.id">Match</button>

@@ -154,7 +154,9 @@ describe('Injuries page', () => {
     );
     await renderApp('/injuries');
     const user = userEvent.setup();
-    const select = await screen.findByLabelText('Match Aleksandr Vezenkov to');
+    const select = await screen.findByLabelText<HTMLSelectElement>('Match Aleksandr Vezenkov to');
+    // The box says what to do before anything is chosen (it was blank).
+    expect(select.selectedOptions[0]?.text).toMatch(/^Choose a .+ player…$/);
     await user.click(select);
     await screen.findByRole('option', { name: 'VEZENKOV, SASHA' });
     expect(teamQuery).toBe('OLY');
