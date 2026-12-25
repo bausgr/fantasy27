@@ -8,7 +8,7 @@ import { computed, ref, useId } from 'vue';
 export interface ToolbarMenuItem {
   value: string;
   label: string;
-  /** Shown in orange before the label (a player's position). */
+  /** Shown in the accent colour before the label (a player's position). */
   prefix?: string;
   /** Can't be chosen now: dimmed, and the keys pass over it. */
   disabled?: boolean;
@@ -111,7 +111,7 @@ function onKey(e: KeyboardEvent) {
         :aria-selected="item.value === value"
         :aria-disabled="item.disabled || undefined"
         class="chip !min-h-11 px-3 flex items-center gap-2"
-        :class="[{ 'opacity-40 cursor-not-allowed': item.disabled }, i === active && !item.disabled && (item.value === value ? 'outline-2 -outline-offset-4 outline-(--on-orange)' : '!bg-[#4a2f1b]')]"
+        :class="[{ 'opacity-40 cursor-not-allowed': item.disabled }, i === active && !item.disabled && (item.value === value ? 'outline-2 -outline-offset-4 outline-(--on-orange)' : '!bg-(--raise)')]"
         @mousemove="item.disabled || (active = i)"
         @click="choose(item)"
       >

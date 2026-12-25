@@ -110,7 +110,7 @@ defineExpose({ focusSearch });
         <button
           v-else-if="tooExpensive(p)"
           type="button"
-          class="btn !min-h-11 w-20 tag bg-[#4a2f1b] text-(--muted) hover:text-(--text)"
+          class="btn !min-h-11 w-20 tag bg-(--raise) text-(--muted) hover:text-(--text)"
           title="Not enough credits: see his stats"
           :aria-label="`${shortName(p)} costs ${p.price?.toFixed(1)} credits, more than you have left: open player card`"
           @click="emit('open', p)"

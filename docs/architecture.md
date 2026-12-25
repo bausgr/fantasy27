@@ -82,7 +82,9 @@ Details moved out of `CLAUDE.md`. Paths are relative to the project root.
 
 ## Front-end conventions
 
-Player app (`app/`): the Courtside look from the approved mockups, Tailwind 4 with tokens and component classes in `app/assets/css/main.css` (`slab`, `court`, `btn`, `field`, `chip`, `step`, `switch`, …), Barlow and Barlow Condensed from `@fontsource`. Forms validate with the shared Zod schemas, show errors per field (`aria-invalid`, `aria-describedby`), list them in a summary and move focus to the first invalid field; server field errors (`{ error, fields }`) land on the same fields.
+Player app (`app/`): the Graphite Ice look (charcoal, ice blue accent; chosen 2026-12-25) on the layout of the Courtside mockups, Tailwind 4 with tokens and component classes in `app/assets/css/main.css` (`slab`, `court`, `btn`, `field`, `chip`, `step`, `switch`, …), IBM Plex Sans and IBM Plex Sans Condensed from `@fontsource` (up to 700). `--orange` is the accent colour (ice blue) and `--wood-*` the court; the names are from the first look. Forms validate with the shared Zod schemas, show errors per field (`aria-invalid`, `aria-describedby`), list them in a summary and move focus to the first invalid field; server field errors (`{ error, fields }`) land on the same fields.
+
+- Home's 3D hero (Europe at night; Chris, 2026-12-25): `components/home/HeroScene.vue` shows the court, then loads `utils/hero-scene.ts` (three.js) with a dynamic import once the page is idle; never import that file statically, or three.js ends up in every page. The court stays without hardware WebGL 2 (so also in headless e2e runs), when loading fails or when the browser drops the context. It stops off screen and in a hidden tab, has a pause button, and is a still picture with reduced motion. `assets/europe-dots.json`: Natural Earth 1:50m land (public domain) in a Lambert azimuthal projection centred on 47.5° N 14° E, x/y pairs in thousandths, plus the 14 cities of the tour. The scene must stay free of logos, club colours and ball brands.
 
 Admin panel (`web/`):
 
