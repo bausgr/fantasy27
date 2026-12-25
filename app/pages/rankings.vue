@@ -128,7 +128,7 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
   <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-8">
     <div class="flex flex-wrap items-end justify-between gap-3 mb-5">
       <div>
-        <NuxtLink v-if="league" to="/rankings" class="inline-flex items-center gap-1 text-sm text-(--muted) hover:text-(--text) min-h-11">
+        <NuxtLink v-if="league" to="/rankings" class="inline-flex items-center gap-1 text-sm uppercase text-(--muted) hover:text-(--text) min-h-11">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Global League
         </NuxtLink>
         <h1 class="display font-bold text-4xl md:text-5xl leading-none">{{ leagueName }}</h1>

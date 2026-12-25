@@ -58,7 +58,7 @@ const cards = computed(() => {
 
 <template>
   <div class="mx-auto max-w-[872px] px-4 md:px-6 py-6">
-    <NuxtLink to="/rankings" class="inline-flex items-center gap-1 text-sm text-(--muted) hover:text-(--text) min-h-11">
+    <NuxtLink to="/rankings" class="inline-flex items-center gap-1 text-sm uppercase text-(--muted) hover:text-(--text) min-h-11">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>Global League
     </NuxtLink>
     <FormAlert v-if="error" :message="error" />

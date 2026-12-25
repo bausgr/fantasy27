@@ -76,6 +76,11 @@ body {
 .hero-scene-ready { opacity: 1; }
 .hero-scene canvas { display: block; width: 100%; height: 100%; }
 .hero-scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(16, 18, 20, 0) 20%, rgba(16, 18, 20, 0.3) 45%, rgba(16, 18, 20, 0.8)); }
+/* Every title of Home's hero has this size (countdown, TBC, Live games, Check results, "Your team"): the longest one, "Final scores being checked", fits on one line from 320px. */
+.hero-title { font-size: 1.25rem; line-height: 1; }
+@media (min-width: 375px) { .hero-title { font-size: 1.5rem; } }
+@media (min-width: 640px) { .hero-title { font-size: 2.25rem; } }
+@media (min-width: 1536px) { .hero-title { font-size: 3rem; } }
 .hero-scene-ready ~ * .hero-text { position: relative; isolation: isolate; }
 .hero-scene-ready ~ * .hero-text::before { content: ''; position: absolute; z-index: -1; inset: -18px 0 -10px -30px; max-width: 42rem; background: rgba(16, 18, 20, 0.58); filter: blur(18px); pointer-events: none; }
 .hero-scene-ready ~ * :is(h1, h2, .hero-text p) { text-shadow: 0 0 3px rgba(16, 18, 20, 0.85), 0 0 10px rgba(16, 18, 20, 0.7); }

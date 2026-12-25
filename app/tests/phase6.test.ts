@@ -306,7 +306,8 @@ describe('home while the final scores are checked', () => {
     const user = userEvent.setup();
 
     expect(await screen.findByText('being checked')).toBeTruthy();
-    expect(screen.getByText(/then points and rankings are updated and substitutions open/)).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Round 16, Turn 1 of 2' }).className).toBe('sr-only');
+    expect(screen.queryByText(/then points and rankings are updated/)).toBeNull();
     const scores = await screen.findByTestId('team-scores');
     expect(scores.textContent).toContain('Round R16 so far');
     expect(scores.textContent).toContain('96.4');

@@ -59,7 +59,6 @@ async function openLeader(leader: Leader) {
 const locked = computed(() => isReadOnlyStatus(state.value?.status));
 const checking = computed(() => state.value?.status === 'CHECK_LIVE_SCORES');
 const current = computed(() => (state.value?.round && state.value.turn ? { round: state.value.round, turn: state.value.turn } : null));
-const nextStep = computed(() => (current.value && current.value.turn.number < current.value.round.turnCount ? 'substitutions open' : 'the next Round opens for trades'));
 const confirmed = computed(() => !!current.value?.turn.confirmed && !!current.value.turn.lockAt);
 const { parts } = useCountdown(() => (current.value && !locked.value && confirmed.value ? current.value.turn.lockAt : null), refresh);
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -84,33 +83,30 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
       <div class="min-w-0 min-h-[15rem] flex flex-col justify-end xl:-mb-9">
         <div class="hero-text">
           <template v-if="current && checking">
-            <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl uppercase text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
-            <p class="display font-extrabold text-6xl md:text-8xl uppercase leading-[0.9] mt-2">Final scores<br /><span class="text-[#f2b53c]">being checked</span></p>
-            <p class="mt-4 text-lg max-w-[60ch]">
-              All of this Turn's games are over. Teams stay read-only while the final stats are checked; then points and rankings are updated and {{ nextStep }}.
-            </p>
+            <h1 id="hero-title" class="sr-only">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
+            <p class="hero-title display font-extrabold uppercase whitespace-nowrap">Final scores <span class="text-[#f2b53c]">being checked</span></p>
           </template>
           <template v-else-if="current && locked">
-            <h1 id="hero-title" class="display font-bold text-2xl md:text-3xl uppercase text-(--muted)">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
-            <p class="display font-extrabold text-6xl md:text-8xl uppercase leading-[0.9] mt-2">
-              <span class="live text-[0.5em] align-middle mr-3"><span class="live-dot signal !w-4 !h-4" aria-hidden="true"></span>Live</span>Games on
+            <h1 id="hero-title" class="sr-only">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
+            <p class="hero-title display font-extrabold uppercase whitespace-nowrap">
+              <span class="live text-[0.5em] align-middle mr-3"><span class="live-dot signal !w-3 !h-3" aria-hidden="true"></span>Live</span>Games on
             </p>
           </template>
           <template v-else-if="current">
             <h1 id="hero-title" class="sr-only">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }} locks in</h1>
             <template v-if="confirmed && parts">
-              <p class="num text-[2.5rem] sm:text-[3.5rem] 2xl:text-[4.25rem] leading-[0.9] whitespace-nowrap tick" aria-hidden="true">
+              <p class="hero-title num whitespace-nowrap tick" aria-hidden="true">
                 {{ parts.days * 24 + parts.hours }}<span class="text-(--orange)">h</span> {{ pad(parts.minutes) }}<span class="text-(--orange)">m</span> {{ pad(parts.seconds) }}<span class="text-(--orange)">s</span>
               </p>
               <p class="sr-only">Turn {{ current.turn.number }} locks on {{ lockAtText }}, at the first tip-off.</p>
             </template>
-            <p v-else class="num text-[2.5rem] sm:text-[3.5rem] 2xl:text-[4.25rem] leading-[0.9]">TBC<span class="sr-only">: the lock time is not confirmed yet.</span></p>
+            <p v-else class="hero-title num">TBC<span class="sr-only">: the lock time is not confirmed yet.</span></p>
             <p v-if="firstGame" class="mt-3 text-lg">
               First tip-off: <strong>{{ firstGame.home.name }}</strong> vs <strong>{{ firstGame.away.name }}</strong><template v-if="confirmed && firstGame.tipOffAt">, {{ formatDay(firstGame.tipOffAt, NUMERIC_DAY) }}, {{ formatTime(firstGame.tipOffAt) }}</template><template v-else>, time to be confirmed</template>
             </p>
           </template>
           <template v-else-if="loaded">
-            <h1 id="hero-title" class="display font-extrabold text-6xl md:text-8xl uppercase leading-[0.9]">Your team.<br />Every game <span class="text-(--orange)">counts.</span></h1>
+            <h1 id="hero-title" class="hero-title display font-extrabold uppercase">Your team.<br />Every game <span class="text-(--orange)">counts.</span></h1>
             <p class="mt-5 text-lg max-w-[48ch]">Pick five EuroLeague players, a 6th man, a bench and a coach. Every point they score in a real game counts for your team.</p>
           </template>
           <h1 v-else id="hero-title" class="sr-only">EuroLeague fantasy basketball</h1>
