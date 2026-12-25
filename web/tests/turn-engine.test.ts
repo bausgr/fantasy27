@@ -415,6 +415,71 @@ describe('New players page', () => {
     await user.click(screen.getByLabelText('Active players only'));
     expect(await screen.findByText('Every game player has a price.')).toBeTruthy();
   });
+
+  it('Check for new players runs only on a click, names every change and reloads the list', async () => {
+    signedIn();
+    let added = false;
+    let starts = 0;
+    const who = (code: string, teamCode: string, over = {}) => ({ playerCode: code, name: `NAME ${code}`, teamCode, ...over });
+    const changes = {
+      added: [who('N1', 'PAN')],
+      moved: [who('M1', 'OLY', { fromTeamCode: 'PAN' })],
+      left: [who('L1', 'OLY')],
+      returned: [],
+      coaches: [],
+      positions: [],
+      missingPosition: [who('X1', 'OLY')],
+      lockedMoved: [who('K1', 'PAN', { fromTeamCode: 'OLY' })],
+      lockedLeft: [],
+      failedClubs: ['PAN'],
+    };
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page(added ? [newPlayer(1, null)] : []))),
+      http.post(url('/api/game-players/check-new'), () => {
+        starts += 1;
+        added = true;
+        return HttpResponse.json(job({ id: 60, type: 'check-new-players' }), { status: 202 });
+      }),
+      http.get(url('/api/jobs/60'), () => HttpResponse.json(job({ id: 60, type: 'check-new-players', status: 'SUCCEEDED', progress: 100, result: { newPlayers: 1, changes } }))),
+    );
+    await renderApp('/missing-prices');
+    expect(await screen.findByText('Every game player has a price.')).toBeTruthy();
+    expect(starts).toBe(0);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Check for new players' }));
+    const result = await screen.findByRole('region', { name: 'Result of the check' });
+    expect(within(result).getByText(/1 new player added/)).toBeTruthy();
+    expect(result.textContent).toMatch(/NAME N1/);
+    expect(result.textContent).toMatch(/NAME M1 \(PAN → OLY\)/);
+    expect(result.textContent).toMatch(/NAME L1/);
+    expect(result.textContent).toMatch(/NAME X1/);
+    expect(result.textContent).toMatch(/NAME K1 \(OLY → PAN\)/);
+    expect(result.textContent).toMatch(/could not be fetched/i);
+    expect(await screen.findByText('NEW, PLAYER1')).toBeTruthy();
+    expect(starts).toBe(1);
+  });
+
+  it('Check for new players says when nothing changed, and shows the server refusal', async () => {
+    signedIn();
+    let refuse = true;
+    const none = { added: [], moved: [], left: [], returned: [], coaches: [], positions: [], missingPosition: [], lockedMoved: [], lockedLeft: [], failedClubs: [] };
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page([]))),
+      http.post(url('/api/game-players/check-new'), () =>
+        refuse ? HttpResponse.json({ error: 'A season simulation is running or paused.' }, { status: 409 }) : HttpResponse.json(job({ id: 61 }), { status: 202 }),
+      ),
+      http.get(url('/api/jobs/61'), () => HttpResponse.json(job({ id: 61, status: 'SUCCEEDED', progress: 100, result: { newPlayers: 0, changes: none } }))),
+    );
+    await renderApp('/missing-prices');
+    const user = userEvent.setup();
+    const button = await screen.findByRole('button', { name: 'Check for new players' });
+    await user.click(button);
+    expect(await screen.findByText('A season simulation is running or paused.')).toBeTruthy();
+    refuse = false;
+    await user.click(button);
+    expect(await screen.findByText(/No changes/)).toBeTruthy();
+    expect(screen.queryByText('A season simulation is running or paused.')).toBeNull();
+  });
 });
 
 describe('Game settings, Phase 6', () => {

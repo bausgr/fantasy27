@@ -104,6 +104,7 @@ describe('auth guard', () => {
     ['POST', '/api/game-players/1/unlock'],
     ['DELETE', '/api/game-players/1'],
     ['POST', '/api/game-players/build'],
+    ['POST', '/api/game-players/check-new'],
     ['POST', '/api/game-players/import-values'],
     ['GET', '/api/news'],
     ['GET', '/api/news/1'],

@@ -6,8 +6,12 @@ import type { Player, Prisma } from '../generated/prisma/client.js';
 import { invalidate, invalidateOnWrite } from '../lib/cache.js';
 import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
 import { idParam, isForeignKeyError, isNotFound, isUniqueError, listQuery, pageInfo, queryBool, seasonCode } from '../lib/http.js';
-import { startJob } from '../jobs/runner.js';
-import { buildGamePlayers } from './builders.js';
+import { simulationRunning, startJob } from '../jobs/runner.js';
+import { effectiveStatus } from '../engine/status.js';
+import { seasonClubs } from '../engine/sync-routes.js';
+import { engineApi } from '../engine/ticker.js';
+import { scratchExists } from '../sim/liveness.js';
+import { buildGamePlayers, checkNewPlayers } from './builders.js';
 import { matchInitialValues, MAX_CSV_LENGTH, parseInitialValues } from './csv.js';
 import {
   availabilityStatus,
@@ -220,6 +224,38 @@ gamePlayersRouter.post('/build', async (req, res) => {
     const result = await buildGamePlayers(prisma, season, report, DEFAULT_COMPETITION, addedRoundId);
     await invalidate('market:');
     return { season, ...result, missingPosition: result.missingPosition.map((m) => ({ ...m })) };
+  });
+  res.status(202).json(job);
+});
+
+/**
+ * Only between Rounds (Trades open): a club change in the middle of a Round could score a player for two clubs. Never
+ * during a season simulation, which changes clubs and coaches for its own time. Reads the database, not the cache.
+ */
+async function assertCanCheckPlayers(): Promise<void> {
+  if ((await simulationRunning(prisma)) || (await scratchExists(prisma))) {
+    throw new Conflict('A season simulation is running or paused. Check for new players once it has ended.');
+  }
+  const settings = await prisma.gameSettings.findUnique({
+    where: { competition: DEFAULT_COMPETITION },
+    select: { status: true, currentTurn: { select: { lockAt: true } } },
+  });
+  if (settings && effectiveStatus(settings) !== 'TRADES_OPEN') {
+    throw new Conflict('You can check for new players only during Trades open, between Rounds.');
+  }
+}
+
+/** Starts the "Check for new players" job (the game's season); answers 202 with the job to poll. */
+gamePlayersRouter.post('/check-new', async (req, res) => {
+  await assertCanCheckPlayers();
+  const job = await startJob(prisma, 'check-new-players', req.user?.id, async (report) => {
+    const { seasonCode: season, currentRound } = await loadGameSettings();
+    try {
+      const result = await checkNewPlayers(prisma, engineApi(), season, await seasonClubs(season), report, assertCanCheckPlayers, currentRound?.id ?? null);
+      return JSON.parse(JSON.stringify({ season, ...result })) as Prisma.InputJsonObject;
+    } finally {
+      await Promise.all(['public:', 'market:', 'live:'].map((prefix) => invalidate(prefix)));
+    }
   });
   res.status(202).json(job);
 });

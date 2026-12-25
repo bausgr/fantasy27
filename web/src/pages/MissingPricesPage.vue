@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import type { GamePlayer } from '@/api/types';
+import { computed, ref } from 'vue';
+import { api } from '@/api/client';
+import type { ChangedPlayer, GamePlayer, Job, PlayerChanges } from '@/api/types';
+import FormMessage from '@/components/FormMessage.vue';
+import JobProgress from '@/components/JobProgress.vue';
 import LoadState from '@/components/LoadState.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
 import PriceEntry from '@/components/PriceEntry.vue';
 import { useDebounced } from '@/composables/useDebounced';
 import { useList } from '@/composables/useList';
-import { useTeams } from '@/composables/useTeams';
+import { useSubmit } from '@/composables/useSubmit';
+import { useClubTag, useTeams } from '@/composables/useTeams';
 import { seasonLabel } from '@/lib/format';
 import { POSITIONS } from '@/lib/game';
 import { useSeasonStore } from '@/stores/season';
@@ -32,19 +36,91 @@ const { data, loading, error, page, reload } = useList<GamePlayer>('/api/game-pl
 }));
 
 const positionLabel = (code: string) => POSITIONS.find((p) => p.value === code)?.label ?? code;
+
+// Check for new players: only on a click. The job fetches the rosters, adds the new players (no price, so they show
+// in this list) and names every change.
+const clubTag = useClubTag();
+const check = useSubmit();
+const jobId = ref<number | null>(null);
+const checking = ref(false);
+const changes = ref<PlayerChanges | null>(null);
+
+async function startCheck() {
+  changes.value = null;
+  jobId.value = null;
+  const result = await check.run(() => api<Job>('/api/game-players/check-new', { method: 'POST' }));
+  if (!result.ok) return;
+  checking.value = true;
+  jobId.value = result.value.id;
+}
+function checkFinished(job: Job) {
+  checking.value = false;
+  if (job.status === 'SUCCEEDED') {
+    changes.value = (job.result?.['changes'] as PlayerChanges | undefined) ?? null;
+    jobId.value = null;
+  }
+  void reload();
+}
+
+const withClub = (p: ChangedPlayer) => `${p.name} (${p.fromTeamCode ? `${clubTag(p.fromTeamCode)} → ` : ''}${clubTag(p.teamCode)})`;
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const done = computed(() => {
+  const c = changes.value;
+  if (!c) return [];
+  return [
+    { title: `${count(c.added.length, 'new player', 'new players')} added`, players: c.added },
+    { title: `${count(c.moved.length, 'player', 'players')} changed club`, players: c.moved },
+    { title: `${count(c.left.length, 'player', 'players')} left, now inactive`, players: c.left },
+    { title: `${count(c.returned.length, 'player', 'players')} active again`, players: c.returned },
+    { title: count(c.coaches.length, 'new head coach', 'new head coaches'), players: c.coaches },
+    { title: `${count(c.positions.length, 'player', 'players')} changed position`, players: c.positions },
+  ].filter((group) => group.players.length > 0);
+});
+const attention = computed(() => {
+  const c = changes.value;
+  if (!c) return [];
+  return [
+    { title: 'Not added: no position. Set it on the Rosters page, then check again', names: c.missingPosition.map(withClub) },
+    { title: 'Changed club, but locked: not changed here. Edit the club on the Game players page', names: c.lockedMoved.map(withClub) },
+    { title: 'No club any more, but locked: still active. Set inactive on the Game players page', names: c.lockedLeft.map(withClub) },
+    { title: 'Rosters that could not be fetched. Check again: until then, a player who joined one of these clubs can show as left', names: c.failedClubs.map(clubTag) },
+  ].filter((group) => group.names.length > 0);
+});
 </script>
 
 <template>
   <h1 class="sr-only">Missing prices</h1>
   <section class="card min-w-0" aria-labelledby="mp-title">
-    <div class="border-b border-slate-200 px-4 pt-4">
-      <h2 id="mp-title" class="font-semibold text-slate-900">
-        Missing prices · {{ seasonLabel(season.current) }}<template v-if="data"> · {{ data.total }}</template>
-      </h2>
-      <p class="mt-1 max-w-3xl pb-4 text-sm text-slate-600">
-        Game players with no price. They show in the market as soon as they have one. The price you enter is also their initial value, and the row
-        is locked, so the build leaves it alone.
-      </p>
+    <div class="space-y-4 border-b border-slate-200 p-4">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="mp-title" class="font-semibold text-slate-900">
+            Missing prices · {{ seasonLabel(season.current) }}<template v-if="data"> · {{ data.total }}</template>
+          </h2>
+          <p class="mt-1 max-w-3xl text-sm text-slate-600">
+            Game players with no price. They show in the market as soon as they have one. The price you enter is also their initial value, and the row
+            is locked, so the build leaves it alone. “Check for new players” compares the clubs' rosters with the EuroLeague's, during Trades open only.
+          </p>
+        </div>
+        <button type="button" class="btn-primary shrink-0" :disabled="check.saving.value || checking" @click="startCheck">
+          <i class="fa-solid fa-user-plus" aria-hidden="true"></i>Check for new players
+        </button>
+      </div>
+      <FormMessage :message="check.message.value" />
+      <JobProgress :job-id="jobId" label="Check for new players" @finished="checkFinished" />
+      <div aria-live="polite">
+        <section v-if="changes" class="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700" aria-label="Result of the check">
+          <p v-if="!done.length" class="font-medium text-slate-900">{{ attention.length ? 'No changes made.' : "No changes: the game players match the EuroLeague's rosters." }}</p>
+          <div v-for="group in done" :key="group.title">
+            <h3 class="font-medium text-slate-900">{{ group.title }}</h3>
+            <p>{{ group.players.map(withClub).join(', ') }}</p>
+          </div>
+          <div v-if="attention.length" class="space-y-2 rounded-lg bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200 ring-inset">
+            <h3 class="font-medium">Needs your attention</h3>
+            <p v-for="group in attention" :key="group.title"><span class="font-medium">{{ group.title }}:</span> {{ group.names.join(', ') }}</p>
+          </div>
+        </section>
+      </div>
     </div>
     <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-5 lg:items-end">
       <div class="sm:col-span-2">
