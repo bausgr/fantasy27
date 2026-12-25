@@ -97,6 +97,10 @@ Game players' availability (the bar in the market, lineups and stats) comes from
 
 **Testing only**: the Turn control page has a "Reset to Round 1" card (type RESET; then keep every team, empty every team back to the full budget, or delete every team). It clears the season's results, prices and live data and puts the game back on Round 1, Turn 1, Trades open. It shows only with `ALLOW_GAME_RESET=true` (in development or on a Preview), and never in Production. A full browser dry run with 8 fake managers is described in the project skill `.claude/skills/f27-dry-run/`.
 
+## EuroLeague news
+
+**Get EuroLeague news** on the panel's News page adds the newest items (15) of the season's page on euroleaguebasketball.com (`src/news/`), published with their own dates. It runs only on that click, as a job. It saves the headline, the teaser, the date and the article's address, never the article text or its photos (EuroLeague's copyright), and leaves EuroCup items out. Only items that aren't here yet are added (the slug comes from the article's address), so edits and news written by hand stay. To hide an item, empty its "Publish at": a deleted one, or one whose slug was changed, comes back while it is still among the newest 15. A page that can't be read or looks different adds nothing.
+
 ## Player accounts
 
 Pages at http://localhost:3000: `/signup` (four steps: account, about you, favourite team, review; the draft is kept in `sessionStorage` without the password), `/signup/google` (finishes a Google sign-up), `/verify`, `/login`, `/forgot-password`, `/reset-password`, `/welcome`, `/account` (profile, e-mail notifications, password, delete account), `/terms`, `/privacy`.

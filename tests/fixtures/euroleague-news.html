@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>News | Test page</title>
+<!-- Hand-written for tests/news.test.ts: same markup as euroleaguebasketball.com's news list (2026-12-25), made-up items. -->
+</head>
+<body>
+<nav><a href="/en/news/season/2026-27">All</a><a href="/en/news/eurocup/season/2026-27">EuroCup</a><a href="/en/news/a-story-in-the-menu">Menu</a></nav>
+<main>
+  <article class="card" data-component="CardNewsArticle" data-testid="news-list__card-0"><div data-testid="news-list__card-0__card">
+    <span data-component="CompetitionMarker" data-competition="euroLeague"><span>EuroLeague</span></span>
+    <h2><a href="/en/news/guard-out-for-two-weeks" data-testid="news-list__card-0__link">Guard out for two weeks</a></h2>
+    <a href="/en/news/category/news/season/2026-27">News</a><span data-testid="news-list__card-0__date">Dec 25, 2026</span>
+  </div></article>
+  <article class="card" data-component="CardVideoArticle" data-testid="news-list__card-1"><div>
+    <span data-component="CompetitionMarker" data-competition="euroCup"><span>EuroCup</span></span>
+    <h2><a href="/en/news/top-plays-eurocup" data-testid="news-list__card-1__link">Top plays</a></h2>
+    <a href="/en/news/category/top-10/season/2026-27">Top 10</a>
+  </div></article>
+  <article class="card" data-component="CardNewsArticle" data-testid="news-list__card-2"><div>
+    <a href="/en/news/category/news/season/2026-27">News</a>
+    <h2><a href="/en/news/new-tv-deal" data-testid="news-list__card-2__link">New TV deal</a></h2>
+  </div></article>
+  <article class="card" data-component="CardVideoArticle" data-testid="news-list__card-3"><div>
+    <span data-component="CompetitionMarker" data-competition="euroLeague"><span>EuroLeague</span></span>
+    <h2><a href="/en/news/a-made-up-story-with-a-very-long-name-that-goes-on-and-on-until-it-passes-eighty-characters" data-testid="news-list__card-3__link">Long name</a></h2>
+  </div></article>
+</main>
+<article data-testid="related__card-0"><a href="/en/news/not-in-the-list">Elsewhere on the page</a></article>
+</body>
+</html>

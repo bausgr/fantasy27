@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { api } from '@/api/client';
-import type { News } from '@/api/types';
+import type { Job, News } from '@/api/types';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import FormField from '@/components/FormField.vue';
 import FormMessage from '@/components/FormMessage.vue';
+import JobProgress from '@/components/JobProgress.vue';
 import LoadState from '@/components/LoadState.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
@@ -59,6 +60,29 @@ function publishNow() {
   form.value.publishedAt = toDateTimeLocal(new Date().toISOString());
 }
 
+// ---- EuroLeague's news page: adds the items that aren't here yet, never changes one that is ----
+const jobId = ref<number | null>(null);
+const fetching = ref(false);
+async function getEuroleagueNews() {
+  fetching.value = true;
+  try {
+    jobId.value = (await api<Job>('/api/news/fetch', { method: 'POST' })).id;
+  } catch (err) {
+    fetching.value = false;
+    toast.show(err instanceof Error ? err.message : 'Could not start.', 'error');
+  }
+}
+function fetched(job: Job) {
+  fetching.value = false;
+  if (job.status !== 'SUCCEEDED') {
+    toast.show('Could not get the EuroLeague news. Nothing was changed.', 'error');
+    return;
+  }
+  const added = Number(job.result?.['added'] ?? 0);
+  toast.show(added === 0 ? 'No new EuroLeague news.' : `${added} EuroLeague news ${added === 1 ? 'item' : 'items'} added.`);
+  void reload();
+}
+
 const deleting = ref<News | null>(null);
 const confirmOpen = ref(false);
 const remove = useSubmit();
@@ -96,8 +120,10 @@ const isScheduled = (item: News) => item.publishedAt !== null && new Date(item.p
           <option value="draft">Draft</option>
         </select>
       </div>
+      <button type="button" class="btn-secondary" :disabled="fetching" @click="getEuroleagueNews"><i class="fa-solid fa-download" aria-hidden="true"></i>Get EuroLeague news</button>
       <button type="button" class="btn-primary" @click="openForm(null)"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add news</button>
     </div>
+    <div v-if="jobId !== null" class="border-b border-slate-200 p-4"><JobProgress :job-id="jobId" label="Get EuroLeague news" @finished="fetched" /></div>
     <div class="relative overflow-x-auto">
       <table class="w-full text-sm">
         <thead class="bg-slate-50">
