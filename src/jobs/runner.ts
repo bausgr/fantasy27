@@ -27,6 +27,7 @@ export type JobRun = (report: JobReport) => Promise<Prisma.InputJsonValue | unde
 export const JOB_TYPES = [
   'build-rounds',
   'build-game-players',
+  'check-new-players',
   // Phase 6: the Turn engine and the EuroLeague API page.
   'complete-turn',
   'live-fetch',
@@ -46,6 +47,7 @@ export type JobType = (typeof JOB_TYPES)[number];
 export const JOB_LABELS: Record<JobType, string> = {
   'build-rounds': 'Build Rounds and Turns',
   'build-game-players': 'Build game players',
+  'check-new-players': 'Check for new players',
   'complete-turn': 'Complete Turn',
   'live-fetch': 'Fetch live scores',
   'refetch-final': 'Re-fetch final stats',

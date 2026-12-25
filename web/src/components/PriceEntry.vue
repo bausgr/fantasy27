@@ -7,7 +7,7 @@ import { credits } from '@/lib/game';
 import { useToastStore } from '@/stores/toast';
 
 // Inline price entry for a game player with no price: sets the initial value and the price together (and locks
-// the row, as every panel edit does). Used by the New players and Missing prices pages.
+// the row, as every panel edit does). Used by the Missing prices page.
 const props = defineProps<{ player: Pick<GamePlayer, 'id' | 'name'>; idPrefix: string }>();
 const emit = defineEmits<{ saved: [player: GamePlayer] }>();
 

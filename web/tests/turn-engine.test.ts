@@ -1,4 +1,4 @@
-// Phase 6 admin pages: Turn control, EuroLeague API, New players, the live settings and the 4th status, the game
+// Phase 6 admin pages: Turn control, EuroLeague API, Missing prices, the live settings and the 4th status, the game
 // outcome on Rounds and turns, and the score/rank columns on Userteams.
 import { screen, waitFor, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
@@ -296,7 +296,7 @@ describe('EuroLeague API page', () => {
   });
 });
 
-describe('New players page', () => {
+describe('Missing prices page', () => {
   const newPlayer = (id: number, price: number | null): GamePlayer => ({
     id,
     seasonCode: 'E2026',
@@ -317,40 +317,44 @@ describe('New players page', () => {
     addedRound: { number: 16 },
   });
 
-  it('lists players added during the season, current Round first, and sets a missing price', async () => {
+  it('"Added during the season" lists the added players with their Round, priced ones too; the old link leads here', async () => {
     signedIn();
-    const queries: string[] = [];
-    const patches: unknown[] = [];
+    const queries: URLSearchParams[] = [];
+    let price: number | null = null;
     server.use(
-      http.get(url('/api/game-settings'), () => HttpResponse.json({ seasonCode: 'E2026', currentRoundId: 3 } as Partial<GameSettings>)),
-      http.get(url('/api/rounds'), () => HttpResponse.json({ season: 'E2026', items: [{ id: 3, name: 'Round 16', turns: [] }], unassigned: [] })),
+      http.get(url('/api/rounds'), () => HttpResponse.json({ season: 'E2026', items: [{ id: 3, name: 'Round 16', turns: [] }], unassigned: [] } as unknown as RoundsResponse)),
       http.get(url('/api/game-players'), ({ request }) => {
-        queries.push(new URL(request.url).search);
-        return HttpResponse.json(page([newPlayer(1, null), newPlayer(2, 7.5)]));
+        const query = new URL(request.url).searchParams;
+        queries.push(query);
+        return HttpResponse.json(page(query.get('added') ? [newPlayer(1, price), newPlayer(2, 7.5)] : [newPlayer(1, price)]));
       }),
-      http.patch(url('/api/game-players/1'), async ({ request }) => {
-        patches.push(await request.json());
-        return HttpResponse.json(newPlayer(1, 6.5));
+      http.patch(url('/api/game-players/1'), () => {
+        price = 6.5;
+        return HttpResponse.json(newPlayer(1, price));
       }),
     );
     await renderApp('/new-players');
     const user = userEvent.setup();
+    expect(await screen.findByRole('heading', { name: /^Missing prices · .* 1$/ })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'New players' })).toBeNull();
+    expect(screen.queryByLabelText('Added in')).toBeNull();
 
-    expect(await screen.findByText('NEW, PLAYER1')).toBeTruthy();
-    expect(queries[0]).toContain('added=true');
-    await waitFor(() => expect(queries.at(-1)).toContain('addedRound=3'));
-    expect(screen.getByText('7.5 cr')).toBeTruthy();
+    await user.click(screen.getByLabelText('Added during the season'));
+    expect(await screen.findByText('7.5 cr')).toBeTruthy();
+    expect(queries.at(-1)!.get('added')).toBe('true');
+    expect(queries.at(-1)!.get('noPrice')).toBeFalsy();
+    expect(within(screen.getByText('NEW, PLAYER2').closest('tr')!).getByRole('cell', { name: 'Round 16' })).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Save price' }));
-    expect(await screen.findByText('Enter a price.')).toBeTruthy();
-    expect(patches).toEqual([]);
+    await user.selectOptions(screen.getByLabelText('Added in'), await screen.findByRole('option', { name: 'Round 16' }));
+    await waitFor(() => expect(queries.at(-1)!.get('addedRound')).toBe('3'));
+
     await user.type(screen.getByLabelText('Price of NEW, PLAYER1 (credits)'), '6.5');
-    const before = queries.length;
     await user.click(screen.getByRole('button', { name: 'Save price' }));
-    await waitFor(() => expect(patches).toEqual([{ initialValue: '6.5', price: '6.5' }]));
-    expect(screen.getByRole('status').textContent).toContain('price set to 6.5 cr');
-    // The saved row reloads the list; wait for it so the request doesn't leak into the next test.
-    await waitFor(() => expect(queries.length).toBeGreaterThan(before));
+    expect(await screen.findByText('6.5 cr')).toBeTruthy();
+
+    await user.click(screen.getByLabelText('Added during the season'));
+    await waitFor(() => expect(queries.at(-1)!.get('noPrice')).toBe('true'));
+    expect(queries.at(-1)!.get('addedRound')).toBeFalsy();
   });
 
   it('Missing prices lists every unpriced game player, filters them, and a saved price takes the row off', async () => {
@@ -414,6 +418,111 @@ describe('New players page', () => {
     rows = [];
     await user.click(screen.getByLabelText('Active players only'));
     expect(await screen.findByText('Every game player has a price.')).toBeTruthy();
+  });
+
+  it('follows a season simulation: names the Round, compares it with the one before, and never asks the EuroLeague', async () => {
+    signedIn();
+    const none = { added: [], moved: [], left: [], returned: [], coaches: [], positions: [], missingPosition: [], lockedMoved: [], lockedLeft: [], failedClubs: [] };
+    let round = 3;
+    let changes: object = {
+      ...none,
+      added: [{ playerCode: 'S1', name: 'JOINED, ONE', teamCode: 'BAS', price: 8.2 }, { playerCode: 'S2', name: 'JOINED, TWO', teamCode: 'BAS', price: null }],
+      left: [{ playerCode: 'L1', name: 'GONE, ONE', teamCode: 'BAS' }],
+    };
+    let starts = 0;
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page([newPlayer(1, null)]))),
+      http.get(url('/api/game-players/simulated-round'), () => HttpResponse.json({ round })),
+      http.get(url('/api/game-players/simulated-round/changes'), () => HttpResponse.json({ round, changes })),
+      http.post(url('/api/game-players/check-new'), () => {
+        starts += 1;
+        return HttpResponse.json({ error: 'no' }, { status: 409 });
+      }),
+    );
+    await renderApp('/missing-prices');
+    const user = userEvent.setup();
+    expect(await screen.findByText('Simulation: Round 3.')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Check for new players' });
+    await user.click(button);
+    const result = await screen.findByRole('region', { name: 'Result of the check' });
+    expect(result.textContent).toMatch(/Round 3 compared with Round 2/);
+    expect(result.textContent).toMatch(/2 players joined/);
+    expect(result.textContent).toMatch(/JOINED, ONE \(BAS, 8\.2/);
+    expect(result.textContent).toMatch(/JOINED, TWO \(BAS, no price yet\)/);
+    expect(result.textContent).toMatch(/1 player left/);
+    expect(result.textContent).not.toMatch(/now inactive/);
+
+    round = 4;
+    changes = none;
+    await user.click(button);
+    expect(await screen.findByText('No changes: the squads are the same as in Round 3.')).toBeTruthy();
+    expect(screen.getByText('Simulation: Round 4.')).toBeTruthy();
+    expect(starts).toBe(0);
+  });
+
+  it('Check for new players runs only on a click, names every change and reloads the list', async () => {
+    signedIn();
+    let added = false;
+    let starts = 0;
+    const who = (code: string, teamCode: string, over = {}) => ({ playerCode: code, name: `NAME ${code}`, teamCode, ...over });
+    const changes = {
+      added: [who('N1', 'PAN')],
+      moved: [who('M1', 'OLY', { fromTeamCode: 'PAN' })],
+      left: [who('L1', 'OLY')],
+      returned: [],
+      coaches: [],
+      positions: [],
+      missingPosition: [who('X1', 'OLY')],
+      lockedMoved: [who('K1', 'PAN', { fromTeamCode: 'OLY' })],
+      lockedLeft: [],
+      failedClubs: ['PAN'],
+    };
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page(added ? [newPlayer(1, null)] : []))),
+      http.post(url('/api/game-players/check-new'), () => {
+        starts += 1;
+        added = true;
+        return HttpResponse.json(job({ id: 60, type: 'check-new-players' }), { status: 202 });
+      }),
+      http.get(url('/api/jobs/60'), () => HttpResponse.json(job({ id: 60, type: 'check-new-players', status: 'SUCCEEDED', progress: 100, result: { newPlayers: 1, changes } }))),
+    );
+    await renderApp('/missing-prices');
+    expect(await screen.findByText('Every game player has a price.')).toBeTruthy();
+    expect(starts).toBe(0);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Check for new players' }));
+    const result = await screen.findByRole('region', { name: 'Result of the check' });
+    expect(within(result).getByText(/1 new player added/)).toBeTruthy();
+    expect(result.textContent).toMatch(/NAME N1/);
+    expect(result.textContent).toMatch(/NAME M1 \(PAN → OLY\)/);
+    expect(result.textContent).toMatch(/NAME L1/);
+    expect(result.textContent).toMatch(/NAME X1/);
+    expect(result.textContent).toMatch(/NAME K1 \(OLY → PAN\)/);
+    expect(result.textContent).toMatch(/could not be fetched/i);
+    expect(await screen.findByText('NEW, PLAYER1')).toBeTruthy();
+    expect(starts).toBe(1);
+  });
+
+  it('Check for new players says when nothing changed, and shows the server refusal', async () => {
+    signedIn();
+    let refuse = true;
+    const none = { added: [], moved: [], left: [], returned: [], coaches: [], positions: [], missingPosition: [], lockedMoved: [], lockedLeft: [], failedClubs: [] };
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page([]))),
+      http.post(url('/api/game-players/check-new'), () =>
+        refuse ? HttpResponse.json({ error: 'A season simulation is running or paused.' }, { status: 409 }) : HttpResponse.json(job({ id: 61 }), { status: 202 }),
+      ),
+      http.get(url('/api/jobs/61'), () => HttpResponse.json(job({ id: 61, status: 'SUCCEEDED', progress: 100, result: { newPlayers: 0, changes: none } }))),
+    );
+    await renderApp('/missing-prices');
+    const user = userEvent.setup();
+    const button = await screen.findByRole('button', { name: 'Check for new players' });
+    await user.click(button);
+    expect(await screen.findByText('A season simulation is running or paused.')).toBeTruthy();
+    refuse = false;
+    await user.click(button);
+    expect(await screen.findByText(/No changes/)).toBeTruthy();
+    expect(screen.queryByText('A season simulation is running or paused.')).toBeNull();
   });
 });
 

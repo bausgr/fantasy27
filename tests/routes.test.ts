@@ -51,6 +51,8 @@ beforeEach(() => {
   const models = ['user', 'refreshToken', 'elgPlayer', 'elgTeam', 'elgGame', 'elgPlayerGameStat', 'elgSeasonRoster'];
   const gameModels = ['gameSettings', 'round', 'turn', 'turnGame', 'player', 'job', 'news', 'prize'];
   for (const name of [...models, ...gameModels]) db[name] = model();
+  // No season simulation (the scratch schema doesn't exist).
+  (db as unknown as { $queryRaw: Fn }).$queryRaw = vi.fn(async () => [{ exists: false }]);
   clearMemoryCache();
   // requireAuth loads the signed-in admin on every request.
   db['user']!.findUnique.mockImplementation(async ({ where }: { where: { id?: number } }) => (where.id === ME.id ? ME : null));
@@ -568,6 +570,16 @@ describe('game players', () => {
     });
     expect(mocked('player').update).not.toHaveBeenCalled();
     expect(await res.json()).toMatchObject({ price: 6.5 });
+  });
+
+  it('with ifNoPrice does not lock the player during a season simulation, unless more than the price is saved', async () => {
+    (db as unknown as { $queryRaw: Fn }).$queryRaw = vi.fn(async () => [{ exists: true }]);
+    mocked('player').findUnique.mockResolvedValue({ ...row, price: new Prisma.Decimal('6.5') });
+    mocked('player').updateMany.mockResolvedValue({ count: 1 });
+    expect((await call('PATCH', '/api/game-players/1?ifNoPrice=true', { initialValue: 6.5, price: 6.5 })).status).toBe(200);
+    expect(lastData(mocked('player').updateMany)).toEqual({ initialValue: 6.5, price: 6.5 });
+    await call('PATCH', '/api/game-players/1?ifNoPrice=true', { price: 6.5, active: false });
+    expect(lastData(mocked('player').updateMany)).toMatchObject({ locked: true });
   });
 
   it('with ifNoPrice answers 409 when a price was set meanwhile, and 404 for a missing player', async () => {

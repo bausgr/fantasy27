@@ -1,7 +1,9 @@
 import type { Db } from '../db.js';
 import { effectiveStatus, isLockedStatus } from '../engine/status.js';
+import type { EuroleagueApi } from '../euroleague/client.js';
 import type { GamePosition } from '../generated/prisma/client.js';
 import type { JobReport } from '../jobs/runner.js';
+import { syncRosters } from '../sync/rosters.js';
 import { DEFAULT_COMPETITION, EUROLEAGUE, positionFromRoster, TURN_TIME_ZONE, type CompetitionRules } from './rules.js';
 
 // ---------------------------------------------------------------------------
@@ -420,7 +422,7 @@ const BATCH = 100;
 
 /**
  * The "Build game players" job: from the season's active roster stints. Locked rows are kept. Rows it creates get
- * `addedRoundId` (the Round current at the build; null for the season's first build), for the New players page.
+ * `addedRoundId` (the Round current at the build; null for the season's first build), for Missing prices' "Added during the season".
  * A head coach belongs to his club for the whole season (Chris, 2026-12-18): when a club changes coach, its existing
  * coach row moves to the new coach (`playerCode`, so the name and photo) and keeps its price, initial value,
  * statistics and place in every team; locked rows too, since who coaches the club isn't an edited field. The club's
@@ -523,4 +525,169 @@ export async function buildGamePlayers(
     await report(10 + ((start + BATCH) / Math.max(writes.length, 1)) * 90, `Saved ${Math.min(start + BATCH, writes.length)}/${writes.length}`);
   }
   return result;
+}
+
+// ---------------------------------------------------------------------------
+// Check for new players
+// ---------------------------------------------------------------------------
+
+export interface ChangedPlayer {
+  playerCode: string;
+  name: string;
+  teamCode: string;
+  /** The club he left (club changes only). */
+  fromTeamCode?: string;
+  /** The stored price; null = none yet (simulatedRoundChanges only). */
+  price?: number | null;
+}
+
+export interface PlayerChanges {
+  added: ChangedPlayer[];
+  moved: ChangedPlayer[];
+  /** No club any more: now inactive. */
+  left: ChangedPlayer[];
+  /** Inactive before, active again. */
+  returned: ChangedPlayer[];
+  /** Clubs with a new head coach (their coach row moved to him). */
+  coaches: ChangedPlayer[];
+  positions: ChangedPlayer[];
+  missingPosition: MissingPosition[];
+  /** Locked rows are never changed: what the EuroLeague says about them, for the admin to decide. */
+  lockedMoved: ChangedPlayer[];
+  lockedLeft: ChangedPlayer[];
+  /** Clubs whose roster could not be fetched: their stored roster was used. */
+  failedClubs: string[];
+}
+
+export interface CheckPlayersResult {
+  newPlayers: number;
+  clubChanges: number;
+  playersLeft: number;
+  changes: PlayerChanges;
+}
+
+/**
+ * The "Check for new players" job (the Missing prices page, only on a click): fetches every club's roster, runs
+ * Build game players on it and names what changed. New players have no price, so they show under Missing prices.
+ * Prices, locked rows and the history (stat lines, performances and Round statistics keep their own club) are never
+ * touched. `guard` runs once more after the fetch, which takes a while, and throws when the game has moved on.
+ */
+export async function checkNewPlayers(
+  db: Db,
+  api: EuroleagueApi,
+  seasonCode: string,
+  clubs: readonly string[],
+  report: JobReport,
+  guard: () => Promise<void>,
+  addedRoundId: number | null = null,
+): Promise<CheckPlayersResult> {
+  const snapshot = () =>
+    db.player.findMany({
+      where: { competition: DEFAULT_COMPETITION, seasonCode },
+      select: { id: true, playerCode: true, teamCode: true, position: true, active: true, locked: true, elgPlayer: { select: { name: true } } },
+      orderBy: [{ teamCode: 'asc' }, { playerCode: 'asc' }],
+    });
+
+  const failedClubs: string[] = [];
+  for (const [index, club] of clubs.entries()) {
+    await report((index / clubs.length) * 70, `Fetching the rosters… ${index + 1}/${clubs.length}`);
+    if ((await syncRosters(db, api, seasonCode, [club])).failed.length > 0) failedClubs.push(club);
+  }
+  if (failedClubs.length === clubs.length) throw new Error('No club roster could be fetched from the EuroLeague. Nothing was changed. Try again later.');
+
+  await guard();
+  const before = new Map((await snapshot()).map((row) => [row.id, row]));
+  const built = await buildGamePlayers(db, seasonCode, (done) => report(70 + done * 0.3, 'Updating the game players…'), DEFAULT_COMPETITION, addedRoundId);
+  const after = await snapshot();
+
+  const changes: PlayerChanges = {
+    added: [], moved: [], left: [], returned: [], coaches: [], positions: [],
+    missingPosition: built.missingPosition, lockedMoved: [], lockedLeft: [], failedClubs,
+  };
+  const stints = await db.elgSeasonRoster.findMany({
+    where: { seasonCode, active: true },
+    select: { externalId: true, playerCode: true, teamCode: true, type: true, position: true, active: true, startDate: true },
+  });
+  const planned = new Map(planGamePlayers(stints.map((stint) => ({ ...stint, playerName: '' }))).players.map((p) => [p.playerCode, p]));
+  for (const row of after) {
+    const who = { playerCode: row.playerCode, name: row.elgPlayer.name, teamCode: row.teamCode };
+    const old = before.get(row.id);
+    if (!old) {
+      changes.added.push(who);
+      continue;
+    }
+    if (old.playerCode !== row.playerCode) changes.coaches.push(who);
+    else if (old.teamCode !== row.teamCode) changes.moved.push({ ...who, fromTeamCode: old.teamCode });
+    if (old.active && !row.active) changes.left.push(who);
+    if (!old.active && row.active) changes.returned.push(who);
+    if (old.position !== row.position) changes.positions.push(who);
+    if (row.locked && row.active) {
+      const now = planned.get(row.playerCode);
+      if (!now) changes.lockedLeft.push(who);
+      else if (now.teamCode !== row.teamCode) changes.lockedMoved.push({ ...who, teamCode: now.teamCode, fromTeamCode: row.teamCode });
+    }
+  }
+  return { newPlayers: changes.added.length, clubChanges: changes.moved.length, playersLeft: changes.left.length, changes };
+}
+
+/**
+ * The same question while a season simulation stands at a Round: what changed in the clubs' squads since the Round
+ * before. Only reads the stored roster dates, at each Round's real first lock (the simulation keeps them in
+ * f27_sim.saved_state), with the rules of applyRoundSquads (src/sim/world.ts), which has already put the squads in place.
+ */
+export async function simulatedRoundChanges(db: Db, seasonCode: string, roundNumber: number): Promise<PlayerChanges> {
+  const changes: PlayerChanges = {
+    added: [], moved: [], left: [], returned: [], coaches: [], positions: [],
+    missingPosition: [], lockedMoved: [], lockedLeft: [], failedClubs: [],
+  };
+  // The season's first Round has nothing before it.
+  if (roundNumber <= 1) return changes;
+  const rows = await db.$queryRaw<{ coach: boolean; code: string; name: string; club: string | null; before: string | null; price: number | null }[]>`
+    WITH d AS (
+      SELECT r.number, min(s.value::timestamptz) AS at
+        FROM f27_sim.saved_state s JOIN turns t ON s.kind = 'lock' AND s.key = t.id::text JOIN rounds r ON r.id = t.round_id
+       WHERE r.competition = ${DEFAULT_COMPETITION} AND r.season_code = ${seasonCode} AND r.number IN (${roundNumber}, ${roundNumber - 1})
+       GROUP BY r.number
+    ),
+    orig AS (
+      SELECT p.id, p.price, p.position, s.value::jsonb AS v
+        FROM f27_sim.saved_state s JOIN players p ON s.kind = 'player' AND p.id = s.key::int
+       WHERE p.competition = ${DEFAULT_COMPETITION} AND p.season_code = ${seasonCode}
+    ),
+    squad AS (
+      SELECT DISTINCT ON (d.number, o.id) d.number, o.id, rs.player_code, rs.team_code, o.price
+        FROM orig o CROSS JOIN d
+        JOIN elg_season_rosters rs ON rs.season_code = ${seasonCode} AND rs.type = 'J' AND rs.player_code = o.v->>'playerCode'
+       WHERE o.position <> 'HC' AND NOT (NOT (o.v->>'active')::boolean AND (o.v->>'locked')::boolean)
+         AND coalesce(rs.start_date, '-infinity'::timestamptz) <= d.at AND (rs.end_date IS NULL OR rs.end_date > d.at)
+       ORDER BY d.number, o.id, rs.start_date DESC NULLS LAST, rs.external_id DESC
+    ),
+    coach AS (
+      SELECT DISTINCT ON (d.number, rs.team_code) d.number, rs.team_code, rs.player_code
+        FROM d JOIN elg_season_rosters rs ON rs.season_code = ${seasonCode} AND rs.type = 'E'
+       WHERE rs.team_code IN (SELECT v->>'teamCode' FROM orig WHERE position = 'HC')
+         AND coalesce(rs.start_date, '-infinity'::timestamptz) <= d.at AND (rs.end_date IS NULL OR rs.end_date > d.at)
+       ORDER BY d.number, rs.team_code, rs.start_date DESC NULLS LAST, rs.external_id DESC
+    ),
+    diff AS (
+      SELECT false AS coach, coalesce(n.player_code, b.player_code) AS code, n.team_code AS club, b.team_code AS before, coalesce(n.price, b.price) AS price
+        FROM (SELECT * FROM squad WHERE number = ${roundNumber}) n
+        FULL JOIN (SELECT * FROM squad WHERE number = ${roundNumber - 1}) b ON b.id = n.id
+       WHERE n.team_code IS DISTINCT FROM b.team_code
+      UNION ALL
+      SELECT true, n.player_code, n.team_code, NULL, NULL
+        FROM coach n JOIN coach b ON b.team_code = n.team_code AND b.number = ${roundNumber - 1}
+       WHERE n.number = ${roundNumber} AND n.player_code <> b.player_code
+    )
+    SELECT diff.coach, diff.code, e.name, diff.club, diff.before, diff.price::float8 AS price
+      FROM diff JOIN elg_players e ON e.code = diff.code
+     ORDER BY coalesce(diff.club, diff.before), e.name`;
+  for (const row of rows) {
+    const who = { playerCode: row.code, name: row.name, teamCode: (row.club ?? row.before)! };
+    if (row.coach) changes.coaches.push(who);
+    else if (row.before === null) changes.added.push({ ...who, price: row.price });
+    else if (row.club === null) changes.left.push(who);
+    else changes.moved.push({ ...who, fromTeamCode: row.before });
+  }
+  return changes;
 }

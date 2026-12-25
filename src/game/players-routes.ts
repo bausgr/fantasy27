@@ -6,8 +6,13 @@ import type { Player, Prisma } from '../generated/prisma/client.js';
 import { invalidate, invalidateOnWrite } from '../lib/cache.js';
 import { Conflict, NotFound, parseOrThrow, Validation } from '../lib/errors.js';
 import { idParam, isForeignKeyError, isNotFound, isUniqueError, listQuery, pageInfo, queryBool, seasonCode } from '../lib/http.js';
-import { startJob } from '../jobs/runner.js';
-import { buildGamePlayers } from './builders.js';
+import { simulationRunning, startJob } from '../jobs/runner.js';
+import { effectiveStatus } from '../engine/status.js';
+import { seasonClubs } from '../engine/sync-routes.js';
+import { engineApi } from '../engine/ticker.js';
+import { simulationAllowedHere } from '../sim/guard.js';
+import { scratchExists } from '../sim/liveness.js';
+import { buildGamePlayers, checkNewPlayers, simulatedRoundChanges } from './builders.js';
 import { matchInitialValues, MAX_CSV_LENGTH, parseInitialValues } from './csv.js';
 import {
   availabilityStatus,
@@ -63,9 +68,9 @@ const playersQuery = listQuery.extend({
   active: queryBool,
   locked: queryBool,
   noPrice: queryBool,
-  /** The New players page: the players the build added while this Round was current. */
+  /** Missing prices, "Added in": the players the build added while this Round was current. */
   addedRound: optionalId,
-  /** Phase 6 New players page: only players a build added during a Round (not the season's first build). */
+  /** Missing prices, "Added during the season": only players a build added during a Round (not the season's first build). */
   added: queryBool,
   sort: z.enum(Object.keys(SORTS) as [keyof typeof SORTS, ...(keyof typeof SORTS)[]]).default('name'),
 });
@@ -100,6 +105,29 @@ gamePlayersRouter.get('/', async (req, res) => {
     }),
   ]);
   res.json({ items: rows.map(toDto), ...pageInfo(total, q.page, q.pageSize) });
+});
+
+/** A season simulation is going, paused or stopped halfway (only ever on a local database). */
+const inSimulation = async (): Promise<boolean> => simulationAllowedHere().ok && (await scratchExists(prisma));
+
+/** The Round the simulation stands at (the Missing prices page follows it); null when there is no simulation. */
+gamePlayersRouter.get('/simulated-round', async (_req, res) => {
+  const round = (await inSimulation()) ? ((await loadGameSettings()).currentRound?.number ?? null) : null;
+  res.json({ round });
+});
+
+/**
+ * "Check for new players" during a simulation: who joined, left or changed club since the Round before, from the stored
+ * roster dates. Reads only: the EuroLeague has today's rosters, and the simulation has already put the squads in place.
+ */
+gamePlayersRouter.get('/simulated-round/changes', async (_req, res) => {
+  if (!(await inSimulation())) throw new Conflict('The season simulation has ended. Reload the page to check with the EuroLeague.');
+  if (await simulationRunning(prisma)) throw new Conflict('The season simulation is making a move. Check again when it has finished.');
+  const { status, currentTurn, currentRound, seasonCode: season } = await loadGameSettings();
+  if (!currentRound || effectiveStatus({ status, currentTurn }) !== 'TRADES_OPEN') {
+    throw new Conflict('You can check for new players only during Trades open, between Rounds.');
+  }
+  res.json({ round: currentRound.number, changes: await simulatedRoundChanges(prisma, season, currentRound.number) });
 });
 
 gamePlayersRouter.get('/:id', async (req, res) => {
@@ -153,7 +181,7 @@ gamePlayersRouter.post('/', async (req, res) => {
   }
 });
 
-/** `?ifNoPrice=true` (the Missing prices and New players pages): save only while the player still has no price. */
+/** `?ifNoPrice=true` (the Missing prices page): save only while the player still has no price. */
 const patchQuery = z.object({ ifNoPrice: queryBool });
 
 gamePlayersRouter.patch('/:id', async (req, res) => {
@@ -165,10 +193,14 @@ gamePlayersRouter.patch('/:id', async (req, res) => {
   if (!stored) throw new NotFound('Game player not found.');
   const availabilityChanged = body.availabilityStatus !== undefined && body.availabilityStatus !== stored.availabilityStatus;
   // A status set by hand sticks: the injury scraper leaves ADMIN players alone until they are handed back.
+  // A price given during a simulation doesn't lock the row: the player may have left his club since, and a locked,
+  // inactive player is kept out of the next simulation (applyRoundSquads).
+  const onlyPrice = Object.keys(body).every((key) => key === 'price' || key === 'initialValue');
+  const keepUnlocked = ifNoPrice && onlyPrice && (await inSimulation());
   const data = {
     ...body,
     ...(availabilityChanged && { availabilityUpdatedAt: new Date(), availabilitySource: 'ADMIN' as const }),
-    locked: true,
+    ...(!keepUnlocked && { locked: true }),
   };
   try {
     if (ifNoPrice) {
@@ -220,6 +252,38 @@ gamePlayersRouter.post('/build', async (req, res) => {
     const result = await buildGamePlayers(prisma, season, report, DEFAULT_COMPETITION, addedRoundId);
     await invalidate('market:');
     return { season, ...result, missingPosition: result.missingPosition.map((m) => ({ ...m })) };
+  });
+  res.status(202).json(job);
+});
+
+/**
+ * Only between Rounds (Trades open): a club change in the middle of a Round could score a player for two clubs. Never
+ * during a season simulation, which changes clubs and coaches for its own time. Reads the database, not the cache.
+ */
+async function assertCanCheckPlayers(): Promise<void> {
+  if ((await simulationRunning(prisma)) || (await scratchExists(prisma))) {
+    throw new Conflict('A season simulation is running or paused. Check for new players once it has ended.');
+  }
+  const settings = await prisma.gameSettings.findUnique({
+    where: { competition: DEFAULT_COMPETITION },
+    select: { status: true, currentTurn: { select: { lockAt: true } } },
+  });
+  if (settings && effectiveStatus(settings) !== 'TRADES_OPEN') {
+    throw new Conflict('You can check for new players only during Trades open, between Rounds.');
+  }
+}
+
+/** Starts the "Check for new players" job (the game's season); answers 202 with the job to poll. */
+gamePlayersRouter.post('/check-new', async (req, res) => {
+  await assertCanCheckPlayers();
+  const job = await startJob(prisma, 'check-new-players', req.user?.id, async (report) => {
+    const { seasonCode: season, currentRound } = await loadGameSettings();
+    try {
+      const result = await checkNewPlayers(prisma, engineApi(), season, await seasonClubs(season), report, assertCanCheckPlayers, currentRound?.id ?? null);
+      return JSON.parse(JSON.stringify({ season, ...result })) as Prisma.InputJsonObject;
+    } finally {
+      await Promise.all(['public:', 'market:', 'live:'].map((prefix) => invalidate(prefix)));
+    }
   });
   res.status(202).json(job);
 });
