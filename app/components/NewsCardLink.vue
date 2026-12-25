@@ -7,7 +7,7 @@ withDefaults(defineProps<{ item: NewsCard; compact?: boolean; headingLevel?: 'h2
 </script>
 
 <template>
-  <NuxtLink :to="`/news/${item.slug}`" class="block slab h-full hover:border-(--orange) px-4 py-3">
+  <NuxtLink :to="`/news/${item.slug}`" class="block slab rounded-md h-full hover:border-(--orange) px-4 py-3">
     <span class="text-xs font-bold uppercase tracking-wider text-(--orange)">{{ formatDay(item.publishedAt, { day: 'numeric', month: 'long', year: 'numeric' }) }}</span>
     <component :is="headingLevel" class="display font-bold leading-tight mt-1" :class="compact ? 'text-xl' : 'text-2xl'">{{ item.title }}</component>
     <p v-if="!compact" class="mt-2 text-(--muted)">{{ item.summary }}</p>

@@ -28,7 +28,7 @@ const rest = computed(() => (featured.value ? (data.value?.items.slice(1) ?? [])
     <p v-else-if="data && !data.items.length && data.total > 0" class="text-(--muted)">No more news. <NuxtLink to="/news" class="underline underline-offset-4 hover:text-(--orange)">Back to the latest</NuxtLink></p>
     <p v-else-if="data && !data.items.length" class="text-(--muted)">No news yet.</p>
     <template v-if="data">
-      <article v-if="featured" class="court border border-(--line) mb-8" aria-labelledby="featured-title">
+      <article v-if="featured" class="court rounded-md border border-(--line) mb-8" aria-labelledby="featured-title">
         <CourtLines />
         <div class="relative px-6 py-10 md:px-10 md:py-14 max-w-[720px]">
           <p class="text-xs font-bold uppercase tracking-wider text-(--orange)">Latest · {{ formatDay(featured.publishedAt, { day: 'numeric', month: 'long' }) }}</p>
