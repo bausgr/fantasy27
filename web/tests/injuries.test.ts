@@ -166,6 +166,91 @@ describe('Injuries page', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Aleksandr Vezenkov matched to VEZENKOV, SASHA.'));
   });
 
+  it('shows one team of the report, also with Unmatched only', async () => {
+    signedIn();
+    const rows = [...state().rows, row({ id: 5, teamName: 'Olympiacos', teamCode: 'OLY', playerName: 'Jean Montero' })];
+    server.use(http.get(url('/api/injuries'), () => HttpResponse.json(state({ rows }))));
+    await renderApp('/injuries');
+    const user = userEvent.setup();
+    const report = await screen.findByRole('region', { name: 'Latest report' });
+    const team = within(report).getByLabelText<HTMLSelectElement>('Team');
+    const options = () => [...team.options].map((o) => o.text);
+    expect(options()).toEqual(['All teams (3)', 'Barça (1)', 'Olympiacos (2)']);
+
+    await user.selectOptions(team, 'Olympiacos (2)');
+    expect(within(report).queryByText('J. Vesely')).toBeNull();
+    expect(within(report).getByText('Jean Montero')).toBeTruthy();
+    expect(within(report).getByText('Aleksandr Vezenkov')).toBeTruthy();
+
+    // Both filters: the numbers follow Unmatched only, and a team with nothing left can still be chosen.
+    await user.click(within(report).getByRole('checkbox', { name: 'Unmatched only' }));
+    expect(options()).toEqual(['All teams (1)', 'Barça (0)', 'Olympiacos (1)']);
+    expect(within(report).queryByText('Jean Montero')).toBeNull();
+    expect(within(report).getByText('Aleksandr Vezenkov')).toBeTruthy();
+    await user.selectOptions(team, 'Barça (0)');
+    expect(within(report).getByText('Every row of this team is matched.')).toBeTruthy();
+  });
+
+  it('shows one status of the report, also within a team', async () => {
+    signedIn();
+    const rows = [...state().rows, row({ id: 5, teamName: 'Olympiacos', teamCode: 'OLY', playerName: 'Jean Montero' })];
+    server.use(http.get(url('/api/injuries'), () => HttpResponse.json(state({ rows }))));
+    await renderApp('/injuries');
+    const user = userEvent.setup();
+    const report = await screen.findByRole('region', { name: 'Latest report' });
+    const team = within(report).getByLabelText<HTMLSelectElement>('Team');
+    const status = within(report).getByLabelText<HTMLSelectElement>('Status');
+    const options = (select: HTMLSelectElement) => [...select.options].map((o) => o.text);
+    // Only the statuses of the report, the worst first.
+    expect(options(status)).toEqual(['All statuses (3)', 'Out (1)', 'Game-time decision (2)']);
+
+    await user.selectOptions(status, 'Game-time decision (2)');
+    expect(within(report).getByText('J. Vesely')).toBeTruthy();
+    expect(within(report).getByText('Jean Montero')).toBeTruthy();
+    expect(within(report).queryByText('Aleksandr Vezenkov')).toBeNull();
+
+    // Each list's numbers follow the other filter.
+    expect(options(team)).toEqual(['All teams (2)', 'Barça (1)', 'Olympiacos (1)']);
+    await user.selectOptions(team, 'Barça (1)');
+    expect(options(status)).toEqual(['All statuses (1)', 'Out (0)', 'Game-time decision (1)']);
+    expect(within(report).queryByText('Jean Montero')).toBeNull();
+    await user.selectOptions(status, 'Out (0)');
+    expect(within(report).getByText('No player fits these filters.')).toBeTruthy();
+  });
+
+  it.each([
+    { name: 'keeps the chosen team and status after a run', after: { teamName: 'Olympiacos', status: 'OUT' }, team: 'Olympiacos (1)', status: 'Out (1)' },
+    {
+      name: 'goes back to all when a run no longer has the chosen team and status',
+      after: { teamName: 'Panathinaikos', status: 'DOUBTFUL' },
+      team: 'All teams (1)',
+      status: 'All statuses (1)',
+    },
+  ] as const)('$name', async ({ after, team: teamAfter, status: statusAfter }) => {
+    signedIn();
+    let ran = false;
+    server.use(
+      http.get(url('/api/injuries'), () =>
+        HttpResponse.json(ran ? state({ rows: [row({ id: 9, ...after, playerName: 'New Row' })] }) : state()),
+      ),
+      http.post(url('/api/injuries/run'), () => {
+        ran = true;
+        return HttpResponse.json(job(), { status: 202 });
+      }),
+      http.get(url('/api/jobs/70'), () => HttpResponse.json(job({ status: 'SUCCEEDED', progress: 100, result: { rows: 1, unmatched: 0, changed: 0 } }))),
+    );
+    await renderApp('/injuries');
+    const user = userEvent.setup();
+    const team = await screen.findByLabelText<HTMLSelectElement>('Team');
+    const status = screen.getByLabelText<HTMLSelectElement>('Status');
+    await user.selectOptions(team, 'Olympiacos (1)');
+    await user.selectOptions(status, 'Out (1)');
+    await user.click(screen.getByRole('button', { name: 'Run now' }));
+    expect(await screen.findByText('New Row')).toBeTruthy();
+    await waitFor(() => expect(team.selectedOptions[0]?.text).toBe(teamAfter));
+    expect(status.selectedOptions[0]?.text).toBe(statusAfter);
+  });
+
   it('hands a player back to the report', async () => {
     signedIn();
     let handedBack = 0;
