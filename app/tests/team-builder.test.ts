@@ -639,6 +639,30 @@ describe('team builder, Phase 6', () => {
     }
   });
 
+  it('moves the FPT box and the player\'s points together while the games are on, without a reload', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const before = lockedScores();
+      // The next live scores: the captain goes from 30.0 to 36.4, the team from 46.0 to 52.4.
+      const slots = before.current!.slots.map((x) => (x.player?.id === G[0]!.id ? { ...x, base: 18.2, points: 36.4, roundPoints: 36.4 } : x));
+      const after: TeamScores = { ...before, turns: [{ number: 1, status: 'LOCKED', score: 52.4, live: true }], current: { ...before.current!, total: 52.4, slots }, roundScore: 52.4 };
+      let polled = false;
+      show(savedState({ status: 'GAME_LOCKED' }));
+      server.use(http.get(url('/api/userteams/7/scores'), () => HttpResponse.json(polled ? after : before)));
+
+      const captain = (await courtToken(G[0]!.id)) as HTMLElement;
+      await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('46.0'));
+      expect(within(captain).getByTestId('token-points').textContent).toContain('30.0');
+
+      polled = true;
+      await vi.advanceTimersByTimeAsync(60_000);
+      await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('52.4'));
+      expect(within(captain).getByTestId('token-points').textContent).toContain('36.4');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps a Turn 1 player\'s Round points on the court during Substitutions open; the others show their price', async () => {
     const scored = lockedScores();
     const turnOne = { ...scored, turns: [{ number: 1, status: 'COMPLETED' as const, score: 46, live: false }], current: { ...scored.current!, live: false } };

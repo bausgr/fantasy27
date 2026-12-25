@@ -1,4 +1,4 @@
-<!-- The builder's status boxes, in one line (the badge below on a phone): the Round with a menu of the past ones, credits (left/total), trades (buys this Round/most allowed), the team's Round points instead of the credits unless trades are open, and the game status as a bare badge on the right. The Turn and lock countdown are in the page's status strip. -->
+<!-- The builder's status line (the badge below on a phone). In one shared box: the Round with a menu of the past ones, credits (left/total), trades (buys this Round/most allowed), the team's Round points instead of the credits unless trades are open. The game status is a bare badge on the right. The Turn and lock countdown are in the page's status strip. -->
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { Evaluation, TeamStatus } from "@shared/team-rules";
@@ -50,56 +50,58 @@ const showScore = computed(() => props.status !== null && props.status !== "TRAD
 
 <template>
   <section aria-label="Team status">
-    <!-- The Round, credits (unless trades are open, the team's points instead: nothing can be bought) and trades side by side from the left edge, the status at the right edge. -->
-    <dl
-      class="grid grid-cols-[4.25rem_minmax(0,1fr)_5.5rem] gap-3 sm:grid-cols-[4.25rem_minmax(0,10.5rem)_6rem_minmax(7rem,1fr)]"
-    >
-      <RoundBox :team-id="state.team.id" :shown="state.round?.number ?? null" :rounds="state.playedRounds" />
-      <div v-if="showScore" class="slab rounded-[10px] px-3 py-2 min-w-0">
-        <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">FPT<span class="sr-only"> this Round so far</span></dt>
-        <dd class="num text-3xl leading-tight" data-testid="round-score">{{ roundScore === null ? "–" : formatScore(roundScore) }}</dd>
-      </div>
-      <div v-else class="slab rounded-[10px] px-3 xl:max-2xl:px-2 py-2 min-w-0">
-        <dt class="flex items-baseline justify-between gap-2 h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">
-          Credits
-          <span v-if="change" class="relative" @mouseenter="tipOpen = true" @mouseleave="tipOpen = false">
-            <button
-              type="button"
-              class="num text-sm leading-none normal-case cursor-help p-1.5 -m-1.5"
-              :class="change.tone"
-              aria-describedby="credits-tip"
-              data-testid="credits-change"
-              @focus="tipOpen = true"
-              @blur="tipOpen = false"
-              @click="tipOpen = true"
-              @keydown.esc="tipOpen = false"
-            ><span aria-hidden="true">{{ change.text }}</span><span class="sr-only">{{ change.spoken }}</span></button>
-            <span
-              v-show="tipOpen"
-              id="credits-tip"
-              role="tooltip"
-              class="absolute z-20 bottom-full left-1/2 -translate-x-1/2 pb-2 whitespace-nowrap text-center normal-case tracking-normal"
-            ><span class="block rounded-lg border border-(--line) bg-(--panel-2) px-3 py-1.5 text-xs font-semibold text-(--text) shadow-lg shadow-black/50">{{ change.tip.title }}: {{ change.tip.from }} → {{ change.tip.to }} credits</span></span>
-          </span>
-        </dt>
-        <dd class="num text-3xl leading-tight">
-          {{ evaluation.bank.toFixed(1) }}<span class="text-lg text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> left of </span>{{ totalText }}</span>
-        </dd>
-      </div>
-      <div class="slab rounded-[10px] px-3 py-2 min-w-0">
-        <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">Trades</dt>
-        <dd class="num text-3xl leading-tight">
-          {{ buys }}<span class="text-lg text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> of </span>{{ maxBuys }}</span>
-        </dd>
-      </div>
+    <!-- The Round, credits (unless trades are open, the team's points instead: nothing can be bought) and trades share one box from the left edge, the status is at the right edge. -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <dl class="slab rounded-[10px] grid grid-cols-[4.25rem_minmax(0,1fr)_5.5rem] sm:grid-cols-[4.25rem_10.5rem_6rem] text-center min-w-0 [&>div+div]:border-l [&>div+div]:border-(--line)">
+        <RoundBox bare :team-id="state.team.id" :shown="state.round?.number ?? null" :rounds="state.playedRounds" />
+        <div v-if="showScore" class="px-3 py-2 min-w-0">
+          <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">FPT<span class="sr-only"> this Round so far</span></dt>
+          <dd class="num text-3xl leading-tight" data-testid="round-score">{{ roundScore === null ? "–" : formatScore(roundScore) }}</dd>
+        </div>
+        <div v-else class="px-3 xl:max-2xl:px-2 py-2 min-w-0">
+          <dt class="flex items-baseline justify-center gap-2 h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">
+            Credits
+            <span v-if="change" class="relative" @mouseenter="tipOpen = true" @mouseleave="tipOpen = false">
+              <button
+                type="button"
+                class="num text-sm leading-none normal-case cursor-help p-1.5 -m-1.5"
+                :class="change.tone"
+                aria-describedby="credits-tip"
+                data-testid="credits-change"
+                @focus="tipOpen = true"
+                @blur="tipOpen = false"
+                @click="tipOpen = true"
+                @keydown.esc="tipOpen = false"
+              ><span aria-hidden="true">{{ change.text }}</span><span class="sr-only">{{ change.spoken }}</span></button>
+              <span
+                v-show="tipOpen"
+                id="credits-tip"
+                role="tooltip"
+                class="absolute z-20 bottom-full left-1/2 -translate-x-1/2 pb-2 whitespace-nowrap text-center normal-case tracking-normal"
+              ><span class="block rounded-lg border border-(--line) bg-(--panel-2) px-3 py-1.5 text-xs font-semibold text-(--text) shadow-lg shadow-black/50">{{ change.tip.title }}: {{ change.tip.from }} → {{ change.tip.to }} credits</span></span>
+            </span>
+          </dt>
+          <dd class="num text-3xl leading-tight">
+            {{ evaluation.bank.toFixed(1) }}<span class="text-lg text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> left of </span>{{ totalText }}</span>
+          </dd>
+        </div>
+        <div class="px-3 py-2 min-w-0">
+          <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">Trades</dt>
+          <dd class="num text-3xl leading-tight">
+            {{ buys }}<span class="text-lg text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> of </span>{{ maxBuys }}</span>
+          </dd>
+        </div>
+      </dl>
       <!-- No box or visible title: the badge says it all. -->
-      <div class="col-span-3 sm:col-span-1 min-w-0 flex items-center sm:justify-end">
-        <dt class="sr-only">Game status</dt>
-        <dd v-if="status">
-          <span class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[status], { 'status-hop': status === 'TRADES_OPEN' || status === 'SUBS_OPEN', 'banner-live': status === 'GAME_LOCKED' }]" data-testid="team-status"><span v-if="status === 'GAME_LOCKED'" class="live-dot lg pulse" aria-hidden="true"></span>{{ STATUS_LABEL[status] }}</span>
-        </dd>
-        <dd v-else class="num text-3xl leading-tight">–</dd>
-      </div>
-    </dl>
+      <dl>
+        <div>
+          <dt class="sr-only">Game status</dt>
+          <dd v-if="status">
+            <span class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[status], { 'status-hop': status === 'TRADES_OPEN' || status === 'SUBS_OPEN', 'banner-live': status === 'GAME_LOCKED' }]" data-testid="team-status"><span v-if="status === 'GAME_LOCKED'" class="live-dot lg pulse" aria-hidden="true"></span>{{ STATUS_LABEL[status] }}</span>
+          </dd>
+          <dd v-else class="num text-3xl leading-tight">–</dd>
+        </div>
+      </dl>
+    </div>
   </section>
 </template>
