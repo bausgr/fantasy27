@@ -151,8 +151,8 @@ async function signOut() {
       aria-label="Main navigation"
     >
       <div class="flex h-16 items-center gap-3 px-6">
-        <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-600 text-white"><i class="fa-solid fa-basketball" aria-hidden="true"></i></span>
-        <span class="text-base font-semibold text-white">Fantasy27 Admin</span>
+        <img src="../assets/logo-mark.svg" alt="" width="36" height="36" class="h-9 w-9" />
+        <span class="text-base font-semibold text-white">Fantasy Land Admin</span>
       </div>
       <nav class="flex-1 overflow-y-auto px-3 py-4">
         <div v-for="group in nav" :key="group.id" class="mb-4 last:mb-0">

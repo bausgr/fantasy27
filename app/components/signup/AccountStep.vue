@@ -54,7 +54,7 @@ const countries = countryOptions();
       <input id="marketingOptIn" v-model="draft.marketingOptIn" type="checkbox" role="switch" class="switch" aria-describedby="marketingOptIn-hint" />
     </label>
     <p id="marketingOptIn-hint" class="text-sm text-(--muted)">
-      I'd like to receive Round reminders, prize news and offers from Fantasy27. You can turn this off at any time in your
+      I'd like to receive Round reminders, prize news and offers from Fantasy Land. You can turn this off at any time in your
       account. We use your data as described in the Privacy Policy.
     </p>
   </div>

@@ -39,8 +39,8 @@ async function submit() {
   <main class="flex min-h-screen items-center justify-center bg-slate-50 p-4">
     <div class="w-full max-w-sm">
       <div class="mb-8 flex flex-col items-center gap-3 text-center">
-        <span class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-600 text-xl text-white"><i class="fa-solid fa-basketball" aria-hidden="true"></i></span>
-        <h1 class="text-2xl font-bold text-slate-900">Fantasy27 Admin</h1>
+        <img src="../assets/logo-mark-light.svg" alt="" width="64" height="64" class="h-16 w-16" />
+        <h1 class="text-2xl font-bold text-slate-900">Fantasy Land Admin</h1>
         <p class="text-sm text-slate-600">Sign in to manage teams, players, games and stats.</p>
       </div>
       <form class="card space-y-4 p-6" novalidate @submit.prevent="submit">

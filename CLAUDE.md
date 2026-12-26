@@ -4,6 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
+Public name **Fantasy Land** (since 2026-12-26: pages, emails, admin panel); internal names stay `fantasy27` (repository, database, package, cache keys, the scraper's User-Agent). The logo, in `design/mockups/logo/final/` (see its README), is drawn by `node design/mockups/logo/build.mjs`; `public/`, `web/src/assets/` and `web/public/favicon.svg` hold copies, so copy them again after a change.
+
 Fantasy27: a EuroLeague data sync, an admin panel and a player app (Classic fantasy: teams, live scores, rankings) on the same PostgreSQL database (`fantasy27`).
 
 - **Sync** (`npm run sync`, `src/sync.ts`, `src/sync/`, `src/euroleague/`): pulls teams, players and head coaches, season rosters, games (plus tip-off, scores and overtimes from the v2 games list) and per-game player stats from the unofficial `https://api-live.euroleague.net` API and upserts them into the `elg_*` tables. Details in `README.md`.

@@ -19,7 +19,7 @@ describe('sign-in', () => {
     signedOut();
     const { router } = await renderApp('/players');
 
-    expect(await screen.findByRole('heading', { name: 'Fantasy27 Admin' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Fantasy Land Admin' })).toBeTruthy();
     expect(router.currentRoute.value.query['redirect']).toBe('/players');
   });
 
@@ -28,7 +28,7 @@ describe('sign-in', () => {
     server.use(http.get(url('/api/auth/me'), () => HttpResponse.json({ user: { ...ADMIN, id: 9, role: 'USER' } })));
     const { router } = await renderApp('/users');
 
-    expect(await screen.findByRole('heading', { name: 'Fantasy27 Admin' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Fantasy Land Admin' })).toBeTruthy();
     expect(router.currentRoute.value.name).toBe('login');
   });
 

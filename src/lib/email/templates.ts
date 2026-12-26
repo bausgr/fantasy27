@@ -27,9 +27,9 @@ function layout(heading: string, paragraphs: string[], button?: { label: string;
     : '';
   return `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f6ede4;font-family:Arial,sans-serif;color:#140e0a">` +
     `<div style="max-width:560px;margin:0 auto;background:#ffffff;padding:24px">` +
-    `<p style="margin:0 0 16px;font-weight:700;font-size:20px">Fantasy27</p>` +
+    `<p style="margin:0 0 16px;font-weight:700;font-size:20px">Fantasy Land</p>` +
     `<h1 style="font-size:22px;margin:0 0 16px">${escapeHtml(heading)}</h1>${body}${cta}` +
-    `<p style="margin:24px 0 0;font-size:13px;color:#555">${footer ?? 'You got this email because of a Fantasy27 account action. If it wasn\'t you, you can ignore it.'}</p>` +
+    `<p style="margin:24px 0 0;font-size:13px;color:#555">${footer ?? 'You got this email because of a Fantasy Land account action. If it wasn\'t you, you can ignore it.'}</p>` +
     `</div></body></html>`;
 }
 
@@ -39,15 +39,15 @@ export function renderEmail(email: EmailTemplate): RenderedEmail {
     case 'verify': {
       const { firstName, link } = email.data;
       return {
-        subject: 'Verify your email for Fantasy27',
-        text: `${hi(firstName)}\n\nOpen this link within 24 hours to activate your Fantasy27 account:\n${link}\n\nIf you didn't sign up, ignore this email.`,
-        html: layout('Verify your email', [escapeHtml(hi(firstName)), 'Open the link within 24 hours to activate your Fantasy27 account.'], { label: 'Verify my email', link }),
+        subject: 'Verify your email for Fantasy Land',
+        text: `${hi(firstName)}\n\nOpen this link within 24 hours to activate your Fantasy Land account:\n${link}\n\nIf you didn't sign up, ignore this email.`,
+        html: layout('Verify your email', [escapeHtml(hi(firstName)), 'Open the link within 24 hours to activate your Fantasy Land account.'], { label: 'Verify my email', link }),
       };
     }
     case 'already-registered': {
       const { firstName, link } = email.data;
       return {
-        subject: 'You already have a Fantasy27 account',
+        subject: 'You already have a Fantasy Land account',
         text: `${hi(firstName)}\n\nSomeone tried to sign up with this email, but it already has an account. To sign in, use your password or Google. Forgot your password? Set a new one within 1 hour:\n${link}\n\nIf it wasn't you, ignore this email.`,
         html: layout('You already have an account', [escapeHtml(hi(firstName)), 'Someone tried to sign up with this email, but it already has an account. Sign in with your password or Google, or set a new password (the link works for 1 hour).'], { label: 'Set a new password', link }),
       };
@@ -55,7 +55,7 @@ export function renderEmail(email: EmailTemplate): RenderedEmail {
     case 'reset': {
       const { firstName, link } = email.data;
       return {
-        subject: 'Reset your Fantasy27 password',
+        subject: 'Reset your Fantasy Land password',
         text: `${hi(firstName)}\n\nOpen this link within 1 hour to set a new password:\n${link}\n\nIf you didn't ask for it, ignore this email; your password stays the same.`,
         html: layout('Reset your password', [escapeHtml(hi(firstName)), 'Open the link within 1 hour to set a new password. If you didn’t ask for it, ignore this email.'], { label: 'Set a new password', link }),
       };
@@ -64,19 +64,19 @@ export function renderEmail(email: EmailTemplate): RenderedEmail {
       const { firstName, googleUnlinked } = email.data;
       const google = googleUnlinked ? ' Google sign-in was unlinked too: use it again, or link it on your account page.' : '';
       return {
-        subject: 'Your Fantasy27 password was changed',
-        text: `${hi(firstName)}\n\nYour Fantasy27 password was just changed and your other devices were signed out.${google} If this wasn't you, reset your password now and contact us.`,
-        html: layout('Your password was changed', [escapeHtml(hi(firstName)), `Your Fantasy27 password was just changed and your other devices were signed out.${google} If this wasn’t you, reset your password now and contact us.`]),
+        subject: 'Your Fantasy Land password was changed',
+        text: `${hi(firstName)}\n\nYour Fantasy Land password was just changed and your other devices were signed out.${google} If this wasn't you, reset your password now and contact us.`,
+        html: layout('Your password was changed', [escapeHtml(hi(firstName)), `Your Fantasy Land password was just changed and your other devices were signed out.${google} If this wasn’t you, reset your password now and contact us.`]),
       };
     }
     case 'google-linked': {
       const { firstName, link } = email.data;
       return {
-        subject: 'Google sign-in was added to your Fantasy27 account',
-        text: `${hi(firstName)}\n\nYou can now sign in to Fantasy27 with the Google account for this email address.\n\nIf this wasn't you, unlink Google on your account page, change your password and contact us:\n${link}`,
+        subject: 'Google sign-in was added to your Fantasy Land account',
+        text: `${hi(firstName)}\n\nYou can now sign in to Fantasy Land with the Google account for this email address.\n\nIf this wasn't you, unlink Google on your account page, change your password and contact us:\n${link}`,
         html: layout(
           'Google sign-in was added',
-          [escapeHtml(hi(firstName)), 'You can now sign in to Fantasy27 with the Google account for this email address. If this wasn’t you, unlink Google on your account page, change your password and contact us.'],
+          [escapeHtml(hi(firstName)), 'You can now sign in to Fantasy Land with the Google account for this email address. If this wasn’t you, unlink Google on your account page, change your password and contact us.'],
           { label: 'My account', link },
         ),
       };
@@ -84,7 +84,7 @@ export function renderEmail(email: EmailTemplate): RenderedEmail {
     case 'round-reminder': {
       const { firstName, roundName, deadline, link, settingsLink } = email.data;
       return {
-        subject: `${roundName} locks soon: check your Fantasy27 team`,
+        subject: `${roundName} locks soon: check your Fantasy Land team`,
         text: `${hi(firstName)}\n\n${roundName} locks on ${deadline}. Make your trades and pick your captain before then:\n${link}\n\nYou get this email because Round reminders are on. Switch them off on your account page:\n${settingsLink}`,
         html: layout(
           `${roundName} locks soon`,

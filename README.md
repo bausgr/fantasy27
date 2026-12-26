@@ -1,4 +1,6 @@
-# Fantasy27
+# Fantasy Land (fantasy27)
+
+The game is called **Fantasy Land**; the repository, the database and other internal names stay `fantasy27`. Logo files: `design/mockups/logo/final/`.
 
 Syncs EuroLeague data from the unofficial `https://api-live.euroleague.net` API into a local PostgreSQL database (`fantasy27`): teams, players and head coaches, season rosters, games (with tip-off times, scores and overtimes) and per-game player stats, into `elg_*` tables. An admin panel shows and edits all of it and runs the fantasy game's setup: game settings, Rounds and Turns, game players with prices and availability, news and prizes. A Nuxt player app in front has the game shell (home with the lock countdown, Leaders, the Round's games and news; news, rules, prizes and contact pages; a status strip and navigation on every page), player accounts (sign-up with email or Google, email verification, sign-in, password reset, the account page), Classic team management, the Turn/Round engine (the automatic lock, live scores, Turn and Round completion, rankings and price changes), and the Stats, Lineups, Schedule and Standings pages, with availability from an injury report the server checks every hour by default.
 

@@ -175,7 +175,7 @@ describe('POST /api/auth/signup', () => {
     const res = await call('POST', '/api/auth/signup', signup);
     expect(res.status).toBe(202);
     expect(await json(res)).toEqual({ ok: true, message: 'Check your email.' });
-    await vi.waitFor(() => expect(logged.join('\n')).toContain('You already have a Fantasy27 account'));
+    await vi.waitFor(() => expect(logged.join('\n')).toContain('You already have a Fantasy Land account'));
     expect(logged.join('\n')).toContain('/reset-password?token=');
     expect(m('user').create).not.toHaveBeenCalled();
   });
@@ -310,7 +310,7 @@ describe('email links', () => {
     expect(m('refreshToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
     expect(m('emailToken').deleteMany).toHaveBeenCalledWith({ where: { userId: 5 } });
     expect(setCookies(res)).toMatch(/refresh_token=/);
-    await vi.waitFor(() => expect(logged.join('\n')).toContain('Your Fantasy27 password was changed'));
+    await vi.waitFor(() => expect(logged.join('\n')).toContain('Your Fantasy Land password was changed'));
     expect(logged.join('\n')).not.toContain('Google sign-in was unlinked');
   });
 
@@ -589,7 +589,7 @@ describe('Google sign-in', () => {
     expect(m('user').update.mock.calls[0]![0].data).toEqual({});
     expect(m('oAuthAccount').create.mock.calls[0]![0].data).toEqual({ userId: 5, provider: 'google', providerUserId: 'g-1', email: 'nikos@example.com' });
     expect(m('refreshToken').deleteMany).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(logged.join('\n')).toContain('Google sign-in was added to your Fantasy27 account'));
+    await vi.waitFor(() => expect(logged.join('\n')).toContain('Google sign-in was added to your Fantasy Land account'));
   });
 
   it('links a Gmail address without a Workspace domain', async () => {

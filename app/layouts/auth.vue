@@ -9,7 +9,7 @@ const width = computed(() => ({ signin: 'max-w-[420px]', signup: 'max-w-[560px]'
 
 <template>
   <div class="min-h-dvh grid" :class="panel === 'signin' ? 'lg:grid-cols-[1.1fr_1fr]' : 'lg:grid-cols-[1fr_1.25fr]'">
-    <aside class="court relative hidden lg:flex flex-col justify-between p-10 xl:p-14 border-r border-(--line)" aria-label="About Fantasy27">
+    <aside class="court relative hidden lg:flex flex-col justify-between p-10 xl:p-14 border-r border-(--line)" aria-label="About Fantasy Land">
       <CourtLines />
       <AppLogo size="lg" class="relative" />
       <div v-if="panel === 'signup'" class="relative">

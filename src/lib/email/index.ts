@@ -66,7 +66,7 @@ export async function sendEmail(input: SendEmailInput, env: EmailEnv = process.e
   }
 
   const body = JSON.stringify({
-    sender: { email: env.MAIL_FROM, name: env.MAIL_FROM_NAME || 'Fantasy27' },
+    sender: { email: env.MAIL_FROM, name: env.MAIL_FROM_NAME || 'Fantasy Land' },
     to: [{ email: input.to }],
     subject: rendered.subject,
     htmlContent: rendered.html,
