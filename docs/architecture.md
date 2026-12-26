@@ -88,8 +88,8 @@ Player app (`app/`): the Graphite Ice look (charcoal, ice blue accent; chosen 20
 
 Admin panel (`web/`):
 
-- Tailwind 4 built locally (`@tailwindcss/vite`), theme in `web/src/style.css` (`@theme`): Inter (`@fontsource/inter`), `brand` orange palette 50–800, slate neutrals. Font Awesome 7 Free (solid) from npm. No CDN.
-- Contrast: brand-700 (`#c2410c`) for text and buttons on white; brand-600 only for large or decorative elements; brand-400 on the slate-900 sidebar. Status badges use emerald/amber/slate/rose with `ring-1 ring-inset`. Locked rows show an amber "Locked" badge, synced rows grey "Synced".
+- Tailwind 4 built locally (`@tailwindcss/vite`), theme in `web/src/style.css` (`@theme`): Inter (`@fontsource/inter`), `brand` ice blue palette 50–800, slate neutrals. Font Awesome 7 Free (solid) from npm. No CDN.
+- Contrast: brand-700 (`#006787`) for text and buttons on white; brand-600 only for large or decorative elements; brand-400 on the slate-900 sidebar. Status badges use emerald/amber/slate/rose with `ring-1 ring-inset`. Locked rows show an amber "Locked" badge, synced rows grey "Synced".
 - Shared utilities in `style.css` (`@utility`): `field`, `btn`, `btn-primary`, `btn-secondary`, `btn-danger`, `icon-btn`, `card`, `th`, `td`, `num` (tabular numbers).
 - Tables sit in `relative overflow-x-auto` wrappers and hide secondary columns below `sm`/`md`; grid children get `min-w-0`. Icon-only buttons carry `aria-label`; the active nav item uses `aria-current="page"`.
 - Components: `defineProps<{}>()`, `defineEmits<{}>()`, `defineModel()` (vue-development skill). Composables expose state, never show UI.
