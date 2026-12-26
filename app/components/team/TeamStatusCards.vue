@@ -1,10 +1,10 @@
-<!-- The builder's status line (the badge below on a phone). In one shared box: the Round with a menu of the past ones, credits (left/total), trades (buys this Round/most allowed), the team's Round points instead of the credits unless trades are open. The game status is a bare badge on the right, beside the basket where the row is too narrow for it. The Turn and lock countdown are in the page's status strip. -->
+<!-- The builder's status line, one shared box in the middle: the Round with a menu of the past ones, credits (left/total), trades (buys this Round/most allowed), the team's Round points instead of the credits unless trades are open. The game status, the Turn and the lock countdown are in the top bar (StatusStrip). -->
 <script setup lang="ts">
 import { computed, ref } from "vue";
 import type { Evaluation, TeamStatus } from "@shared/team-rules";
 import type { UserteamState } from "@shared/userteams";
 import RoundBox from "~/components/team/RoundBox.vue";
-import { formatScore, STATUS_LABEL, STATUS_TONE } from "~/utils/game";
+import { formatScore } from "~/utils/game";
 
 const props = defineProps<{
   state: UserteamState;
@@ -49,10 +49,10 @@ const showScore = computed(() => props.status !== null && props.status !== "TRAD
 </script>
 
 <template>
-  <section aria-label="Team status" class="@container relative z-[15]">
-    <!-- The Round, credits (unless trades are open, the team's points instead: nothing can be bought) and trades share one box in the middle, the status is at the right edge. -->
-    <div class="flex flex-col sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-center gap-3">
-      <dl class="slab rounded-[10px] sm:col-start-2 grid grid-cols-[4.25rem_minmax(0,1fr)_5.5rem] sm:grid-cols-[4.25rem_10.5rem_6rem] text-center min-w-0 [&>div+div]:border-l [&>div+div]:border-(--line)">
+  <section aria-label="Team status" class="relative z-[15]">
+    <!-- The Round, credits (unless trades are open, the team's points instead: nothing can be bought) and trades share one box in the middle. -->
+    <div class="flex justify-center">
+      <dl class="slab rounded-[10px] w-full sm:w-auto grid grid-cols-[4.25rem_minmax(0,1fr)_5.5rem] sm:grid-cols-[4.25rem_10.5rem_6rem] text-center min-w-0">
         <RoundBox bare :team-id="state.team.id" :shown="state.round?.number ?? null" :rounds="state.playedRounds" />
         <div v-if="showScore" class="px-3 py-2 min-w-0">
           <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">FPT<span class="sr-only"> this Round so far</span></dt>
@@ -90,16 +90,6 @@ const showScore = computed(() => props.status !== null && props.status !== "TRAD
           <dd class="num text-3xl leading-tight">
             {{ buys }}<span class="text-lg text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> of </span>{{ maxBuys }}</span>
           </dd>
-        </div>
-      </dl>
-      <!-- No box or visible title: the badge says it all. -->
-      <dl class="sm:justify-self-end sm:@max-[48rem]:absolute sm:@max-[48rem]:right-0 sm:@max-[48rem]:top-full sm:@max-[48rem]:mt-4">
-        <div>
-          <dt class="sr-only">Game status</dt>
-          <dd v-if="status">
-            <span class="inline-block rounded-lg px-3.5 py-1.5 text-base leading-tight text-center display font-bold uppercase tracking-wide" :class="[STATUS_TONE[status], { 'status-hop': status === 'TRADES_OPEN' || status === 'SUBS_OPEN', 'banner-live': status === 'GAME_LOCKED' }]" data-testid="team-status"><span v-if="status === 'GAME_LOCKED'" class="live-dot lg pulse" aria-hidden="true"></span>{{ STATUS_LABEL[status] }}</span>
-          </dd>
-          <dd v-else class="num text-3xl leading-tight">–</dd>
         </div>
       </dl>
     </div>

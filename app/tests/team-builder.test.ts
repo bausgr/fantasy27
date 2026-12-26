@@ -201,7 +201,6 @@ describe('team builder', () => {
     await user.click(await screen.findByRole('button', { name: `Buy Player${G[0]!.id} for 8.0 credits` }));
     const status = screen.getByRole('region', { name: 'Team status' });
     expect(within(status).getByText('92.0')).toBeTruthy();
-    expect(within(status).getByTestId('team-status').textContent).toBe('Trades open');
     expect(screen.queryByRole('link', { name: '+ Create team' })).toBeNull();
     // Save stays off until the team is complete.
     expect(save.hasAttribute('disabled')).toBe(true);
@@ -473,6 +472,35 @@ describe('team builder', () => {
     }
   });
 
+  it('shows only the players of one Turn with the T1 and T2 buttons, together with the position; a second click shows all again', async () => {
+    MARKET.fixtures.RMB = [{ turn: 2, opponentTag: 'BAR', home: true }];
+    try {
+      show(state());
+      const user = userEvent.setup();
+      const list = await screen.findByRole('list', { name: 'Player list' });
+      const listed = () => within(list).queryAllByRole('button', { name: /^Buy / }).map((b) => b.getAttribute('aria-label'));
+      const buyLabels = (clubs: string[], players: MarketPlayer[]) => players.filter((p) => clubs.includes(p.teamCode)).map((p) => `Buy Player${p.id} for 8.0 credits`);
+      await waitFor(() => expect(listed()).toHaveLength(15));
+      const turns = within(screen.getByRole('group', { name: 'Turn' }));
+      const first = turns.getByRole('button', { name: 'Turn 1' });
+      const second = turns.getByRole('button', { name: 'Turn 2' });
+
+      await user.click(first);
+      expect(listed().sort()).toEqual(buyLabels(['OLY', 'PAN'], [...G, ...F, ...C]).sort());
+      expect(first.getAttribute('aria-pressed')).toBe('true');
+
+      await user.click(second);
+      expect(first.getAttribute('aria-pressed')).toBe('false');
+      await user.click(within(screen.getByRole('group', { name: 'Position' })).getByRole('button', { name: 'G' }));
+      expect(listed().sort()).toEqual(buyLabels(['RMB'], G).sort());
+
+      await user.click(second);
+      expect(listed().sort()).toEqual(buyLabels(CLUBS, G).sort());
+    } finally {
+      delete MARKET.fixtures.RMB;
+    }
+  });
+
   it('lists the players by credits, highest first, with their club, opponent, average and popularity', async () => {
     const top = player('C', 15, { avgScore: 21.4, pickedPct: 37 });
     MARKET.players.push(top);
@@ -573,9 +601,8 @@ describe('team builder', () => {
     const played = G[1]!.id; // a starting guard
     const { drafts } = show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [played] }));
 
-    // Only the badge says it; the trades of this Round stay in their box.
+    // The top bar says it; the trades of this Round stay in their box.
     const box = await screen.findByRole('region', { name: 'Team status' });
-    expect(within(box).getByTestId('team-status').textContent).toBe('Substitutions open');
     expect(screen.queryByText(/Drag players to swap them/)).toBeNull();
     expect(within(box).getByText('Trades').nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim()).toBe('0/ of 4');
     expect(screen.queryByRole('button', { name: 'Random team' })).toBeNull();
@@ -607,9 +634,7 @@ describe('team builder', () => {
   it('shows a locked game read-only', async () => {
     show(savedState({ status: 'GAME_LOCKED' }));
 
-    const label = await screen.findByTestId('team-status');
-    expect(label.textContent).toBe('Live games');
-    expect(label.querySelector('.live-dot.pulse[aria-hidden="true"]')).toBeTruthy();
+    await screen.findByRole('region', { name: 'Team status' });
     expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull();
     expect(document.querySelector('.token-grab')).toBeNull();
     // No × on the court, the bench or the coach.
@@ -670,8 +695,6 @@ describe('team builder, Phase 6', () => {
     expect(within(center).queryByTestId('token-points')).toBeNull();
     expect(within(center).queryByText('Played')).toBeNull();
     expect(screen.queryByRole('table', { name: /score/ })).toBeNull();
-    const status = screen.getByRole('region', { name: 'Team status' });
-    expect(within(status).getByTestId('team-status').textContent).toBe('Live games');
   });
 
   it('keeps asking for the points after the lock until the server has locked the Turn', async () => {
@@ -688,7 +711,7 @@ describe('team builder, Phase 6', () => {
           return HttpResponse.json(tickLocked ? lockedScores() : NO_SCORES);
         }),
       );
-      expect((await screen.findByTestId('team-status')).textContent).toBe('Live games');
+      await screen.findByRole('region', { name: 'Team status' });
       await waitFor(() => expect(asked).toBeGreaterThan(0));
       expect(screen.queryByTestId('token-points')).toBeNull();
       // The tick locks the Turn; the page learns it from its next re-read only.
@@ -773,7 +796,7 @@ describe('team builder, Phase 6', () => {
   it('stays read-only while the final scores are checked', async () => {
     show(savedState({ status: 'CHECK_LIVE_SCORES' }), lockedScores());
 
-    expect((await screen.findByTestId('team-status')).textContent).toBe('Check results');
+    await screen.findByRole('region', { name: 'Team status' });
     expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull();
     expect(document.querySelector('.token-grab')).toBeNull();
     // The market keeps its Sell buttons, disabled; the court and bench show none.
@@ -782,7 +805,7 @@ describe('team builder, Phase 6', () => {
 
   it('follows the game status: a completed Turn opens substitutions without a reload', async () => {
     show(savedState({ status: 'CHECK_LIVE_SCORES' }), lockedScores());
-    expect((await screen.findByTestId('team-status')).textContent).toBe('Check results');
+    await screen.findByRole('region', { name: 'Team status' });
     expect(document.querySelector('.token-grab')).toBeNull();
     await gameStateRead();
 
@@ -794,7 +817,6 @@ describe('team builder, Phase 6', () => {
     // One event is enough: a read asked while the first one is still on its way is queued after it.
     document.dispatchEvent(new Event('visibilitychange'));
     await waitFor(() => expect(document.querySelector('.token-grab')).not.toBeNull(), { timeout: 3000 });
-    expect(screen.getByTestId('team-status').textContent).toBe('Substitutions open');
   });
 
   it('says so when the game moves on and drops unsaved changes (also without Redis)', async () => {
@@ -837,7 +859,6 @@ describe('team builder, Phase 6', () => {
       await vi.advanceTimersByTimeAsync(61_000);
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Save team' })).toBeNull());
       expect(screen.getAllByRole('button', { name: /^Sell / }).every((b) => b.hasAttribute('disabled'))).toBe(true);
-      expect(screen.getByTestId('team-status').textContent).toBe('Live games');
     } finally {
       vi.useRealTimers();
     }

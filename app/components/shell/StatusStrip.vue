@@ -1,8 +1,8 @@
 <!--
-  R16 | T1/2 | TRADES OPEN | 28:13:05 (TBC while the first time isn't confirmed). The countdown shows only while trades or
+  R16 | T1/2 on the left, TRADES OPEN | 28:13:05 at the right end of the bar (TBC while the first time isn't confirmed). The countdown shows only while trades or
   substitutions are open: Live games shows only the live banner with a pulsing dot, Check results only a steady
   amber banner (no status label beside either).
-  The team page shows the status in its own cards, so it hides the label here.
+  The team overview shows the status in its own card, so it hides the label here.
 -->
 <script setup lang="ts">
 import { computed } from 'vue';
@@ -25,7 +25,7 @@ const { text, words } = useCountdown(
 </script>
 
 <template>
-  <div class="flex items-stretch gap-1 text-sm display font-bold uppercase tracking-wide min-w-0 [&>span]:rounded-lg [&>span]:flex [&>span]:items-center [&>span]:justify-center [&>span]:gap-1.5 [&>span]:text-center" role="group" aria-label="Game status">
+  <div class="flex-1 flex items-stretch gap-1 text-sm display font-bold uppercase tracking-wide min-w-0 max-[359px]:[&>span]:px-1.5 [&>span]:rounded-lg [&>span]:flex [&>span]:items-center [&>span]:justify-center [&>span]:gap-1.5 [&>span]:text-center" role="group" aria-label="Game status">
     <template v-if="state.round">
       <span class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5" :title="`Round ${state.round.number}`">
         <span aria-hidden="true">R{{ state.round.number }}</span><span class="sr-only">Round {{ state.round.number }}</span>
@@ -34,21 +34,21 @@ const { text, words } = useCountdown(
         <span aria-hidden="true">T{{ state.turn.number }}/{{ state.round.turnCount }}</span><span class="sr-only">, Turn {{ state.turn.number }} of {{ state.round.turnCount }}</span>
       </span>
     </template>
-    <span v-if="!hideStatus && !locked" class="px-2.5 sm:px-3 py-1.5 whitespace-nowrap" :class="STATUS_TONE[state.status]" data-testid="status-label">
+    <span v-if="!hideStatus && !locked" class="ml-auto px-2.5 sm:px-3 py-1.5 whitespace-nowrap" :class="STATUS_TONE[state.status]" data-testid="status-label">
       <span class="sm:hidden" aria-hidden="true">{{ STATUS_SHORT[state.status] }}</span><span class="sr-only sm:not-sr-only">{{ STATUS_LABEL[state.status] }}</span>
     </span>
-    <span v-if="live" class="banner-live px-3 py-1.5 whitespace-nowrap" data-testid="live-banner">
+    <span v-if="live" class="ml-auto banner-live px-3 py-1.5 whitespace-nowrap" data-testid="live-banner">
       <span class="live-dot lg pulse" aria-hidden="true"></span><span class="live !text-white">Live</span>
       <span v-if="state.liveGames" class="hidden md:inline"><span class="sr-only">, </span>{{ gamesOn }}</span>
     </span>
-    <span v-else-if="checking" class="banner-check px-3 py-1.5 whitespace-nowrap" data-testid="check-banner">
+    <span v-else-if="checking" class="ml-auto banner-check px-3 py-1.5 whitespace-nowrap" data-testid="check-banner">
       <span class="dot-amber max-[359px]:hidden" aria-hidden="true"></span><span class="sr-only sm:not-sr-only">All games over, checking results</span><span class="sm:hidden" aria-hidden="true">Check results</span>
     </span>
     <template v-else-if="state.turn">
-      <span v-if="!confirmed" class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5" title="Lock time to be confirmed">
+      <span v-if="!confirmed" class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5" :class="{ 'ml-auto': hideStatus }" title="Lock time to be confirmed">
         <span aria-hidden="true">TBC</span><span class="sr-only">Lock time to be confirmed</span>
       </span>
-      <span v-else class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5 num !font-extrabold not-italic tabular-nums" role="timer" :aria-label="`Locks in ${words}`">
+      <span v-else class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5 num !font-extrabold not-italic tabular-nums" :class="{ 'ml-auto': hideStatus }" role="timer" :aria-label="`Locks in ${words}`">
         <span aria-hidden="true">{{ text }}</span>
       </span>
     </template>

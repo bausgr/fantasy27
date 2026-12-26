@@ -123,10 +123,23 @@ body {
   .spot-f:is(.spot-left, .spot-right) { top: 52%; }
   .spot-g { top: 81%; --x: 25cqh; }
 }
-/* The court tools: a straight column, the first button level with the court's top left corner (at 20% of its 480px), and the last one just clear
-   of the slanting sideline. */
+/* The court tools (left) and Save (right). The tools are a straight column, the first button level with the court's top left corner (at 20% of
+   its 480px). Where there is no room beside the court, they are just clear of its slanting sideline, and Save is right of the basket
+   (Random team left of it). With room, Save starts level with the tools, and both are --out from the middle. */
+.court-stage { container-type: inline-size; }
+.court-save { display: grid; gap: 8px; }
+.court-save .btn { padding-inline: clamp(4px, 5vw - 12px, 12px); white-space: nowrap; }
 @media (min-width: 640px) {
-  .court-tools { position: absolute; z-index: 10; top: 95px; right: calc(50% + 251px); flex-direction: column; }
+  .court-tools { position: absolute; z-index: 10; top: 95px; right: calc(50% + 251px); flex-direction: column; gap: 18px; }
+  .court-save { position: absolute; z-index: 10; top: 51px; inset-inline: 0; display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: flex-start; }
+  .court-save .btn { padding-inline: 0.85rem; }
+  .court-save > .btn { margin-top: -14px; }
+}
+@container (min-width: 48rem) {
+  .court-tools, .court-save { --out: max(264px, 50cqw - 140px); }
+  .court-tools { right: calc(50% + var(--out)); }
+  .court-save { top: 95px; left: calc(50% + var(--out)); display: grid; justify-content: stretch; align-items: stretch; gap: 30px; }
+  .court-save > .btn { margin-top: 0; }
 }
 /* On light wood: a dark disc in an empty slot, and a dark edge behind the ice-blue focus and drop outlines. */
 .court-maple .token-empty { background: rgba(16, 18, 20, 0.8); border-color: var(--muted); color: var(--text); }
