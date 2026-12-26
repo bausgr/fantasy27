@@ -1,15 +1,19 @@
-import { render, screen, within } from '@testing-library/vue';
+import { cleanup, render, screen, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import { nextTick } from 'vue';
+import AppHeader from '~/components/shell/AppHeader.vue';
 import MainNav from '~/components/shell/MainNav.vue';
 import MoreDrawer from '~/components/shell/MoreDrawer.vue';
 import PhoneNav from '~/components/shell/PhoneNav.vue';
 import StatusStrip from '~/components/shell/StatusStrip.vue';
+import { resetGameState } from '~/composables/useGameState';
 import { useUserteamsStore } from '~/stores/userteams';
 import type { GameState } from '~/types/api';
 import { teamPath } from '~/utils/team';
+import { server, url } from './setup';
 
 // A player's teams stay out of the nav: one test fills the userteams store to prove it.
 beforeEach(() => setActivePinia(createPinia()));
@@ -28,6 +32,26 @@ function state(overrides: Partial<GameState> = {}): GameState {
     ...overrides,
   };
 }
+
+describe('AppHeader', () => {
+  afterEach(() => {
+    cleanup(); // first: a header that is still there counts as a user of the state
+    resetGameState();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['/team/7/roster', true],
+    ['/team/7', false],
+  ])('on %s shows the game status in the top bar: %s', async (path, shown) => {
+    vi.stubGlobal('useRoute', () => ({ path }));
+    server.use(http.get(url('/api/public/game-state'), () => HttpResponse.json(state())));
+    render(AppHeader);
+
+    await screen.findByRole('group', { name: 'Game status' });
+    expect(screen.queryByTestId('status-label') !== null).toBe(shown);
+  });
+});
 
 describe('StatusStrip', () => {
   beforeEach(() => {
@@ -75,7 +99,7 @@ describe('StatusStrip', () => {
     expect(screen.queryByRole('timer')).toBeNull();
   });
 
-  it('leaves the status out on the team page, which has its own', () => {
+  it('leaves the status out on the team overview, which has its own', () => {
     render(StatusStrip, { props: { state: state(), hideStatus: true } });
 
     expect(screen.queryByTestId('status-label')).toBeNull();

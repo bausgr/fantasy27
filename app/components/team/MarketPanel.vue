@@ -1,4 +1,4 @@
-<!-- The player market, most expensive first: search, position chips, club and max price, each row with his average and the share of teams that have him (AVG FPT and POP), then Buy (price; dimmed when he costs too much, and it opens his card) or Sell per row. -->
+<!-- The player market, most expensive first: search, position chips, Turn chips, club and max price, each row with his average and the share of teams that have him (AVG FPT and POP), then Buy (price; dimmed when he costs too much, and it opens his card) or Sell per row. -->
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Market, MarketPlayer, TeamPlayerView } from '@shared/userteams';
@@ -17,6 +17,7 @@ const POSITIONS = ['ALL', 'G', 'F', 'C', 'HC'] as const;
 const search = ref('');
 const club = ref('');
 const maxPrice = ref<number | null>(null);
+const pickedTurn = ref<number | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
 
 /** Not Ready: the injury badge at the end of his name row. */
@@ -30,12 +31,18 @@ const clubs = computed(() => {
   return [...seen].sort((a, b) => a[1].localeCompare(b[1]));
 });
 
+/** The current Round's Turns that have games. */
+const turns = computed(() => [...new Set(Object.values(props.market?.fixtures ?? {}).flatMap((games) => games.map((g) => g.turn)))].sort((a, b) => a - b));
+/** Only players whose club plays in this Turn; null: all (also when the Round moved on and no longer has the picked one). */
+const turn = computed(() => (pickedTurn.value !== null && turns.value.includes(pickedTurn.value) ? pickedTurn.value : null));
+
 const filtered = computed(() => {
   const q = search.value.trim().toLowerCase();
   const list = (props.market?.players ?? []).filter(
     (p) =>
       (position.value === 'ALL' ? p.position !== 'HC' : p.position === position.value) &&
       (!club.value || p.teamCode === club.value) &&
+      (turn.value === null || !!props.market?.fixtures[p.teamCode]?.some((g) => g.turn === turn.value)) &&
       (p.price ?? 0) <= maxShown.value &&
       (!q || `${p.firstName} ${p.surname}`.toLowerCase().includes(q)),
   );
@@ -67,34 +74,48 @@ defineExpose({ focusSearch });
 </script>
 
 <template>
-  <!-- From xl up it never moves: it sticks where it starts (header and back link, 117px), always as high as the window allows, few players or many; only the list scrolls. -->
-  <section aria-labelledby="market-h" class="min-w-0 slab xl:sticky xl:top-[117px] xl:self-start xl:flex xl:flex-col xl:h-[max(30rem,calc(100dvh-141px))]">
+  <!-- From xl up it never moves: it sticks where it starts (the header and the page's 8px, 73px), always as high as the window allows, few players or many; only the list scrolls. -->
+  <section aria-labelledby="market-h" class="min-w-0 slab xl:sticky xl:top-[73px] xl:self-start xl:flex xl:flex-col xl:h-[max(30rem,calc(100dvh-97px))]">
     <div class="p-4 border-b border-(--line) grid gap-3">
-      <div class="flex items-baseline justify-between gap-3">
-        <h2 id="market-h" class="display font-bold text-3xl">Players</h2>
-        <p v-if="!canTrade" class="text-sm text-(--muted)">{{ closedText }}</p>
-      </div>
+      <!-- The panel, the club menu and the price slider say what they are: their titles are for screen readers only. -->
+      <h2 id="market-h" class="sr-only">Players</h2>
+      <p v-if="!canTrade" class="text-sm text-(--muted)">{{ closedText }}</p>
       <label class="sr-only" for="market-q">Search players</label>
-      <input id="market-q" ref="searchInput" v-model="search" class="field" type="search" placeholder="Search by name" autocomplete="off" />
-      <div class="flex gap-1" role="group" aria-label="Position">
-        <button v-for="p in POSITIONS" :key="p" type="button" class="chip tag px-3 aria-pressed:bg-(--orange) aria-pressed:text-(--on-orange)" :aria-pressed="position === p" @click="position = p">
-          {{ p === 'ALL' ? 'All' : p }}
-        </button>
+      <input id="market-q" ref="searchInput" v-model="search" class="field rounded-lg" type="search" placeholder="Search by name" autocomplete="off" />
+      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <div class="flex gap-1" role="group" aria-label="Position">
+          <button v-for="p in POSITIONS" :key="p" type="button" class="chip tag px-3 aria-pressed:bg-(--orange) aria-pressed:text-(--on-orange)" :aria-pressed="position === p" @click="position = p">
+            {{ p === 'ALL' ? 'All' : p }}
+          </button>
+        </div>
+        <!-- One at a time; a second click on it shows every Turn again. -->
+        <div v-if="turns.length" class="flex gap-1 ml-auto" role="group" aria-label="Turn">
+          <button
+            v-for="n in turns"
+            :key="n"
+            type="button"
+            class="chip rounded-lg !min-w-8 !min-h-8 px-1.5 !text-sm"
+            :aria-pressed="turn === n"
+            :title="`Only players who play in Turn ${n}`"
+            @click="pickedTurn = turn === n ? null : n"
+          >
+            <span aria-hidden="true">T{{ n }}</span><span class="sr-only">Turn {{ n }}</span>
+          </button>
+        </div>
       </div>
-      <div>
-        <label class="text-xs text-(--muted)" for="market-club">Team</label>
-        <select id="market-club" v-model="club" class="field">
-          <option value="">All teams</option>
-          <option v-for="[code, name] in clubs" :key="code" :value="code">{{ name }}</option>
-        </select>
-      </div>
-      <label class="flex items-center gap-3 text-sm text-(--muted)">
-        Max price
+      <label class="sr-only" for="market-club">Team</label>
+      <select id="market-club" v-model="club" class="field rounded-lg">
+        <option value="">All teams</option>
+        <option v-for="[code, name] in clubs" :key="code" :value="code">{{ name }}</option>
+      </select>
+      <label class="flex items-center gap-3">
+        <span class="sr-only">Max price</span>
         <input type="range" min="0" :max="priceCeiling" step="0.5" :value="maxShown" class="flex-1 accent-(--orange)" @input="maxPrice = Number(($event.target as HTMLInputElement).value)" />
         <output class="num text-lg text-(--text) w-10">{{ maxShown.toFixed(1) }}</output>
       </label>
     </div>
-    <p class="px-4 py-2 text-sm text-(--muted) border-b border-(--line)">{{ market ? countText : error || 'Loading players…' }}</p>
+    <p v-if="!market" class="px-4 py-2 text-sm text-(--muted) border-b border-(--line)">{{ error || 'Loading players…' }}</p>
+    <!-- How many match, for screen readers only. -->
     <p class="sr-only" aria-live="polite">{{ announced }}</p>
     <ul class="max-h-[70dvh] xl:max-h-none xl:min-h-0 xl:flex-1 relative overflow-y-auto xl:overscroll-contain divide-y divide-(--line)" aria-label="Player list">
       <li v-if="market && !filtered.length" class="p-6 text-(--muted)">No players match these filters. Clear the search or change a filter.</li>
