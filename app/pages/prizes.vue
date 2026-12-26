@@ -16,7 +16,7 @@ const brokenImages = ref(new Set<number>());
 <template>
   <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-8">
     <h1 class="display font-bold text-4xl md:text-5xl mb-2">Prizes</h1>
-    <p class="text-(--muted) mb-8 max-w-[60ch]">The best managers of the season win. Prizes are set by the Fantasy27 team and may change before the season ends.</p>
+    <p class="text-(--muted) mb-8 max-w-[60ch]">The best managers of the season win. Prizes are set by the Fantasy Land team and may change before the season ends.</p>
     <p v-if="error" class="slab px-4 py-3" role="alert">{{ error }}</p>
     <p v-else-if="loading" class="text-(--muted)">Loading…</p>
     <p v-else-if="data && !data.items.length" class="slab px-5 py-4 text-(--muted)">Prizes for this season are announced soon.</p>

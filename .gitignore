@@ -19,3 +19,8 @@ design/references/
 docs/3steps-stats/
 # Shows the injury report's comments word for word (third-party text)
 previews/injuries-desktop.png
+# Logo drafts; the chosen one is in design/mockups/logo/final/
+design/mockups/logo/*/*
+design/mockups/logo/*.html
+!design/mockups/logo/final/*
+!design/mockups/logo/fonts/*

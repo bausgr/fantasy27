@@ -1,5 +1,5 @@
 <script setup lang="ts">
-useHead({ titleTemplate: (title) => (title ? `${title} | Fantasy27` : 'Fantasy27') });
+useHead({ titleTemplate: (title) => (title ? `${title} | Fantasy Land` : 'Fantasy Land') });
 </script>
 
 <template>

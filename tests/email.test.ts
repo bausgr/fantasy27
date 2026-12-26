@@ -28,7 +28,7 @@ describe('sendEmail', () => {
     expect(url).toBe('https://api.brevo.com/v3/smtp/email');
     expect((init.headers as Record<string, string>)['api-key']).toBe('key');
     const body = JSON.parse(String(init.body));
-    expect(body).toMatchObject({ sender: { email: 'noreply@example.com', name: 'Fantasy27' }, to: [{ email: 'nikos@example.com' }] });
+    expect(body).toMatchObject({ sender: { email: 'noreply@example.com', name: 'Fantasy Land' }, to: [{ email: 'nikos@example.com' }] });
     expect(body).not.toHaveProperty('textContent');
     expect(info.mock.calls[0]![0]).toContain('<m1@relay>');
     expect(info.mock.calls[0]![0]).not.toContain('token=');
