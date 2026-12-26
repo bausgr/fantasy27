@@ -22,10 +22,10 @@ export function escapeHtml(value: string): string {
 function layout(heading: string, paragraphs: string[], button?: { label: string; link: string }, footer?: string): string {
   const body = paragraphs.map((p) => `<p style="margin:0 0 16px">${p}</p>`).join('');
   const cta = button
-    ? `<p style="margin:24px 0"><a href="${escapeHtml(button.link)}" style="background:#ff7a1a;color:#1a0d04;font-weight:700;padding:12px 20px;text-decoration:none;display:inline-block">${escapeHtml(button.label)}</a></p>` +
+    ? `<p style="margin:24px 0"><a href="${escapeHtml(button.link)}" style="background:#4cc9f0;color:#03161d;font-weight:700;padding:12px 20px;text-decoration:none;display:inline-block">${escapeHtml(button.label)}</a></p>` +
       `<p style="margin:0 0 16px;font-size:13px;color:#555">Or paste this link into your browser:<br>${escapeHtml(button.link)}</p>`
     : '';
-  return `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#f6ede4;font-family:Arial,sans-serif;color:#140e0a">` +
+  return `<!doctype html><html lang="en"><body style="margin:0;padding:24px;background:#eef2f4;font-family:Arial,sans-serif;color:#101214">` +
     `<div style="max-width:560px;margin:0 auto;background:#ffffff;padding:24px">` +
     `<p style="margin:0 0 16px;font-weight:700;font-size:20px">Fantasy Land</p>` +
     `<h1 style="font-size:22px;margin:0 0 16px">${escapeHtml(heading)}</h1>${body}${cta}` +
