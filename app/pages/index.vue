@@ -136,7 +136,7 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
                 <span v-else class="mt-2 grid grid-cols-[repeat(3,auto)] justify-start gap-x-6 sm:gap-x-12 text-xs uppercase tracking-wide text-(--muted)" data-testid="team-scores">
                   <span>{{ roundLabel(t) }}<span class="block num text-2xl text-(--orange)">{{ t.latestRound ? formatScore(t.latestRound.points) : '–' }}</span></span>
                   <span>Season total<span class="block num text-2xl text-(--text)">{{ formatScore(t.seasonScore) }}</span></span>
-                  <span>Global rank<span class="block num text-2xl text-(--text)">{{ t.globalRank === null ? '–' : formatRank(t.globalRank) }}</span></span>
+                  <span>Global rank<span class="block num text-2xl text-(--text)">{{ t.globalRank === null ? '–' : formatRank(t.globalRank) }}<span v-if="t.globalRank !== null && userteams.list" class="text-sm text-(--muted)"> / {{ formatRank(userteams.list.totalTeams) }}</span></span></span>
                 </span>
               </span>
               <span class="team-box-arrow num text-2xl text-(--orange)" aria-hidden="true">→</span>

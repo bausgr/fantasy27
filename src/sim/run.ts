@@ -6,25 +6,43 @@
 // With `pauses` (Chris, 2026-12-23 and 2026-12-25) it stops at every game mode instead, so a person can play along: each
 // step is a short job of its own (runSimulation, then continueSimulation) and the progress waits in the scratch schema.
 import type { Db } from '../db.js';
-import { clearEngineCaches, completeTurn, lockTurn, type CompletionResult } from '../engine/sql.js';
+import { clearEngineCaches, completeTurn, lockTurn, storeLineups, type CompletionResult } from '../engine/sql.js';
 import { resetSeason } from '../engine/reset.js';
 import { seasonClubs } from '../engine/sync-routes.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
 import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { loadGameSettings } from '../game/settings-routes.js';
 import type { JobReport, JobRun } from '../jobs/runner.js';
-import { emptyDraft, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
+import { redisCounts, redisSince, type RedisCounts } from '../lib/redis.js';
+import { emptyDraft, SLOT_LAYOUT, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
 import { syncGameResults } from '../sync/game-results.js';
 import { syncGames } from '../sync/games.js';
 import { syncRosters } from '../sync/rosters.js';
 import { syncStats } from '../sync/stats.js';
-import { saveTeam } from '../userteams/save.js';
-import { buildContext, findOwnTeam, isSaved, savedDraft, teamSetup } from '../userteams/state.js';
+import { loadTeamState } from '../userteams/routes.js';
+import { saveTeam, storeDraft } from '../userteams/save.js';
+import {
+  clubsThatPlayed,
+  contextOf,
+  findOwnTeam,
+  isSaved,
+  lockedLineup,
+  roundInfo,
+  savedDraft,
+  setupOf,
+  startBudget,
+  userteamInclude,
+  type LockedLineup,
+  type RoundBase,
+} from '../userteams/state.js';
 import { checkRoundPrices, checkTurn } from './checks.js';
 import { createRandom, formFrom, initialTeam, swapTeam, tradeTeam, type Decision, type Form, type Random } from './decide.js';
 import { simulationAllowedHere } from './guard.js';
-import { heartbeat, markRunStarted, readProgress, saveProgress, startHeartbeat, type SimProgress } from './liveness.js';
-import { ensureManagers, passwordFilePath, type Managers } from './managers.js';
+import { heartbeat, markRunStarted, readProgress, saveProgress, saveSteps, startHeartbeat, type SimProgress } from './liveness.js';
+import { addLoadUsers, loadUsersFilePath } from './load-users.js';
+import { ensureManagers, LOAD_DOMAIN, passwordFilePath, withoutLoadUsers, type Managers } from './managers.js';
+import { runPeriod, type SimPeriod, type VisitWork } from './period.js';
 import {
   addDepartedPlayers,
   applyRoundSquads,
@@ -55,6 +73,52 @@ export interface SimRoundReport {
   leader: string | null;
 }
 
+/** The parts of a step that are timed on their own. */
+type StepPart = 'moves' | 'decisions' | 'lock' | 'evaluation' | 'checks';
+
+/**
+ * The saves of a step to Live games: bursts of `atOnce` teams saving at the same moment, as managers do just before a
+ * lock (Chris, 2026-12-27). Times in milliseconds, each save's from the start of its burst, as its manager waits.
+ */
+export interface SimSaves {
+  atOnce: number;
+  /** Teams that had something to save. */
+  count: number;
+  /** All bursts together, without the second tries. */
+  total: number;
+  /** The middle wait: half of the saves took less. */
+  typical: number;
+  slowest: number;
+  /** Failed in their burst, and again on the second try, alone. */
+  failed: number;
+  failedAgain: number;
+}
+
+/**
+ * One step of a run with pauses and how long it took (Chris, 2026-12-27), in milliseconds. `lock` and `evaluation` are the
+ * app's own work; `moves` is the simulated teams' part: their `decisions`, then the app's save code (`saves`); `checks` is
+ * the simulation's recount. The total also holds the rest (live scores, opening the next mode). The saves come either in
+ * bursts (`saves`) or spread over a time for teams (`period`, part of `moves` too).
+ */
+export interface SimStep extends Partial<Record<StepPart, number>> {
+  /** To Live games, to Check results, evaluated, opened (after a step that died), or users added. */
+  kind: 'LIVE' | 'CHECK' | 'EVALUATE' | 'OPEN' | 'USERS';
+  round: number;
+  turn: number;
+  /** Active teams at its end. */
+  teams: number;
+  total: number;
+  /** Simulated teams that decided in it. */
+  movedTeams?: number;
+  saves?: SimSaves;
+  period?: SimPeriod;
+  /** What the whole server asked of Redis meanwhile (missing without Redis). */
+  redis?: RedisCounts;
+  /** USERS: how many were added, and their teams. */
+  users?: number;
+  newTeams?: number;
+}
+
 export interface SimReport {
   rounds: SimRoundReport[];
   endedAt: { round: number; turn: number; status: string };
@@ -64,8 +128,14 @@ export interface SimReport {
   unpriced: string[];
   departedAdded: string[];
   warnings: string[];
+  /** The managers' emails, without the users added during the run. */
   users: string[];
   passwordFile: string;
+  /** Users added during the run (or an earlier one), and the file with their passwords. */
+  loadUsers: number;
+  loadUsersFile: string;
+  /** How long each step took (empty for a run without pauses). */
+  steps: SimStep[];
   seed: number;
   /** Teams left to their owner: emptied by the reset, never played by the simulation. */
   manual: string[];
@@ -78,6 +148,15 @@ interface StepOptions {
   signal?: AbortSignal;
   /** False once the run's job was marked failed: the run stops and leaves the originals alone (another run may own them). */
   stillOurs?: () => Promise<boolean>;
+}
+
+interface ContinueOptions extends StepOptions {
+  /** How many simulated teams save at the same moment on the way to Live games (default 1: one after another). */
+  atOnce?: number;
+  /** Instead: the minutes in which they open their teams, make their changes and save, each at a time of its own. */
+  minutes?: number;
+  /** Users who join first, with one or two teams each: only while they can (usersCanJoin). */
+  newUsers?: number;
 }
 
 export interface SimOptions extends StepOptions {
@@ -147,7 +226,10 @@ export const simulationJob = (db: Db, api: EuroleagueApi, options: Omit<SimOptio
   return asJob(db, options, (step) => runSimulation(db, api, { ...step, seed, sync, manual, pauses, restart }));
 };
 /** The next step of a paused run. */
-export const continueJob = (db: Db, hooks: JobHooks = {}): JobRun => asJob(db, hooks, (step) => continueSimulation(db, step));
+export const continueJob = (db: Db, options: JobHooks & Omit<ContinueOptions, keyof StepOptions> = {}): JobRun =>
+  asJob(db, options, (step) => continueSimulation(db, { ...step, atOnce: options.atOnce, minutes: options.minutes, newUsers: options.newUsers }));
+/** New users for a paused run in Trades open. */
+export const addUsersJob = (db: Db, count: number, hooks: JobHooks = {}): JobRun => asJob(db, hooks, (step) => addUsers(db, count, step));
 /** The end of a paused run. */
 export const endJob = (db: Db, hooks: JobHooks = {}): JobRun => asJob(db, hooks, (step) => endSimulation(db, step));
 
@@ -165,6 +247,38 @@ interface Play {
   departed: string[];
   rounds: SimRoundReport[];
   warnings: string[];
+  steps: SimStep[];
+  /** What the step being played has timed so far. */
+  timing: Pick<SimStep, StepPart | 'movedTeams' | 'saves' | 'period'>;
+  /** Teams saving at the same moment (default 1), unless they get `period` minutes. */
+  atOnce?: number;
+  period?: number;
+  /** The minutes of the last period, for the next one. */
+  minutes?: number;
+  /** When this Turn's moves started: teams saved since then have moved (a step that died halfway). */
+  movesStartedAt?: string;
+}
+
+/** Runs a part of a step and adds its time to the step's. */
+async function timed<T>(play: Pick<Play, 'timing'>, part: StepPart, work: () => Promise<T>): Promise<T> {
+  const from = performance.now();
+  try {
+    return await work();
+  } finally {
+    play.timing[part] = Math.round((play.timing[part] ?? 0) + performance.now() - from);
+  }
+}
+
+/** Where a step begins: the time, and the commands sent to Redis so far. */
+const beginStep = () => ({ at: performance.now(), redis: redisCounts() });
+
+/** Adds the finished step, begun at `from`, to the run's times. */
+async function recordStep(play: Play, from: ReturnType<typeof beginStep>, step: Pick<SimStep, 'kind' | 'round' | 'turn' | 'users' | 'newTeams'>): Promise<void> {
+  const total = Math.round(performance.now() - from.at);
+  const redis = redisSince(from.redis);
+  const teams = await play.db.userteam.count({ where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: play.season } });
+  play.steps.push({ ...step, teams, total, ...play.timing, ...(redis && { redis }) });
+  await saveSteps(play.db, play.steps);
 }
 
 const warn = (play: Pick<Play, 'warnings'>, message: string) => {
@@ -268,6 +382,8 @@ export async function runSimulation(db: Db, api: EuroleagueApi, options: SimOpti
       departed: departed.added,
       rounds: [],
       warnings,
+      steps: [],
+      timing: {},
     };
 
     if (options.pauses) {
@@ -313,23 +429,32 @@ const NOTHING_PAUSED = 'No simulation is paused: start one first.';
  * every team is locked and Live games show. Live games go to Check results; Check results are evaluated (scores,
  * rankings, after a Round's last Turn prices) and the next mode opens. Teams never change while the game is locked.
  * Where the real game stands the run ends as a straight one does. A step that failed or died is picked up where the
- * game is: nothing is put back, so the run can still be continued or ended.
+ * game is: nothing is put back, so the run can still be continued or ended. With `newUsers` those join first, as a
+ * step of their own in the times.
  */
-export async function continueSimulation(db: Db, options: StepOptions): Promise<SimReport> {
+export async function continueSimulation(db: Db, options: ContinueOptions): Promise<SimReport> {
   const settings = await loadSettings(db);
   const season = settings.seasonCode;
   const saved = await readProgress(db);
   if (!saved) throw new Error(NOTHING_PAUSED);
+  if (options.newUsers !== undefined && !usersCanJoin(saved, await currentGame(db))) throw new Error(USERS_CLOSED);
+  let from = beginStep();
   await markRunStarted(db);
   const stopHeartbeat = startHeartbeat(db);
   try {
     const step = stepper(db, options);
-    const { phase, turnId, seed, manual, managers, departed, rounds, warnings, pricesBefore } = saved;
-    const play: Play = { db, season, maxPerClub: settings.maxPerClub, seed, ...(await loadTurns(db, season)), manual, managers, departed, rounds, warnings };
+    const managers = withoutLoadUsers(saved.managers);
+    const { phase, turnId, seed, manual, departed, rounds, warnings, pricesBefore, steps = [] } = saved;
+    const play: Play = { db, season, maxPerClub: settings.maxPerClub, seed, ...(await loadTurns(db, season)), manual, managers, departed, rounds, warnings, steps, timing: {}, atOnce: options.atOnce, period: options.minutes, minutes: options.minutes ?? saved.minutes, movesStartedAt: saved.movesStartedAt };
     const index = play.turns.findIndex((t) => t.id === turnId);
     const turn = play.turns[index];
     if (!turn) throw new Error('The Rounds and Turns were built again since the simulation paused. End it and start again from Round 1.');
 
+    if (options.newUsers !== undefined) {
+      await joinUsers(play, turn.roundNumber, turn.number, options.newUsers, step, 15);
+      from = beginStep();
+    }
+    const record = (kind: SimStep['kind']) => recordStep(play, from, { kind, round: turn.roundNumber, turn: turn.number });
     let next = index;
     if (phase === 'OPEN') {
       const label = labelOf(turn);
@@ -343,19 +468,82 @@ export async function continueSimulation(db: Db, options: StepOptions): Promise<
           throw new Error(`The simulation paused at ${label}, but the game is elsewhere now. End it and start again from Round 1.`);
         }
         if (now.status !== 'CHECK_LIVE_SCORES') {
-          if (now.status === 'GAME_LOCKED') await toCheckResults(play, index, step);
-          else await toLiveGames(play, index, step, saved.moved === true);
+          const ending = now.status === 'GAME_LOCKED';
+          if (ending) await toCheckResults(play, index, step);
+          else await toLiveGames(play, index, step, saved.moved === true, options.report);
+          await record(ending ? 'CHECK' : 'LIVE');
           return await reportOf(play, true, options.report);
         }
         await evaluateTurn(play, index, step);
       }
-      if (index === play.turns.length - 1) return await finish(play, options.report);
+      if (index === play.turns.length - 1) {
+        await record('EVALUATE');
+        return await finish(play, options.report);
+      }
       next = index + 1;
+      play.movesStartedAt = undefined; // that was the Turn before
       await saveProgress(db, progressOf(play, next, 'MOVES'));
       await step(80, `${label} completed.`);
     }
-    if (await openForOwner(play, next, step)) return await reportOf(play, true, options.report);
-    return await finish(play, options.report);
+    const waits = await openForOwner(play, next, step);
+    await record(phase === 'OPEN' ? 'EVALUATE' : 'OPEN');
+    return waits ? await reportOf(play, true, options.report) : await finish(play, options.report);
+  } finally {
+    stopHeartbeat();
+  }
+}
+
+/** Users can join a paused run while trades are open and the simulated teams haven't moved yet (teams are created only then). */
+export const usersCanJoin = (saved: Pick<SimProgress, 'phase' | 'moved' | 'turnId'>, game: { status: string; currentTurnId: number | null } | null): boolean =>
+  saved.phase === 'OPEN' && !saved.moved && game?.status === 'TRADES_OPEN' && game.currentTurnId === saved.turnId;
+export const USERS_CLOSED = 'Users can be added while the simulation waits in Trades open, before you continue.';
+
+/**
+ * `count` new users with one or two teams each (Chris, 2026-12-27: more data every Round), recorded as a step with its
+ * own time. One that stops halfway keeps, and records, those already made. `upTo` is its part of the job's progress.
+ */
+async function joinUsers(play: Play, round: number, turn: number, count: number, step: JobReport, upTo: number): Promise<void> {
+  const from = beginStep();
+  let users = 0;
+  let newTeams = 0;
+  const record = () => recordStep(play, from, { kind: 'USERS', round, turn, users, newTeams });
+  const tell = () => step(Math.floor((upTo * users) / count), `Adding users: ${users}/${count}`);
+  try {
+    await tell();
+    await addLoadUsers(play.db, count, async (more, teams) => {
+      users += more;
+      newTeams += teams;
+      await tell();
+    });
+  } catch (err) {
+    if (users > 0 && !(err instanceof RunTakenOver)) await record().catch(() => undefined);
+    throw err;
+  }
+  await record();
+}
+
+/** Adds users to a paused run without continuing it. They pick their players with the other simulated teams on the next Continue. */
+export async function addUsers(db: Db, count: number, options: StepOptions): Promise<SimReport> {
+  const settings = await loadSettings(db);
+  const saved = await readProgress(db);
+  if (!saved) throw new Error(NOTHING_PAUSED);
+  if (!usersCanJoin(saved, await currentGame(db))) throw new Error(USERS_CLOSED);
+  await markRunStarted(db);
+  const stopHeartbeat = startHeartbeat(db);
+  const play: Play = {
+    ...saved,
+    managers: withoutLoadUsers(saved.managers),
+    db,
+    season: settings.seasonCode,
+    maxPerClub: settings.maxPerClub,
+    turns: [],
+    playable: 0,
+    steps: saved.steps ?? [],
+    timing: {},
+  };
+  try {
+    await joinUsers(play, saved.round, saved.turn, count, stepper(db, options), 95);
+    return await reportOf(play, true, options.report);
   } finally {
     stopHeartbeat();
   }
@@ -367,7 +555,7 @@ export async function endSimulation(db: Db, options: StepOptions): Promise<SimRe
   const saved = await readProgress(db);
   if (!saved) throw new Error(NOTHING_PAUSED);
   await options.report(50, 'Putting the original times, clubs and coaches back…');
-  return finish({ ...saved, db, season: settings.seasonCode, maxPerClub: settings.maxPerClub, turns: [], playable: 0 }, options.report);
+  return finish({ ...saved, managers: withoutLoadUsers(saved.managers), db, season: settings.seasonCode, maxPerClub: settings.maxPerClub, turns: [], playable: 0, steps: saved.steps ?? [], timing: {} }, options.report);
 }
 
 /**
@@ -393,8 +581,8 @@ const turnRandom = (play: Play, index: number) => createRandom(play.seed * 1000 
 
 function progressOf(play: Play, index: number, phase: SimProgress['phase'], pricesBefore: SimProgress['pricesBefore'] = null): SimProgress {
   const turn = play.turns[index]!;
-  const { seed, manual, managers, departed, rounds, warnings } = play;
-  return { phase, turnId: turn.id, round: turn.roundNumber, turn: turn.number, seed, manual, managers: managers!, departed, rounds, warnings, pricesBefore };
+  const { seed, manual, managers, departed, rounds, warnings, steps, minutes } = play;
+  return { phase, turnId: turn.id, round: turn.roundNumber, turn: turn.number, seed, manual, managers: managers!, departed, rounds, warnings, pricesBefore, steps, minutes };
 }
 
 // ---------------------------------------------------------------------------
@@ -434,14 +622,14 @@ async function openPhase(play: Play, index: number, rand: Random, openHours: num
   play.managers ??= await ensureManagers(db, season, rand);
 }
 
-/** Every simulated team decides and saves in the open Turn, as a player would. */
-async function moveTeams(play: Play, index: number, rand: Random): Promise<void> {
+/** Every simulated team decides and saves in the open Turn, as a player would. `tell` hears how far they are. */
+async function moveTeams(play: Play, index: number, rand: Random, tell?: TellMoves): Promise<void> {
   const { db, season } = play;
   const turn = play.turns[index]!;
   const rr = roundReport(play, turn.roundNumber);
   const current = await currentGame(db);
   if (!current || !play.managers) throw new Error(`${labelOf(turn)} is not open.`);
-  await makeMoves(play, current.status as TeamStatus, turn, play.managers, rand, rr);
+  play.timing.movedTeams = await timed(play, 'moves', () => makeMoves(play, current.status as TeamStatus, turn, rand, rr, tell));
   if (isFirstOfRound(play, index)) rr.overClubLimit = await teamsOverClubLimit(db, season, play.maxPerClub);
 }
 
@@ -467,27 +655,65 @@ async function playGames(play: Play, index: number): Promise<CompletionResult> {
   return outcome;
 }
 
+/** Milliseconds as "1:05". */
+const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor((ms % 60_000) / 1000)).padStart(2, '0')}`;
+
+/** The simulated teams without 11 players that should have them by the lock (all, while trades are open): how many, and three names. */
+async function incompleteTeams(play: Play): Promise<{ count: number; names: string[] }> {
+  const game = await currentGame(play.db);
+  const rows = await play.db.$queryRaw<{ name: string; n: number }[]>`
+    SELECT u.name, (count(*) OVER ())::int AS n
+      FROM userteams u JOIN users o ON o.id = u.user_id
+     WHERE u.competition = ${DEFAULT_COMPETITION} AND u.season_code = ${play.season} AND u.deactivated_at IS NULL
+       AND (u.user_id = ANY(${play.managers?.users ?? []}::int[]) OR o.email LIKE ${`%${LOAD_DOMAIN}`})
+       AND u.id <> ALL(${play.manual.map((t) => t.id)}::int[])
+       AND (u.first_saved_at IS NOT NULL OR ${game?.status === 'TRADES_OPEN'}::boolean)
+       AND (SELECT count(*) FROM userteam_slots s WHERE s.userteam_id = u.id) <> ${SLOT_LAYOUT.length}::int
+     ORDER BY u.id LIMIT 3`;
+  return { count: rows[0]?.n ?? 0, names: rows.map((r) => r.name) };
+}
+
 /**
  * A paused run's move to Live games: the simulated teams' moves (while the Turn is open, or no team could be saved),
  * the box scores as live scores, then the lock. In this order a step that dies in between leaves the Turn open. The
- * next one repeats the last two safely, and skips the moves once they were all made (`moved`).
+ * next one repeats the last two safely, and skips the moves once they were all made (`moved`) or, one by one, those of the
+ * teams already saved (`movesStartedAt`). After a time for teams, every simulated team must be complete before the lock.
  */
-async function toLiveGames(play: Play, index: number, step: JobReport, moved: boolean): Promise<void> {
+async function toLiveGames(play: Play, index: number, step: JobReport, moved: boolean, report: JobReport): Promise<void> {
   const turn = play.turns[index]!;
   if (!moved) {
     await step(20, `${labelOf(turn)}: the other teams are making their moves…`);
-    await moveTeams(play, index, turnRandom(play, index));
+    // Kept from a step that died halfway: the teams it had saved don't move again.
+    play.movesStartedAt ??= new Date().toISOString();
+    const started = () => saveProgress(play.db, { ...progressOf(play, index, 'OPEN'), movesStartedAt: play.movesStartedAt });
+    await started();
+    // Only the message moves on: a stop still waits for the lock, so the teams never move halfway.
+    await moveTeams(play, index, turnRandom(play, index), (part, done, total, leftMs) =>
+      report(
+        (part === 'decided' ? 20 : 45) + Math.floor((25 * done) / total),
+        `${labelOf(turn)}: ${leftMs === undefined ? '' : leftMs > 0 ? `${clock(leftMs)} left, ` : 'time is up, '}${done} of ${total} teams ${part}`,
+      ),
+    );
+    if (play.period !== undefined) {
+      const incomplete = await incompleteTeams(play);
+      if (incomplete.count > 0) {
+        await started(); // with this step's warnings
+        throw new Error(`${labelOf(turn)}: not locked, ${incomplete.count} of the simulated teams have no complete team (${incomplete.names.join(', ')}…). Continue gives them another try.`);
+      }
+    }
     await saveProgress(play.db, { ...progressOf(play, index, 'OPEN'), moved: true });
   }
   await step(70, `${labelOf(turn)}: locking the teams…`);
   await showLiveGames(play.db, turn.id);
-  await lockTurn(play.db, turn.id);
+  await timed(play, 'lock', () => lockTurn(play.db, turn.id));
   await clearEngineCaches();
 }
 
 /** A paused run's move to Check results: the games are over. */
 async function toCheckResults(play: Play, index: number, step: JobReport): Promise<void> {
   const turn = play.turns[index]!;
+  // Nothing to do, unless the step that locked the Turn died while it stored the lineups.
+  await storeLineups(play.db, turn.id);
   await step(20, `${labelOf(turn)}: ending the games…`);
   await endLiveGames(play.db, turn.id);
   await openCheckResults(play.db, turn.id);
@@ -500,7 +726,7 @@ async function evaluateTurn(play: Play, index: number, step: JobReport): Promise
   await step(20, `${labelOf(turn)}: evaluating players and teams…`);
   const pricesBefore = await pricesToCheck(play, index);
   if (pricesBefore) await saveProgress(play.db, progressOf(play, index, 'OPEN', [...pricesBefore]));
-  await completeTurn(play.db, turn.id);
+  await timed(play, 'evaluation', () => completeTurn(play.db, turn.id));
   await checkCompleted(play, index, pricesBefore);
 }
 
@@ -514,8 +740,10 @@ async function openCheckResults(db: Db, turnId: number): Promise<void> {
 /** Every price before a Round's last Turn is completed; null for its other Turns (prices don't change there). */
 const pricesToCheck = async (play: Play, index: number) => (isLastOfRound(play, index) ? priceSnapshot(play.db, play.season) : null);
 
+const checkCompleted = (play: Play, index: number, pricesBefore: Map<number, number | null> | null) => timed(play, 'checks', () => recount(play, index, pricesBefore));
+
 /** Recounts a completed Turn's scores and, after a Round's last Turn, its prices, into the Round's line. */
-async function checkCompleted(play: Play, index: number, pricesBefore: Map<number, number | null> | null): Promise<void> {
+async function recount(play: Play, index: number, pricesBefore: Map<number, number | null> | null): Promise<void> {
   const { db } = play;
   const turn = play.turns[index]!;
   const rr = roundReport(play, turn.roundNumber);
@@ -554,6 +782,7 @@ async function reportOf(play: Play, paused: boolean, report: JobReport): Promise
     orderBy: { playerCode: 'asc' },
     select: { playerCode: true, elgPlayer: { select: { name: true } } },
   });
+  const loadUsers = await db.user.count({ where: { email: { endsWith: LOAD_DOMAIN } } });
   const endedAt = { round: end?.currentRound?.number ?? 0, turn: end?.currentTurn?.number ?? 0, status: end?.status ?? 'UNKNOWN' };
   await report(100, paused ? `Paused at Round ${endedAt.round} Turn ${endedAt.turn}.` : 'Done.');
   return {
@@ -565,50 +794,231 @@ async function reportOf(play: Play, paused: boolean, report: JobReport): Promise
     warnings: play.warnings,
     users: play.managers?.emails ?? [],
     passwordFile: play.managers?.passwordFile ?? passwordFilePath(),
+    loadUsers,
+    loadUsersFile: loadUsersFilePath(),
+    steps: play.steps,
     seed: play.seed,
     manual: play.manual.map((t) => t.name),
   };
 }
 
-/** Every manager's team, except the ones their owner plays: decide with the shared rules, then save through the app's save code. */
-async function makeMoves(play: Play, status: TeamStatus, turn: TurnRow, managers: Pick<Managers, 'users'>, rand: Random, rr: SimRoundReport): Promise<void> {
+/** Every manager's team, except the ones their owner plays: decide with the shared rules, then save through the app's save code. Returns how many. */
+async function makeMoves(
+  play: Play,
+  status: TeamStatus,
+  turn: TurnRow,
+  rand: Random,
+  rr: SimRoundReport,
+  tell?: TellMoves,
+): Promise<number> {
   const { db, season } = play;
   const rows = await db.player.findMany({
     where: { competition: DEFAULT_COMPETITION, seasonCode: season },
     select: { id: true, position: true, teamCode: true, price: true, active: true },
   });
-  const market: TeamPlayer[] = rows.map((p) => ({ id: p.id, position: p.position, teamCode: p.teamCode, price: p.price === null ? null : Number(p.price), active: p.active }));
-  const byId = new Map(market.map((p) => [p.id, p]));
-  const form = await loadForm(db, season, market);
+  const players: TeamPlayer[] = rows.map((p) => ({ id: p.id, position: p.position, teamCode: p.teamCode, price: p.price === null ? null : Number(p.price), active: p.active }));
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const form = await loadForm(db, season, players);
+  // In the order each manager looks at them, so that sorting them again costs next to nothing.
+  const market = [...players].sort((a, b) => (form.get(b.id) ?? 0) - (form.get(a.id) ?? 0));
   const soFar = status === 'TRADES_OPEN' ? new Map<number, number>() : await loadRoundPoints(db, turn.roundId);
-  const teams = await db.userteam.findMany({
-    where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: season, userId: { in: managers.users }, id: { notIn: play.manual.map((t) => t.id) } },
-    orderBy: { id: 'asc' },
-    select: { id: true, userId: true, name: true },
+
+  // What the app reads for one team at a time is read here once for all, or for a batch of teams.
+  const settings = await loadGameSettings();
+  const [round, joinBudget, playedClubs] = await Promise.all([roundInfo(turn.roundId), startBudget(settings), clubsThatPlayed(turn.roundId)]);
+  const since = play.movesStartedAt === undefined ? null : new Date(play.movesStartedAt);
+  const where = { AND: [simulatedTeams(play), since ? { OR: [{ firstSavedAt: null }, { updatedAt: { lt: since } }] } : {}] };
+  const total = await db.userteam.count({ where });
+
+  // Every team decides first, then they save: so the saves can come at the same moment and are timed on their own.
+  const toSave: Move[] = [];
+  /** Those with nothing to change: in a time for teams they still open their page. */
+  const looking: Pick<Move, 'id' | 'userId'>[] = [];
+  await timed(play, 'decisions', async () => {
+    let decided = 0;
+    for (let last = 0; ; ) {
+      // In the order of their ids, so a seed gives the same decisions every time.
+      const batch = await db.userteam.findMany({ where: { AND: [where, { id: { gt: last } }] }, orderBy: { id: 'asc' }, take: DECIDE_BATCH, include: userteamInclude });
+      if (batch.length === 0) break;
+      last = batch.at(-1)!.id;
+      const ids = batch.map((t) => t.id);
+      const [bases, locks] = await Promise.all([roundBases(db, turn.roundId, ids), status === 'SUBS_OPEN' ? lastLocks(db, turn.roundId, ids) : null]);
+      for (const team of batch) {
+        if (status !== 'TRADES_OPEN' && !isSaved(team)) continue; // a never-saved team waits for trades to open
+        const { id, userId, name } = team;
+        const setup = setupOf(team, settings, round, bases.get(id) ?? null, joinBudget);
+        const ctx = contextOf(team, setup, byId, playedClubs, locks ? (locks.get(id) ?? lockedLineup(null)) : undefined);
+        let decision: Decision;
+        if (!isSaved(team)) decision = initialTeam(emptyDraft(team.version), ctx, rand);
+        else if (status === 'TRADES_OPEN') decision = tradeTeam(savedDraft(team), ctx, form, market, rand);
+        else decision = swapTeam(savedDraft(team), ctx, form, rand, soFar);
+        rr.refusedMoves += decision.refused;
+        if (isSaved(team) && decision.moves === 0) {
+          looking.push({ id, userId }); // nothing changed: no save, as a player would
+          continue;
+        }
+        // A first team is filled in one move ("Random team"), but its manager picks the players and the coach one by one.
+        const changes = isSaved(team) ? decision.moves : decision.moves - 1 + SLOT_LAYOUT.length;
+        toSave.push({ id, userId, name, version: team.version, decision, changes });
+      }
+      decided += batch.length;
+      await tell?.('decided', decided, total);
+    }
   });
 
-  for (const { id, userId, name } of teams) {
-    const team = await findOwnTeam(userId, id);
-    if (status !== 'TRADES_OPEN' && !isSaved(team)) continue; // a never-saved team waits for trades to open
-    const setup = await teamSetup(team);
-    const { ctx } = await buildContext(team, setup, null);
-    const full: TeamContext = { ...ctx, players: byId };
-    let decision: Decision;
-    if (!isSaved(team)) decision = initialTeam(emptyDraft(team.version), full, rand);
-    else if (status === 'TRADES_OPEN') decision = tradeTeam(savedDraft(team), full, form, market, rand);
-    else decision = swapTeam(savedDraft(team), full, form, rand, soFar);
-    rr.refusedMoves += decision.refused;
-    if (isSaved(team) && decision.moves === 0) continue; // nothing changed: no save, as a player would
-    try {
-      await saveTeam(userId, team.id, { ...decision.draft, baseVersion: team.version });
-      rr.teamsSaved += 1;
-      rr.swaps += decision.swaps;
-      rr.trades += decision.trades;
-    } catch (err) {
-      rr.refusedSaves += 1;
-      warn(play, `${labelOf(turn)}, ${name}: save refused (${err instanceof Error ? err.message : String(err)}).`);
+  const save = async ({ id, userId, version, decision }: Move) => {
+    await saveTeam(userId, id, { ...decision.draft, baseVersion: version });
+    rr.teamsSaved += 1;
+    rr.swaps += decision.swaps;
+    rr.trades += decision.trades;
+  };
+  let refused: { item: Move; error: unknown }[];
+  if (play.period === undefined) {
+    const burst = await saveInBursts(toSave, play.atOnce ?? 1, save, (done) => tell?.('saved', done, toSave.length));
+    const { saves } = burst;
+    play.timing.saves = saves;
+    refused = burst.refused;
+    if (saves.failed > 0) {
+      warn(play, `${labelOf(turn)}: ${saves.failed} of ${saves.count} saves failed with ${saves.atOnce} at once, ${saves.failedAgain} of them also on the second try. First error: ${reasonOf(burst.firstError)}`);
+    }
+  } else {
+    const visits = [...toSave.map((move) => visitOf(move, () => save(move))), ...looking.map((team) => visitOf(team, null))];
+    const { period, firstError, refused: twice } = await runPeriod(visits, play.period, rand, (left, done) => tell?.('done', done, visits.length, left));
+    play.timing.period = period;
+    refused = twice.map(({ index, error }) => ({ item: toSave[index]!, error })); // only these save, and they come first
+    const failed = (['opens', 'changes', 'saves'] as const).filter((k) => period[k].failed > 0).map((k) => `${period[k].failed} of ${period[k].count} ${k}`);
+    if (failed.length > 0) {
+      warn(play, `${labelOf(turn)}: ${failed.join(', ')} failed in ${period.minutes} min for teams, ${period.failedAgain} saves also on the second try. First error: ${reasonOf(firstError)}`);
     }
   }
+  for (const { item, error } of refused) {
+    rr.refusedSaves += 1;
+    warn(play, `${labelOf(turn)}, ${item.name}: save refused (${reasonOf(error)}).`);
+  }
+  return total;
+}
+
+/** How many teams are read and decide together. */
+const DECIDE_BATCH = 500;
+
+/** Those teams' stored bases of the Round, by team. */
+async function roundBases(db: Db, roundId: number, ids: number[]): Promise<Map<number, RoundBase>> {
+  const rows = await db.userteamRound.findMany({ where: { roundId, userteamId: { in: ids } }, select: { userteamId: true, base: true } });
+  return new Map(rows.map((r) => [r.userteamId, r.base as unknown as RoundBase]));
+}
+
+/** Those teams' lineups at the Round's latest lock, by team. */
+async function lastLocks(db: Db, roundId: number, ids: number[]): Promise<Map<number, LockedLineup>> {
+  const rows = await db.userteamTurn.findMany({
+    where: { userteamId: { in: ids }, turn: { roundId, status: { in: ['LOCKED', 'COMPLETED'] } } },
+    orderBy: { turn: { number: 'asc' } }, // a later Turn's replaces an earlier one's
+    select: { userteamId: true, lineup: true },
+  });
+  return new Map(rows.map((r) => [r.userteamId, lockedLineup(r.lineup)]));
+}
+
+/** A team that decided to change something. */
+interface Move {
+  id: number;
+  userId: number;
+  name: string;
+  version: number;
+  decision: Decision;
+  /** How many changes its manager makes in a time for teams. */
+  changes: number;
+}
+
+/** The teams the simulation plays: its managers' and the added users', without those left to their owner. */
+const simulatedTeams = (play: Play) => ({
+  ...ACTIVE_TEAM,
+  competition: DEFAULT_COMPETITION,
+  seasonCode: play.season,
+  OR: [{ userId: { in: play.managers?.users ?? [] } }, { user: { email: { endsWith: LOAD_DOMAIN } } }],
+  id: { notIn: play.manual.map((t) => t.id) },
+});
+
+/**
+ * A manager's visit: what the team page asks of the server. It loads the team, stores the draft after every change, and
+ * Save answers with the team's new state. The draft stored is always the finished one: the work is the same, and the rules
+ * may not accept a half-made team.
+ */
+function visitOf(team: Pick<Move, 'id' | 'userId'> & Partial<Pick<Move, 'version' | 'decision' | 'changes'>>, save: (() => Promise<void>) | null): VisitWork {
+  const { id, userId, version, decision, changes = 0 } = team;
+  const open = async () => loadTeamState(userId, await findOwnTeam(userId, id));
+  return {
+    open,
+    changes,
+    change: async () => storeDraft(await findOwnTeam(userId, id), { ...decision!.draft, baseVersion: version! }),
+    save: save && (async () => {
+      await save();
+      await open().catch(() => undefined); // as in the app: the team is saved, even when its new state can't be read
+    }),
+  };
+}
+
+/** How often the teams' progress is reported. */
+const TELL_EVERY = 25;
+/** `done`, with the time left: teams that saved, or only looked, in a time for teams. */
+type TellMoves = (part: 'decided' | 'saved' | 'done', done: number, total: number, leftMs?: number) => Promise<void>;
+
+/** An error in one line: Prisma puts the reason last, after the code it came from. */
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).trim().split('\n').at(-1)!.trim();
+
+/**
+ * Saves the items in bursts of `atOnce` that start at the same moment. Those that failed are tried once more at the end,
+ * one after another, as a manager presses Save again; `refused` are the ones that failed there too.
+ */
+export async function saveInBursts<T>(
+  items: readonly T[],
+  atOnce: number,
+  save: (item: T) => Promise<void>,
+  tell?: (done: number) => Promise<void> | undefined,
+): Promise<{ saves: SimSaves; firstError: unknown; refused: { item: T; error: unknown }[] }> {
+  const waits: number[] = [];
+  const failed: { item: T; error: unknown }[] = [];
+  let total = 0;
+  let told = 0;
+  for (let done = 0; done < items.length; done += atOnce) {
+    if (done - told >= TELL_EVERY) {
+      told = done;
+      await tell?.(done);
+    }
+    const from = performance.now();
+    await Promise.all(
+      items.slice(done, done + atOnce).map(async (item) => {
+        try {
+          await save(item);
+        } catch (error) {
+          failed.push({ item, error });
+        }
+        waits.push(performance.now() - from);
+      }),
+    );
+    total += performance.now() - from;
+  }
+  const refused: { item: T; error: unknown }[] = [];
+  for (const { item } of failed) {
+    try {
+      await save(item);
+    } catch (error) {
+      refused.push({ item, error });
+    }
+  }
+  waits.sort((a, b) => a - b);
+  const ms = (n: number | undefined) => Math.round(n ?? 0);
+  return {
+    saves: {
+      atOnce,
+      count: items.length,
+      total: ms(total),
+      typical: ms(waits[Math.floor((waits.length - 1) / 2)]),
+      slowest: ms(waits.at(-1)),
+      failed: failed.length,
+      failedAgain: refused.length,
+    },
+    firstError: failed[0]?.error,
+    refused,
+  };
 }
 
 /** The form (formOf) from the last completed Round: its scores and the players who did not play in it. */

@@ -36,7 +36,7 @@ const USER = { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'US
 const LIST: UserteamList = {
   items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 103.4, saved: true, seasonScore: 1284.5, globalRank: 61594, roundScore: 96.4, roundRank: 4212, latestRound: { number: 16, points: 96.4, rank: 4212, live: false, final: false } }],
   maxTeams: 2,
-  newTeamBudget: 100,
+  totalTeams: 155618, newTeamBudget: 100,
   roundsPlayed: 0,
   joiningRound: null,
   budget: 100,
@@ -312,7 +312,7 @@ describe('home while the final scores are checked', () => {
     expect(scores.textContent).toMatch(/^R16(?! so far)/);
     expect(scores.textContent).toContain('96.4');
     expect(scores.textContent).toContain('1,284.5');
-    expect(scores.textContent).toContain('61,594');
+    expect(scores.textContent).toContain('61,594 / 155,618');
     // Team creation waits for trades to open.
     await user.click(screen.getByRole('button', { name: /Create team/ }));
     expect(screen.getByRole('dialog', { name: 'Team creation is closed' })).toBeTruthy();

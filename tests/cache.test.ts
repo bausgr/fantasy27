@@ -2,7 +2,7 @@
 // errors. Redis is a fake: redisCommand answers GET/SET/DEL/SCAN from a Map and records every command.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { cached, clearMemoryCache, invalidate, kv, L1_LONG_SECONDS, L1_MAX_ENTRIES, L1_SHORT_SECONDS } from '../src/lib/cache.js';
+import { cached, clearMemoryCache, invalidate, kv, L1_LONG_SECONDS, L1_MAX_ENTRIES, L1_SHORT_SECONDS, shared, SHARED_SECONDS } from '../src/lib/cache.js';
 
 const fake = vi.hoisted(() => ({ store: new Map<string, string>(), calls: [] as string[][] }));
 vi.mock('../src/lib/redis.js', async (importOriginal) => ({
@@ -21,6 +21,35 @@ vi.mock('../src/lib/redis.js', async (importOriginal) => ({
   }),
 }));
 import { AppError, Conflict, NotFound, parseOrThrow, Validation } from '../src/lib/errors.js';
+
+describe('shared', () => {
+  beforeEach(() => clearMemoryCache());
+  afterEach(() => vi.useRealTimers());
+
+  it('gives everyone the same object from one load, for a few seconds', async () => {
+    vi.useFakeTimers();
+    const load = vi.fn(async () => ({ n: 1 }));
+    const [a, b] = await Promise.all([shared('market:players', load), shared('market:players', load)]);
+    expect(a).toBe(b);
+    vi.advanceTimersByTime(SHARED_SECONDS * 1000 - 1);
+    expect(await shared('market:players', load)).toBe(a);
+    expect(load).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(await shared('market:players', load)).not.toBe(a);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads again after an invalidation of its prefix, and after a failure', async () => {
+    await shared('market:players', async () => 1);
+    await invalidate('public:');
+    expect(await shared('market:players', async () => 2)).toBe(1);
+    await invalidate('market:');
+    expect(await shared('market:players', async () => 3)).toBe(3);
+    await invalidate('market:');
+    await expect(shared('market:players', () => Promise.reject(new Error('database blip')))).rejects.toThrow('database blip');
+    expect(await shared('market:players', async () => 4)).toBe(4);
+  });
+});
 
 describe('cache', () => {
   beforeEach(() => {
@@ -160,6 +189,35 @@ describe('cache: in-process L1 in front of Redis', () => {
     expect(await cached('public:home', 60, load)).toBe(1);
     await invalidate('public:');
     expect(await cached('public:home', 60, load)).toBe(2);
+  });
+
+  it('runs one load for requests that miss at the same moment, and gives each a copy of its own', async () => {
+    const load = vi.fn(async () => ({ list: [1] }));
+    const [a, b, c] = await Promise.all([cached('settings:E', 60, load), cached('settings:E', 60, load), cached('settings:E', 60, load)]);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(gets()).toBe(1);
+    a!.list.push(2);
+    expect([b, c]).toEqual([{ list: [1] }, { list: [1] }]);
+  });
+
+  it('shares a failed load\'s error, then loads again', async () => {
+    const load = vi.fn(async (): Promise<number> => Promise.reject(new Error('database blip')));
+    const both = await Promise.allSettled([cached('public:x', 60, load), cached('public:x', 60, load)]);
+    expect(both.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(await cached('public:x', 60, async () => 5)).toBe(5);
+  });
+
+  it('does not keep what a load read before an invalidation', async () => {
+    let finish!: (value: string) => void;
+    const old = cached('public:x', 60, () => new Promise<string>((resolve) => (finish = resolve)));
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    await invalidate('public:');
+    const fresh = cached('public:x', 60, async () => 'new');
+    expect(await fresh).toBe('new');
+    finish('old');
+    expect(await old).toBe('old');
+    expect(await cached('public:x', 60, async () => 'newer')).toBe('new');
   });
 
   it('never puts drafts (kv) in L1', async () => {

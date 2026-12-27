@@ -266,10 +266,31 @@ beforeEach(() => {
   lockedSettings = null;
   marketAverages = [];
   hotRows = [];
-  db.$queryRaw = vi.fn(async (sql: TemplateStringsArray) => {
+  db.$queryRaw = vi.fn(async (sql: TemplateStringsArray, ...values: unknown[]) => {
     if (sql.join('?').includes('FOR SHARE')) {
       const row = lockedSettings ?? settings;
       const lockAt = (row.currentTurn as { lockAt?: Date | null } | null)?.lockAt;
+      const lockReached = !!lockAt && lockAt.getTime() <= Date.now();
+      // The save (writeTeam in save.ts); the real statement runs in tests-db/team-save.test.ts.
+      if (sql.join('?').includes('UPDATE userteams')) {
+        const after = (text: string) => values[sql.findIndex((part) => part.trimEnd().endsWith(text))];
+        const open = !lockReached && row.status === after('AND status =') && row.currentRoundId === after('AND current_round_id =') && row.currentTurnId === after('IS NOT DISTINCT FROM');
+        const t = teams.get(after('u.id =') as number);
+        if (!open || !t || t.userId !== after('u.user_id =') || t.version !== after('u.version =') || t.deactivatedAt !== null) return [{ open, saved: false }];
+        const json = values.filter((v): v is string => typeof v === 'string' && /^[[{]/.test(v)).map((v) => JSON.parse(v) as unknown);
+        const roundKey = `${t.id}:${row.currentRoundId as number}`;
+        const tradesUsed = values[sql.findIndex((part) => part.startsWith('::jsonb, '))];
+        roundRows.set(roundKey, { base: json.find((v) => !Array.isArray(v)), ...roundRows.get(roundKey), tradesUsed });
+        Object.assign(t, {
+          version: t.version + 1,
+          bank: new Prisma.Decimal(after('bank =') as string),
+          formation: after('formation ='),
+          captainPlayerId: after('captain_player_id ='),
+          slots: (json.find(Array.isArray) as object[]).map((s) => ({ userteamId: t.id, ...s })),
+          ...(after('first_saved_at = CASE WHEN') === true && { firstSavedAt: new Date(), joinedRoundId: row.currentRoundId, budget: new Prisma.Decimal(values[sql.findIndex((part) => part.startsWith('::numeric ELSE u.budget')) - 1] as string) }),
+        });
+        return [{ open: true, saved: true }];
+      }
       return [{ status: row.status, current_round_id: row.currentRoundId, current_turn_id: row.currentTurnId, lock_reached: !!lockAt && lockAt.getTime() <= Date.now() }];
     }
     if (sql.join('?').includes('players_statistics')) return hotRows;
@@ -322,6 +343,15 @@ describe('POST /api/userteams', () => {
     expect(t).toMatchObject({ name: 'Galis Fans', nameKey: 'galis fans', favouriteTeamCode: 'AAA', userId: ME.id, teamNumber: 1 });
     expect(Number(t.budget)).toBe(104.5); // 100 + 0.3 × 15 Rounds before Round 16
     expect(Number(t.bank)).toBe(104.5);
+  });
+
+  it('lists my teams with the number of all active teams', async () => {
+    newTeam();
+    newTeam({ userId: OTHER.id });
+    newTeam({ userId: OTHER.id, teamNumber: 2, deactivatedAt: new Date() });
+    const list = await json<{ items: unknown[]; totalTeams: number }>(await call('GET', '/api/userteams', undefined, 'me'));
+    expect(list.items).toHaveLength(1);
+    expect(list.totalTeams).toBe(2);
   });
 
   it('allows 2 teams per user, then answers 409', async () => {
@@ -654,6 +684,26 @@ describe('POST /api/userteams/:id/save', () => {
     expect(Number(teams.get(t.id)!.bank)).toBe(10); // charged at 10
   });
 
+  it('reads the prices again for a save, whatever the shared copy says', async () => {
+    const t = savedTeam({ bank: D(0) });
+    const buy5 = { ...fullDraft(1), slots: fullDraft(1).slots.map((s) => (s.slot === 4 ? { ...s, playerId: 5 } : s)) };
+    // Sell 4 (7), buy 5 (6): the page and the draft say 1 left.
+    const draft = await call('PUT', `/api/userteams/${t.id}/draft`, buy5, 'me');
+    expect(await json(draft)).toMatchObject({ evaluation: { bank: 1 } });
+    prices.set(5, 7.5); // changed by another server: this one's copy still says 6
+    expect(await json(await call('PUT', `/api/userteams/${t.id}/draft`, buy5, 'me'))).toMatchObject({ evaluation: { bank: 1 } });
+    const res = await call('POST', `/api/userteams/${t.id}/save`, buy5, 'me');
+    expect((await json<{ rules: { code: string }[] }>(res)).rules.map((r) => r.code)).toContain('BANK');
+    expect(teams.get(t.id)!.version).toBe(1);
+  });
+
+  it('reads the season\'s players once for many openings and changes', async () => {
+    const t = savedTeam();
+    await Promise.all(Array.from({ length: 5 }, () => call('GET', `/api/userteams/${t.id}`, undefined, 'me')));
+    await call('PUT', `/api/userteams/${t.id}/draft`, { ...fullDraft(1), captainPlayerId: 2 }, 'me');
+    expect(m('player').findMany).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses an incomplete team', async () => {
     const t = newTeam();
     const d = { ...fullDraft(), captainPlayerId: null };
@@ -664,7 +714,12 @@ describe('POST /api/userteams/:id/save', () => {
 
   it('answers 409 when the team changed on another device', async () => {
     const t = newTeam();
-    m('userteam').updateMany.mockResolvedValueOnce({ count: 0 });
+    // The other device's save lands after this one read the team.
+    m('userteam').findFirst.mockImplementationOnce(async () => {
+      const read = { ...t, slots: [] };
+      t.version += 1;
+      return read;
+    });
     const res = await call('POST', `/api/userteams/${t.id}/save`, fullDraft(), 'me');
     expect(res.status).toBe(409);
     expect(await json(res)).toEqual({ error: 'Your team changed on another device.' });

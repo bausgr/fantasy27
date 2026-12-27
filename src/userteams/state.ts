@@ -10,7 +10,7 @@ import { isAllowedImageUrl } from '../shared/images.js';
 import { emptyDraft, SLOT_LAYOUT, type Draft, type Role, type Slot, type TeamContext, type TeamPlayer, type TeamStatus } from '../shared/team-rules.js';
 import { teamTag, type PlayedRound, type TeamPlayerView } from '../shared/userteams.js';
 import { NotFound } from '../lib/errors.js';
-import { cached } from '../lib/cache.js';
+import { cached, shared } from '../lib/cache.js';
 import { effectiveStatus } from '../engine/status.js';
 
 export type Settings = Awaited<ReturnType<typeof loadGameSettings>>;
@@ -59,22 +59,31 @@ export function savedDraft(team: UserteamRow): Draft {
 export async function lateJoin(settings: Settings): Promise<{ budget: number; roundsPlayed: number }> {
   const round = settings.currentRound;
   const roundsPlayed = round
-    ? await prisma.round.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, number: { lt: round.number } } })
+    ? await shared(`public:shared-rounds-before:${settings.seasonCode}:${round.number}`, () =>
+        prisma.round.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode, number: { lt: round.number } } }),
+      )
     : 0;
   return { budget: Math.round((Number(settings.budget) + Number(settings.lateJoinPerRound) * roundsPlayed) * 10) / 10, roundsPlayed };
 }
 
 export const startBudget = async (settings: Settings) => (await lateJoin(settings)).budget;
 
+/** A Round as the team pages need it, one copy for all requests (see `shared`). */
+export const roundInfo = (id: number): Promise<TeamSetup['round']> =>
+  shared(`public:shared-round:${id}`, () => prisma.round.findUnique({ where: { id }, select: { id: true, number: true, name: true, unlimitedTrades: true } }));
+
 /**
  * Clubs that have already played in this Round: their game's Turn is locked or completed, its lock time has
- * passed, or the game has tipped off. Moved games count in the Turn they were moved to (turn_games).
+ * passed, or the game has tipped off. Moved games count in the Turn they were moved to (turn_games). The games come
+ * from the shared copy, the clock doesn't: a lock time passes to the second.
  */
 export async function clubsThatPlayed(roundId: number, now: Date = new Date()): Promise<Set<string>> {
-  const rows = await prisma.turnGame.findMany({
-    where: { turn: { roundId } },
-    select: { turn: { select: { status: true, lockAt: true } }, game: { select: { homeCode: true, awayCode: true, tipOffAt: true } } },
-  });
+  const rows = await shared(`public:shared-turn-games:${roundId}`, () =>
+    prisma.turnGame.findMany({
+      where: { turn: { roundId } },
+      select: { turn: { select: { status: true, lockAt: true } }, game: { select: { homeCode: true, awayCode: true, tipOffAt: true } } },
+    }),
+  );
   const clubs = new Set<string>();
   for (const row of rows) {
     const started =
@@ -89,15 +98,25 @@ export async function clubsThatPlayed(roundId: number, now: Date = new Date()): 
   return clubs;
 }
 
-/** Each player's role and the captain in the team's lineup at the Round's latest lock (empty before the first one). */
-async function lineupAtLastLock(userteamId: number, roundId: number): Promise<{ roles: Map<number, Role>; captainId: number | null }> {
+/** Each player's role and the captain in a team's lineup at the Round's latest lock (empty before the first one). */
+export interface LockedLineup {
+  roles: Map<number, Role>;
+  captainId: number | null;
+}
+
+/** From the lineup stored at a lock (`userteam_turns.lineup`). */
+export function lockedLineup(stored: unknown): LockedLineup {
+  const lineup = stored as { slots: { playerId: number; role: Role }[]; captainPlayerId?: number | null } | null | undefined;
+  return { roles: new Map((lineup?.slots ?? []).map((s) => [s.playerId, s.role])), captainId: lineup?.captainPlayerId ?? null };
+}
+
+async function lineupAtLastLock(userteamId: number, roundId: number): Promise<LockedLineup> {
   const last = await prisma.userteamTurn.findFirst({
     where: { userteamId, turn: { roundId, status: { in: ['LOCKED', 'COMPLETED'] } } },
     orderBy: { turn: { number: 'desc' } },
     select: { lineup: true },
   });
-  const lineup = last?.lineup as unknown as { slots: { playerId: number; role: Role }[]; captainPlayerId?: number | null } | undefined;
-  return { roles: new Map((lineup?.slots ?? []).map((s) => [s.playerId, s.role])), captainId: lineup?.captainPlayerId ?? null };
+  return lockedLineup(last?.lineup);
 }
 
 /**
@@ -199,19 +218,55 @@ export async function hotPlayerIds(seasonCode: string): Promise<Set<number>> {
   return new Set(ids);
 }
 
+type PlayerMaps = { rules: Map<number, TeamPlayer>; views: Map<number, TeamPlayerView> };
+
+/**
+ * Every game player of the season (about 370), one copy for all requests: a page that opens a team, or a change to
+ * one, needs a dozen or two of them, and reading them for each request was most of its cost. Under market:, which
+ * every price, status and player change clears. The objects are frozen, since everybody gets the same ones.
+ */
+export function seasonPlayers(seasonCode: string): Promise<PlayerMaps> {
+  return shared(`market:shared-players:${seasonCode}`, async () => {
+    const [rows, hot] = await Promise.all([
+      prisma.player.findMany({ where: { competition: DEFAULT_COMPETITION, seasonCode }, select: playerSelect(seasonCode) }),
+      hotPlayerIds(seasonCode),
+    ]);
+    const maps: PlayerMaps = { rules: new Map(), views: new Map() };
+    for (const row of rows) {
+      const v = Object.freeze({ ...toPlayerView(row), hot: hot.has(row.id) });
+      maps.views.set(v.id, v);
+      maps.rules.set(v.id, Object.freeze({ id: v.id, position: v.position, teamCode: v.teamCode, price: v.price, active: v.active }));
+    }
+    return maps;
+  });
+}
+
+function pick<T>(map: Map<number, T>, ids: Iterable<number>): Map<number, T> {
+  const picked = new Map<number, T>();
+  for (const id of ids) {
+    const value = map.get(id);
+    if (value !== undefined) picked.set(id, value);
+  }
+  return picked;
+}
+
 /** Game players of the season by id, as the rules see them and as the page shows them. */
 export async function loadPlayers(seasonCode: string, ids: Iterable<number>): Promise<{ rules: Map<number, TeamPlayer>; views: TeamPlayerView[] }> {
+  const unique = new Set(ids);
+  if (unique.size === 0) return { rules: new Map(), views: [] };
+  const all = await seasonPlayers(seasonCode);
+  return { rules: pick(all.rules, unique), views: [...pick(all.views, unique).values()] };
+}
+
+/** The same players for the rules, read from the database now: a save charges today's prices, never a copy's. */
+async function currentPlayers(seasonCode: string, ids: Iterable<number>): Promise<Map<number, TeamPlayer>> {
   const unique = [...new Set(ids)];
-  if (unique.length === 0) return { rules: new Map(), views: [] };
-  const [rows, hot] = await Promise.all([
-    prisma.player.findMany({
-      where: { id: { in: unique }, competition: DEFAULT_COMPETITION, seasonCode },
-      select: playerSelect(seasonCode),
-    }),
-    hotPlayerIds(seasonCode),
-  ]);
-  const views = rows.map((row) => ({ ...toPlayerView(row), hot: hot.has(row.id) }));
-  return { rules: new Map(views.map((v) => [v.id, { id: v.id, position: v.position, teamCode: v.teamCode, price: v.price, active: v.active }])), views };
+  if (unique.length === 0) return new Map();
+  const rows = await prisma.player.findMany({
+    where: { id: { in: unique }, competition: DEFAULT_COMPETITION, seasonCode },
+    select: { id: true, position: true, teamCode: true, price: true, active: true },
+  });
+  return new Map(rows.map((r) => [r.id, { id: r.id, position: r.position, teamCode: r.teamCode, price: num(r.price), active: r.active }]));
 }
 
 export { playerSelect };
@@ -234,37 +289,52 @@ export interface TeamSetup {
 export async function teamSetup(team: UserteamRow): Promise<TeamSetup> {
   const settings = await loadGameSettings();
   const roundId = settings.currentRound?.id ?? null;
-  const [round, roundRow, budget] = await Promise.all([
-    roundId ? prisma.round.findUnique({ where: { id: roundId }, select: { id: true, number: true, name: true, unlimitedTrades: true } }) : null,
-    roundId && isSaved(team) ? prisma.userteamRound.findUnique({ where: { userteamId_roundId: { userteamId: team.id, roundId } } }) : null,
-    isSaved(team) ? Number(team.budget) : startBudget(settings),
+  const [round, roundRow, joinBudget] = await Promise.all([
+    roundId ? roundInfo(roundId) : null,
+    roundId && isSaved(team) ? prisma.userteamRound.findUnique({ where: { userteamId_roundId: { userteamId: team.id, roundId } }, select: { base: true } }) : null,
+    isSaved(team) ? 0 : startBudget(settings),
   ]);
-  const saved = savedDraft(team);
-  const roundBase: RoundBase | null = !isSaved(team)
-    ? null
-    : roundRow
-      ? (roundRow.base as unknown as RoundBase)
-      : { slots: saved.slots, captainPlayerId: saved.captainPlayerId, bank: Number(team.bank) };
-  const firstRound = !isSaved(team) || (roundId !== null && team.joinedRoundId === roundId);
-  const tradesLimit = firstRound || round?.unlimitedTrades ? null : settings.tradesPerRound;
-  return { settings, status: effectiveStatus(settings), round, saved, roundBase, tradesLimit, budget };
+  return setupOf(team, settings, round, (roundRow?.base as unknown as RoundBase | undefined) ?? null, joinBudget);
 }
 
-/** The rules context for one check, with the players of the saved team, the Round base and the draft. */
-export async function buildContext(team: UserteamRow, setup: TeamSetup, draft: Draft | null) {
+/**
+ * The setup from rows already read (the season simulation reads many teams at once). `storedBase` is the team's
+ * userteam_rounds row for the Round, if it has one; `joinBudget` is what a team never saved starts with today.
+ */
+export function setupOf(team: UserteamRow, settings: Settings, round: TeamSetup['round'], storedBase: RoundBase | null, joinBudget: number): TeamSetup {
+  const saved = savedDraft(team);
+  const roundBase = !isSaved(team) ? null : (storedBase ?? { slots: saved.slots, captainPlayerId: saved.captainPlayerId, bank: Number(team.bank) });
+  const roundId = settings.currentRound?.id ?? null;
+  const firstRound = !isSaved(team) || (roundId !== null && team.joinedRoundId === roundId);
+  const tradesLimit = firstRound || round?.unlimitedTrades ? null : settings.tradesPerRound;
+  return { settings, status: effectiveStatus(settings), round, saved, roundBase, tradesLimit, budget: isSaved(team) ? Number(team.budget) : joinBudget };
+}
+
+const needsLastLock = (team: UserteamRow, setup: TeamSetup) => setup.round !== null && isSaved(team) && setup.status === 'SUBS_OPEN';
+
+/**
+ * The rules context for one check, with the players of the saved team, the Round base and the draft. `fresh` (a
+ * save) reads those players from the database instead of the shared copy, and returns no views.
+ */
+export async function buildContext(team: UserteamRow, setup: TeamSetup, draft: Draft | null, { fresh = false } = {}) {
   const ids = [...draftPlayerIds(setup.saved), ...draftPlayerIds(setup.roundBase), ...draftPlayerIds(draft)];
-  const [{ rules, views }, played] = await Promise.all([
-    loadPlayers(setup.settings.seasonCode, ids),
-    setup.round && isSaved(team) ? clubsThatPlayed(setup.round.id) : Promise.resolve(new Set<string>()),
+  const [{ rules, views }, played, locked] = await Promise.all([
+    fresh ? currentPlayers(setup.settings.seasonCode, ids).then((rules) => ({ rules, views: [] as TeamPlayerView[] })) : loadPlayers(setup.settings.seasonCode, ids),
+    setup.round && isSaved(team) ? clubsThatPlayed(setup.round.id) : new Set<string>(),
+    needsLastLock(team, setup) ? lineupAtLastLock(team.id, setup.round!.id) : undefined,
   ]);
-  const playedIds = new Set(
+  return { ctx: contextOf(team, setup, rules, played, locked), views };
+}
+
+/** The rules context from data already read: `rules` holds at least the players of the team, its Round base and the draft. */
+export function contextOf(team: UserteamRow, setup: TeamSetup, rules: Map<number, TeamPlayer>, playedClubs: Set<string>, locked?: LockedLineup): TeamContext {
+  const played = new Set(
     draftPlayerIds(setup.saved).filter((id) => {
       const p = rules.get(id);
-      return p !== undefined && p.position !== 'HC' && played.has(p.teamCode);
+      return p !== undefined && p.position !== 'HC' && playedClubs.has(p.teamCode);
     }),
   );
-  const locked = setup.round && isSaved(team) && setup.status === 'SUBS_OPEN' ? await lineupAtLastLock(team.id, setup.round.id) : undefined;
-  const ctx: TeamContext = {
+  return {
     status: setup.status,
     saved: isSaved(team) ? { slots: setup.saved.slots, captainPlayerId: setup.saved.captainPlayerId } : null,
     startBank: isSaved(team) ? Number(team.bank) : setup.budget,
@@ -273,9 +343,8 @@ export async function buildContext(team: UserteamRow, setup: TeamSetup, draft: D
     maxPerClub: setup.settings.maxPerClub,
     formations: EUROLEAGUE.formations,
     players: rules,
-    played: playedIds,
+    played,
     lockedRoles: locked?.roles,
     lockedCaptainId: locked?.captainId ?? null,
   };
-  return { ctx, views };
 }

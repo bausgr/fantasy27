@@ -1,7 +1,7 @@
 // The whole season simulation (src/sim/run.ts) on the real schema: 3 Rounds of 2 Turns, box scores for Rounds 1–2,
 // a switcher, a departed player, a late joiner and a coach change. The app's own code runs against the test
 // database (DATABASE_URL is pointed at it before anything imports src/db.ts; no Redis, no sync).
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -612,5 +612,163 @@ describe('the season simulation', () => {
       await sim.endSimulation(db, { report: quiet });
       expect(await snapshot()).toEqual(before);
     }, 180_000);
+
+    // Last: these users stay in the test database.
+    describe('users added while it waits', () => {
+      const LOAD = `u.email LIKE '%@load.example.com'`;
+      const add = (count: number, options: Partial<Parameters<Sim['addUsers']>[2]> = {}) => sim.addUsers(db, count, { report: quiet, ...options });
+      const perUser = () =>
+        rows<{ id: number; teams: number; saved: number }>(
+          c,
+          `SELECT u.id, count(t.id)::int AS teams, count(t.first_saved_at)::int AS saved FROM users u LEFT JOIN userteams t ON t.user_id = u.id WHERE ${LOAD} GROUP BY u.id ORDER BY u.id`,
+        );
+      const loadFile = () => join(process.env['F27_SIM_PASSWORD_FILE']!, '..', 'f27-load-users.txt');
+
+      it('is refused without a paused run and creates nobody', async () => {
+        await expect(add(1)).rejects.toThrow('No simulation is paused');
+        expect(await perUser()).toEqual([]);
+      });
+
+      it('creates them with 1 or 2 teams, and one password that shows only in the file', async () => {
+        await start();
+        await playTurn();
+        await expect(add(1)).rejects.toThrow(/Trades open/); // substitutions are open
+        await expect(go({ newUsers: 1 })).rejects.toThrow(/Trades open/);
+        expect((await game()).status).toBe('SUBS_OPEN');
+        await playTurn();
+        const result = await add(12);
+        expect(result).toMatchObject({ paused: true, endedAt: { round: 2, turn: 1, status: 'TRADES_OPEN' }, loadUsers: 12 });
+        const users = await perUser();
+        expect(users).toHaveLength(12);
+        expect(users.every((u) => (u.teams === 1 || u.teams === 2) && u.saved === 0)).toBe(true);
+        const newTeams = users.reduce((n, u) => n + u.teams, 0);
+        expect(result.steps.at(-1)).toMatchObject({ kind: 'USERS', round: 2, turn: 1, users: 12, newTeams, teams: 26 + newTeams });
+
+        const accounts = await rows<{ email: string; hash: string; reminders: boolean; marketing: boolean; role: string }>(
+          c,
+          `SELECT email, password_hash AS hash, round_reminders AS reminders, marketing_opt_in AS marketing, role FROM users u WHERE ${LOAD}`,
+        );
+        expect(accounts.every((a) => a.hash.startsWith('$argon2id$') && !a.reminders && !a.marketing && a.role === 'USER')).toBe(true);
+        expect(existsSync(loadFile())).toBe(true);
+        const lines = readFileSync(loadFile(), 'utf8').trim().split('\n').map((l) => l.split(',') as [string, string]);
+        expect(lines.map(([email]) => email).sort()).toEqual(accounts.map((a) => a.email).sort());
+        expect(new Set(lines.map(([, password]) => password)).size).toBe(1);
+        expect(new Set((await rows<{ key: string }>(c, `SELECT name_key AS key FROM userteams`)).map((t) => t.key)).size).toBe(26 + newTeams);
+        const { verify } = await import('@node-rs/argon2');
+        expect(await verify(accounts.find((a) => a.email === lines[0]![0])!.hash, lines[0]![1])).toBe(true);
+        const stored = JSON.stringify([result, await rows(c, `SELECT state FROM f27_sim.progress`)]);
+        expect(lines.some(([, password]) => stored.includes(password))).toBe(false);
+      }, 180_000);
+
+      it('keeps those already made when it is stopped', async () => {
+        const stop = new AbortController();
+        await expect(
+          add(20, {
+            signal: stop.signal,
+            report: async (_p, message) => {
+              if (message === 'Adding users: 0/20') stop.abort();
+            },
+          }),
+        ).rejects.toThrow(/stopped/i);
+        const users = await perUser();
+        expect(users).toHaveLength(32); // the stop takes effect after a whole batch, here all of them
+        const { steps, managers } = (await one<{ state: { steps: { users?: number }[]; managers: { emails: string[] } } }>(c, `SELECT state FROM f27_sim.progress`)).state;
+        expect(steps.at(-1)).toMatchObject({ kind: 'USERS', users: 20 });
+        expect(managers.emails).toHaveLength(13); // the added users are found by their address, not listed
+        // As a run paused before that change left it: the next step takes them out of the list.
+        await c.query(`UPDATE f27_sim.progress SET state = jsonb_set(jsonb_set(state, '{managers,users,13}', $1::jsonb), '{managers,emails,13}', $2::jsonb)`, [String(users[0]!.id), '"old@load.example.com"']);
+      }, 180_000);
+
+      it('plays them from that Round on, with the late-join budget and clean checks, and times each step', async () => {
+        const teams = (await perUser()).reduce((n, u) => n + u.teams, 0);
+        const versions = async () => new Map((await rows<{ id: number; version: number }>(c, `SELECT id, version FROM userteams`)).map((t) => [t.id, t.version]));
+        const atOpen = await versions();
+
+        // A step that dies after the first 25 saves.
+        const dying = go({
+          atOnce: 25,
+          report: async (_p, message) => {
+            if (message?.endsWith('teams saved')) throw new Error('The server stopped.');
+          },
+        });
+        await expect(dying).rejects.toThrow('The server stopped.');
+        const halfway = await versions();
+        const movedAlready = [...halfway].filter(([id, version]) => version !== atOpen.get(id)).map(([id]) => id);
+        expect(movedAlready).toHaveLength(25);
+
+        // A time for teams in which one team can't be saved: no lock without it.
+        const { id: stuck } = await one<{ id: number }>(c, `SELECT t.id FROM userteams t JOIN users u ON u.id = t.user_id WHERE ${LOAD} AND t.first_saved_at IS NULL ORDER BY t.id LIMIT 1`);
+        await c.query(`CREATE FUNCTION test_refuse_save() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.id = ${stuck} THEN RAISE EXCEPTION 'refused by the test'; END IF; RETURN NEW; END $$`);
+        await c.query(`CREATE TRIGGER test_refuse_save BEFORE UPDATE ON userteams FOR EACH ROW EXECUTE FUNCTION test_refuse_save()`);
+        try {
+          await expect(go({ minutes: 0.02 })).rejects.toThrow(/Round 2 Turn 1: not locked, 1 of the simulated teams have no complete team/);
+        } finally {
+          await c.query(`DROP FUNCTION test_refuse_save() CASCADE`);
+        }
+        expect((await game()).status).toBe('TRADES_OPEN');
+
+        const live = await go({ minutes: 0.02 });
+        const { decisions, saves, period, moves, movedTeams } = live.steps.at(-1)!;
+        expect(saves).toBeUndefined();
+        expect(period).toMatchObject({ minutes: 0.02, opens: { count: movedTeams, failed: 0 }, changes: { failed: 0 }, failedAgain: 0 });
+        expect(period!.saves.count).toBeGreaterThanOrEqual(1); // the team that was refused before
+        expect(period!.changes.count).toBeGreaterThanOrEqual(11); // a new one: its players and coach one by one
+        expect(moves).toBeGreaterThanOrEqual(decisions! + 0.02 * 60_000 - 2);
+        // Nobody moved twice over the three tries.
+        const atLock = await versions();
+        expect([...atLock].filter(([id, version]) => version > atOpen.get(id)! + 1)).toEqual([]);
+        expect(movedAlready.every((id) => atLock.get(id) === halfway.get(id))).toBe(true);
+        const { state } = await one<{ state: { minutes?: number; movesStartedAt?: string } }>(c, `SELECT state FROM f27_sim.progress`);
+        expect(state).toMatchObject({ minutes: 0.02 });
+        expect(state.movesStartedAt).toBeUndefined();
+        expect(await rows(c, `SELECT userteam_id FROM userteam_slots GROUP BY userteam_id HAVING count(*) <> 11 OR count(DISTINCT player_id) <> 11`)).toEqual([]);
+        expect((await perUser()).every((u) => u.saved === u.teams)).toBe(true);
+        expect(await rows(c, `SELECT 1 FROM userteam_turns WHERE turn_id = $1`, [turns['2.1']])).toHaveLength(25 + teams); // the owner's team was never saved
+        const budgets = await rows<{ budget: string; bank: string }>(c, `SELECT t.budget, t.bank FROM userteams t JOIN users u ON u.id = t.user_id WHERE ${LOAD}`);
+        expect(budgets.every((t) => Number(t.budget) > 100 && Number(t.bank) >= 0)).toBe(true);
+        expect(live.steps.at(-1)).toMatchObject({ kind: 'LIVE', round: 2, turn: 1, moves: expect.any(Number), lock: expect.any(Number) });
+
+        const check = await go();
+        expect(check.steps.at(-1)).toMatchObject({ kind: 'CHECK', round: 2, turn: 1 });
+        expect(check.steps.at(-1)).not.toHaveProperty('redis'); // none is set in the tests
+        const next = await go();
+        expect(next.rounds[1]).toMatchObject({ round: 2, turns: 1, checks: 'OK' });
+        const evaluated = next.steps.at(-1)!;
+        expect(evaluated).toMatchObject({ kind: 'EVALUATE', round: 2, turn: 1, evaluation: expect.any(Number), checks: expect.any(Number) });
+        expect(evaluated.total).toBeGreaterThanOrEqual(evaluated.evaluation! + evaluated.checks! - 2);
+        expect(evaluated.moves).toBeUndefined();
+      }, 180_000);
+
+      it('keeps the times in the last report, and their 1 or 2 teams in a new run', async () => {
+        const users = await perUser();
+        const live = await go({ atOnce: 20 });
+        const { decisions, saves, moves } = live.steps.at(-1)!;
+        expect(saves).toMatchObject({ atOnce: 20, failedAgain: 0 });
+        expect(saves!.slowest).toBeGreaterThanOrEqual(saves!.typical);
+        expect(moves).toBeGreaterThanOrEqual(decisions! + saves!.total - 2);
+        await go();
+        await go(); // where the real game stands: the run ends
+        const again = await start();
+        expect(again.steps).toEqual([]);
+        expect(again.loadUsers).toBe(32);
+        expect((await perUser()).map((u) => [u.id, u.teams])).toEqual(users.map((u) => [u.id, u.teams]));
+
+        // New users with Continue: they join first, as a step of their own, and are locked with the others.
+        await playTurn();
+        await playTurn();
+        const live2 = await go({ minutes: 0.02, newUsers: 7 });
+        expect(live2).toMatchObject({ loadUsers: 39, endedAt: { round: 2, turn: 1, status: 'GAME_LOCKED' }, warnings: [] });
+        const [joined, played] = live2.steps.slice(-2);
+        expect(joined).toMatchObject({ kind: 'USERS', round: 2, turn: 1, users: 7 });
+        const teams = users.reduce((n, u) => n + u.teams, 0) + joined!.newTeams!;
+        expect(played).toMatchObject({ kind: 'LIVE', movedTeams: 25 + teams });
+        expect((await perUser()).every((u) => u.saved === u.teams)).toBe(true);
+        expect(await rows(c, `SELECT 1 FROM userteam_turns WHERE turn_id = $1`, [turns['2.1']])).toHaveLength(25 + teams);
+        const ended = await sim.endSimulation(db, { report: quiet });
+        expect(ended.paused).toBe(false);
+        expect(ended.users).toHaveLength(13);
+        expect(await snapshot()).toEqual(before);
+      }, 180_000);
+    });
   });
 });

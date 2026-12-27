@@ -62,6 +62,7 @@ function printReport(report: SimReport): void {
   if (report.manual.length > 0) console.log(`Left to their owner: ${report.manual.join(', ')}`);
   console.log(`Managers: ${report.users.join(', ')}`);
   console.log(`Sim users' password: in ${report.passwordFile}`);
+  if (report.loadUsers > 0) console.log(`Added users: ${report.loadUsers}, their passwords in ${report.loadUsersFile}`);
   if (report.paused) console.log(`${isLockedStatus(report.endedAt.status) ? 'Teams are locked: look around as long as you like' : 'Make your own moves in the app'}, then: npm run sim -- --continue`);
   if (report.warnings.length > 0) {
     console.log('\nWarnings:');

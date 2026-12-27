@@ -133,7 +133,7 @@ describe('home hero', () => {
     server.use(
       http.get(url('/api/userteams'), async () => {
         await loaded;
-        return HttpResponse.json({ items: [team(7, 1), team(8, 2)], maxTeams: 2, newTeamBudget: 100, roundsPlayed: 0, joiningRound: null, budget: 100, lateJoinPerRound: 0.3, maxPerClub: 4 });
+        return HttpResponse.json({ items: [team(7, 1), team(8, 2)], maxTeams: 2, totalTeams: 155618, newTeamBudget: 100, roundsPlayed: 0, joiningRound: null, budget: 100, lateJoinPerRound: 0.3, maxPerClub: 4 });
       }),
     );
     show(gameState(), { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' });
@@ -151,7 +151,7 @@ describe('home hero', () => {
         HttpResponse.json({
           items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, latestRound: null }],
           maxTeams: 2,
-          newTeamBudget: 104.5,
+          totalTeams: 155618, newTeamBudget: 104.5,
           roundsPlayed: 0,
           joiningRound: null,
           budget: 100,

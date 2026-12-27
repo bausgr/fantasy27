@@ -227,4 +227,19 @@ describe('game players page', () => {
     await waitFor(() => expect(bar.getAttribute('aria-valuenow')).toBe('100'));
     expect(await screen.findByText(/SEVEN, PLAYER \(P7, PAN\)/)).toBeTruthy();
   });
+
+  it('shows how far a running job is, in percent and in time', async () => {
+    signedIn();
+    playersApi();
+    const startedAt = new Date(Date.now() - (62 * 60 + 5) * 1000).toISOString();
+    const job: Job = { id: 6, type: 'build-game-players', status: 'RUNNING', progress: 46, message: 'Working', result: null, error: null, startedAt, finishedAt: null, createdAt: startedAt };
+    server.use(
+      http.post(url('/api/game-players/build'), () => HttpResponse.json(job, { status: 202 })),
+      http.get(url('/api/jobs/6'), () => HttpResponse.json(job)),
+    );
+    await renderApp('/game-players');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Build game players' }));
+    expect(await screen.findByText('46%')).toBeTruthy();
+    expect(screen.getByText(/1:02:\d\d so far/)).toBeTruthy();
+  });
 });

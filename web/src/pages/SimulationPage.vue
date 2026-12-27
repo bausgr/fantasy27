@@ -5,7 +5,10 @@ import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
 import type { Job, SimReport, SimulationState } from '@/api/types';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
+import FormField from '@/components/FormField.vue';
+import FormMessage from '@/components/FormMessage.vue';
 import JobProgress from '@/components/JobProgress.vue';
+import SimStepTimes from '@/components/SimStepTimes.vue';
 import { useSubmit } from '@/composables/useSubmit';
 import { formatDateTime } from '@/lib/format';
 import { GAME_STATUS_LABEL, JOB_STATUS_LABEL } from '@/lib/game';
@@ -22,12 +25,22 @@ const endOpen = ref(false);
 const start = useSubmit();
 const proceed = useSubmit();
 const end = useSubmit();
+const adding = useSubmit();
+/** New users while trades are open, for Continue or for Add users alone; empty: none. */
+const newUsers = ref<number | ''>('');
+/** How the simulated teams save on Continue: spread over a time for teams, or in bursts at the same moment. */
+const saving = ref<'period' | 'burst'>('period');
+/** The time for teams; the run remembers the last one. */
+const minutes = ref<number | ''>(3);
+/** Simulated teams saving at the same moment; 1: one after another. */
+const atOnce = ref<number | ''>(1);
 
 async function load() {
   try {
     const first = data.value === null;
     data.value = await api<SimulationState>('/api/simulation');
     if (first) manualIds.value = data.value.myTeams.map((t) => t.id);
+    if (first && data.value.paused) minutes.value = data.value.paused.minutes;
     loadError.value = null;
     const last = data.value.lastJob;
     runningJobId.value = last?.status === 'RUNNING' ? last.id : null;
@@ -62,12 +75,16 @@ const lastRunLine = computed(() => {
 });
 const report = computed<SimReport | null>(() => (lastJob.value?.status === 'SUCCEEDED' && lastJob.value.result ? (lastJob.value.result as unknown as SimReport) : null));
 const simUsers = computed(() => report.value?.users.filter((email) => email.startsWith('sim')) ?? []);
+/** The step times: the paused run's, also while a step runs or after one failed, else the last run's. */
+const steps = computed(() => data.value?.paused?.steps ?? report.value?.steps ?? []);
 const running = computed(() => runningJobId.value !== null);
 /** The run waiting for the admin (never while a step is running). */
 const paused = computed(() => (running.value ? null : (data.value?.paused ?? null)));
 const pausedAt = computed(() => (paused.value ? `Round ${paused.value.round} Turn ${paused.value.turn}` : ''));
 const pausedTitle = computed(() => `Paused at ${pausedAt.value}${paused.value?.status ? ` · ${GAME_STATUS_LABEL[paused.value.status]}` : ''}`);
 const teamsLocked = computed(() => paused.value?.status === 'GAME_LOCKED' || paused.value?.status === 'CHECK_LIVE_SCORES');
+/** The other teams make their moves on Continue. */
+const teamsMove = computed(() => paused.value?.status === 'TRADES_OPEN' || paused.value?.status === 'SUBS_OPEN');
 /** What the mode is for and what Continue does from it. */
 const pausedText = computed(() => {
   const p = paused.value;
@@ -76,7 +93,8 @@ const pausedText = computed(() => {
     case 'SUBS_OPEN':
       return (
         (p.manual.length ? `Save ${p.manual.join(' and ')} in the app, then continue. ` : '') +
-        `Continue first lets every other team make its ${p.status === 'TRADES_OPEN' ? 'trades and swaps' : 'swaps'}, then locks all teams and shows Live games.`
+        `Continue first lets every other team make its ${p.status === 'TRADES_OPEN' ? 'trades and swaps' : 'swaps'}, then locks all teams and shows Live games.` +
+        (p.manual.length && saving.value === 'period' ? ' With a time for teams you can also save yours while it runs.' : '')
       );
     case 'GAME_LOCKED':
       return 'Teams are locked. The box scores show as live scores. Continue ends the games and shows Check results.';
@@ -86,7 +104,7 @@ const pausedText = computed(() => {
       return 'The last step did not finish, or the Turn was completed on Turn control. Continue picks the run up from where the game is.';
   }
 });
-const busy = computed(() => running.value || start.saving.value || proceed.saving.value || end.saving.value);
+const busy = computed(() => running.value || start.saving.value || proceed.saving.value || end.saving.value || adding.saving.value);
 const runLabel = computed(() => (paused.value ? 'Start again from Round 1' : 'Run simulation'));
 
 const manualNames = computed(() => (data.value?.myTeams ?? []).filter((t) => manualIds.value.includes(t.id)).map((t) => t.name));
@@ -117,8 +135,24 @@ async function confirmRun() {
   runningJobId.value = result.value.id;
 }
 async function continueRun() {
-  const result = await proceed.run(() => api<Job>('/api/simulation/continue', { method: 'POST' }));
-  if (result.ok) runningJobId.value = result.value.id;
+  // Only the open modes have saves; an empty field goes as null, for the server's message.
+  const orNull = (n: number | '') => (n === '' ? null : n);
+  const body = !teamsMove.value ? {} : saving.value === 'period' ? { minutes: orNull(minutes.value) } : { atOnce: orNull(atOnce.value) };
+  const joining = paused.value?.canAddUsers && newUsers.value !== '' ? { newUsers: newUsers.value } : {};
+  adding.reset();
+  const result = await proceed.run(() => api<Job>('/api/simulation/continue', { method: 'POST', body: { ...body, ...joining } }));
+  if (!result.ok) return;
+  newUsers.value = '';
+  runningJobId.value = result.value.id;
+}
+async function addUsers() {
+  // An empty field goes as null: the server answers with the same message as for any other wrong number.
+  const count = newUsers.value === '' ? null : newUsers.value;
+  proceed.reset();
+  const result = await adding.run(() => api<Job>('/api/simulation/users', { method: 'POST', body: { count } }));
+  if (!result.ok) return;
+  newUsers.value = '';
+  runningJobId.value = result.value.id;
 }
 function askEnd() {
   end.reset();
@@ -142,7 +176,7 @@ async function finished() {
     <section class="card border-2 border-dashed border-rose-300 p-5" aria-labelledby="sim-title">
       <h2 id="sim-title" class="text-lg font-semibold text-slate-900"><i class="fa-solid fa-flask mr-2" aria-hidden="true"></i>Season simulation</h2>
       <p class="mt-2 max-w-prose text-sm text-slate-700">
-        Plays the season from Round 1 to where the real game stands, with 10 simulated users and every account that can sign in, 2 teams each. Every run starts again from Round 1: all
+        Plays the season from Round 1 to where the real game stands, with 10 simulated users and every account that can sign in, 2 teams each (users added below keep their 1 or 2). Every run starts again from Round 1: all
         teams are emptied.
       </p>
       <p v-if="!running" class="mt-3 text-sm font-medium text-slate-900">Now: {{ stateLine }}</p>
@@ -152,10 +186,57 @@ async function finished() {
         <h3 class="text-sm font-semibold text-slate-900">{{ pausedTitle }}</h3>
         <p class="mt-1 max-w-prose text-sm text-slate-700">{{ pausedText }} The run waits here as long as you like.<template v-if="lastTook"> The last step took {{ lastTook }}.</template></p>
         <p v-if="proceed.message.value" class="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ proceed.message.value }}</p>
-        <div class="mt-3 flex flex-wrap justify-end gap-2">
-          <button type="button" class="btn-secondary" :disabled="busy" @click="askEnd"><i class="fa-solid fa-stop" aria-hidden="true"></i>End simulation</button>
-          <button type="button" class="btn-primary" :disabled="busy" @click="continueRun"><i class="fa-solid fa-forward-step" aria-hidden="true"></i>Continue</button>
-        </div>
+        <p v-if="!paused.canAddUsers" class="mt-2 text-sm text-slate-700">New users can be added when trades are open, before you continue.</p>
+        <form class="mt-4 border-t border-brand-200 pt-4" novalidate @submit.prevent="continueRun">
+          <FormMessage :message="adding.message.value" />
+          <FormField
+            v-if="paused.canAddUsers"
+            v-model="newUsers"
+            class="mb-4 max-w-xs"
+            label="New users (optional)"
+            type="number"
+            inputmode="numeric"
+            hint="1 to 100,000, each with random details and 1 or 2 teams. Continue adds them first, then they pick their players with the other teams."
+            :error="adding.errors.value['count'] ?? proceed.errors.value['newUsers']"
+            :disabled="busy"
+          />
+          <fieldset v-if="teamsMove" class="mb-3" :disabled="busy">
+            <legend class="text-sm font-medium text-slate-900">How the other teams save</legend>
+            <label class="mt-2 flex items-center gap-2 text-sm text-slate-900">
+              <input v-model="saving" type="radio" name="sim-saving" value="period" class="h-4 w-4 border-slate-400 accent-brand-700" /> Over a time for teams
+            </label>
+            <label class="mt-2 flex items-center gap-2 text-sm text-slate-900">
+              <input v-model="saving" type="radio" name="sim-saving" value="burst" class="h-4 w-4 border-slate-400 accent-brand-700" /> At the same moment
+            </label>
+          </fieldset>
+          <FormField
+            v-if="teamsMove && saving === 'period'"
+            v-model="minutes"
+            class="max-w-xs"
+            label="Time for teams (minutes)"
+            type="number"
+            inputmode="numeric"
+            hint="1 to 30. Each team opens, makes its changes and saves at a time of its own, about half of them in the last quarter. When the time is up, all teams are locked."
+            :error="proceed.errors.value['minutes']"
+            :disabled="busy"
+          />
+          <FormField
+            v-else-if="teamsMove"
+            v-model="atOnce"
+            class="max-w-xs"
+            label="Teams saving at once"
+            type="number"
+            inputmode="numeric"
+            hint="1 to 1,000. With 1, one team saves after another; with more, that many save at the same moment, as managers do just before the lock."
+            :error="proceed.errors.value['atOnce']"
+            :disabled="busy"
+          />
+          <div class="mt-3 flex flex-wrap justify-end gap-2">
+            <button type="button" class="btn-secondary" :disabled="busy" @click="askEnd"><i class="fa-solid fa-stop" aria-hidden="true"></i>End simulation</button>
+            <button v-if="paused.canAddUsers" type="button" class="btn-secondary" :disabled="busy" @click="addUsers"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Only add users</button>
+            <button type="submit" class="btn-primary" :disabled="busy"><i class="fa-solid fa-forward-step" aria-hidden="true"></i>Continue</button>
+          </div>
+        </form>
       </div>
       <fieldset v-if="data.myTeams.length" class="mt-4" :disabled="running" aria-describedby="sim-mine-hint">
         <legend class="text-sm font-medium text-slate-900">Teams I play myself</legend>
@@ -177,6 +258,8 @@ async function finished() {
         <JobProgress :job-id="runningJobId" label="Season simulation" @finished="finished" />
       </div>
     </section>
+
+    <SimStepTimes v-if="steps.length" :steps="steps" />
 
     <section v-if="report" class="card min-w-0" aria-labelledby="sim-last">
       <div class="border-b border-slate-200 px-4 py-4">
@@ -216,6 +299,9 @@ async function finished() {
       <div class="space-y-2 border-t border-slate-200 px-4 py-4 text-sm text-slate-700">
         <p v-if="simUsers.length">
           Sign in as {{ simUsers[0] }} … {{ simUsers[simUsers.length - 1] }}; the password is in <code class="break-all">{{ report.passwordFile }}</code> on this computer.
+        </p>
+        <p v-if="report.loadUsers">
+          {{ report.loadUsers }} added {{ report.loadUsers === 1 ? 'user' : 'users' }}; their emails and passwords are in <code class="break-all">{{ report.loadUsersFile }}</code> on this computer.
         </p>
         <p v-if="report.manual?.length">Left to their owner: {{ report.manual.join(', ') }}</p>
         <p v-if="report.unpriced.length">Still without a price (enter them on the Missing prices page): {{ report.unpriced.join('; ') }}</p>

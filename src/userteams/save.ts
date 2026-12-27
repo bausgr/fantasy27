@@ -2,9 +2,9 @@
 // simulated team passes exactly the checks a player's team does. The caller has authenticated `userId`; every
 // query is keyed by it. Errors are the typed HTTP errors of src/lib/errors.ts.
 import { prisma } from '../db.js';
-import { Prisma } from '../generated/prisma/client.js';
+import type { Prisma } from '../generated/prisma/client.js';
 import { isSeasonTeam } from '../auth/season.js';
-import { deleteDraft } from '../game/drafts.js';
+import { deleteDraft, draftTtl, setDraft, windowKey } from '../game/drafts.js';
 import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { invalidate } from '../lib/cache.js';
@@ -13,7 +13,7 @@ import { isUniqueError } from '../lib/http.js';
 import { effectiveStatus } from '../engine/status.js';
 import { evaluate, formationOf, isLockedStatus, type Draft, type Evaluation, type TeamError } from '../shared/team-rules.js';
 import { MAX_TEAMS, teamNameKey } from '../shared/userteams.js';
-import { buildContext, findOwnTeam, isSaved, lateJoin, teamSetup, type RoundBase, type UserteamRow } from './state.js';
+import { buildContext, draftPlayerIds, findOwnTeam, isSaved, lateJoin, teamSetup, type RoundBase, type UserteamRow } from './state.js';
 
 /** New teams only while trades are open (Phase 6). */
 export const CREATE_CLOSED = 'You can create a team when trades open.';
@@ -41,6 +41,20 @@ export function closedFor(team: UserteamRow, status: string): string | null {
   if (isLockedStatus(status) && isSaved(team)) return LOCKED;
   if (status !== 'TRADES_OPEN' && !isSaved(team)) return 'You can pick your players when trades open.';
   return null;
+}
+
+/** Checks a team's draft and keeps it until Save (or the end of the status window). Incomplete teams are fine. */
+export async function storeDraft(team: UserteamRow, draft: Draft) {
+  const setup = await teamSetup(team);
+  const closed = closedFor(team, setup.status);
+  if (closed) throw new Conflict(closed);
+  if (draft.baseVersion !== team.version) throw new Conflict('Your team changed on another device.');
+  const { ctx, views } = await buildContext(team, setup, draft);
+  const evaluation = evaluate(draft, ctx);
+  if (evaluation.errors.length > 0) throw new RuleError(evaluation.errors);
+  await setDraft(team.id, { windowKey: windowKey(setup.settings), draft }, draftTtl(setup.settings.currentTurn?.lockAt));
+  const chosen = new Set(draftPlayerIds(draft));
+  return { evaluation, players: views.filter((v) => chosen.has(v.id)) };
 }
 
 /** A new, empty team for the user (team number 1 or 2), with today's late-join budget. */
@@ -85,7 +99,7 @@ export async function createTeam(userId: number, body: { name: string; favourite
 }
 
 /**
- * The game's status and current Turn inside a transaction. The row is read FOR SHARE, so a status change waits for the
+ * The game's status and current Turn inside a transaction (a delete; a save reads them in its own statement). The row is read FOR SHARE, so a status change waits for the
  * transaction; `lock_reached` is the exact-second lock, which may come before the ticker has written it.
  */
 async function currentWindow(tx: Prisma.TransactionClient) {
@@ -124,7 +138,7 @@ export async function deactivateTeam(userId: number, teamId: number, confirm: st
   await Promise.all([deleteDraft(team.id), invalidate('rank:'), invalidate('market:')]);
 }
 
-/** Saves a complete, valid team: checked again here, then written in one transaction. */
+/** Saves a complete, valid team: checked again here with today's prices, then written in one statement. */
 export async function saveTeam(userId: number, teamId: number, draft: Draft): Promise<{ version: number; evaluation: Evaluation }> {
   const team = await findOwnTeam(userId, teamId);
   const setup = await teamSetup(team);
@@ -132,58 +146,92 @@ export async function saveTeam(userId: number, teamId: number, draft: Draft): Pr
   if (closed) throw new Conflict(closed);
   if (!setup.round) throw new Conflict('Team building opens soon.');
   if (draft.baseVersion !== team.version) throw new Conflict('Your team changed on another device.');
-  const { ctx } = await buildContext(team, setup, draft);
+  const { ctx } = await buildContext(team, setup, draft, { fresh: true });
   const evaluation = evaluate(draft, ctx);
   if (evaluation.errors.length > 0) throw new RuleError(evaluation.errors);
   if (!evaluation.complete) {
     throw new RuleError([{ code: 'SHAPE', message: 'Pick 10 players, a head coach and a captain before saving.' }]);
   }
 
-  const round = setup.round;
   const firstSave = !isSaved(team);
-  const now = new Date();
-
-  await prisma.$transaction(async (tx) => {
-    // The status checked above still holds.
-    const current = await currentWindow(tx);
-    if (
-      !current ||
-      current.lock_reached ||
-      current.status !== setup.status ||
-      current.current_round_id !== round.id ||
-      current.current_turn_id !== (setup.settings.currentTurn?.id ?? null)
-    ) {
-      throw new Conflict('The game status changed while you were saving. Check your team and save again.');
-    }
-
-    // Optimistic lock: a save from another device in between bumps the version first (or the team was deleted there).
-    const { count } = await tx.userteam.updateMany({
-      where: { id: team.id, version: team.version, ...ACTIVE_TEAM },
-      data: {
-        version: { increment: 1 },
-        bank: new Prisma.Decimal(evaluation.bank.toFixed(1)),
-        formation: formationOf(draft.slots),
-        captainPlayerId: draft.captainPlayerId,
-        ...(firstSave && { firstSavedAt: now, joinedRoundId: round.id, budget: new Prisma.Decimal(setup.budget.toFixed(1)) }),
-      },
-    });
-    if (count === 0) throw new Conflict('Your team changed on another device.');
-
+  const { open, saved } = await writeTeam(team, draft, {
+    status: setup.status,
+    roundId: setup.round.id,
+    turnId: setup.settings.currentTurn?.id ?? null,
     // The Round base is the team before the Round's first saved change (for a new team, its first save).
-    const base: RoundBase = firstSave
-      ? { slots: draft.slots, captainPlayerId: draft.captainPlayerId, bank: evaluation.bank }
-      : setup.roundBase!;
-    await tx.userteamRound.upsert({
-      where: { userteamId_roundId: { userteamId: team.id, roundId: round.id } },
-      create: { userteamId: team.id, roundId: round.id, base: base as unknown as Prisma.InputJsonValue, tradesUsed: evaluation.tradesUsed },
-      update: { tradesUsed: evaluation.tradesUsed },
-    });
-
-    await tx.userteamSlot.deleteMany({ where: { userteamId: team.id } });
-    await tx.userteamSlot.createMany({
-      data: draft.slots.map((s) => ({ userteamId: team.id, slot: s.slot, position: s.position, role: s.role, playerId: s.playerId! })),
-    });
+    base: firstSave ? { slots: draft.slots, captainPlayerId: draft.captainPlayerId, bank: evaluation.bank } : setup.roundBase!,
+    bank: evaluation.bank,
+    tradesUsed: evaluation.tradesUsed,
+    joinBudget: firstSave ? setup.budget : null,
   });
+  if (!open) throw new Conflict('The game status changed while you were saving. Check your team and save again.');
+  if (!saved) throw new Conflict('Your team changed on another device.');
   await deleteDraft(team.id);
   return { version: team.version + 1, evaluation };
+}
+
+interface TeamWrite {
+  /** What the check was made with: the game must still be there. */
+  status: string;
+  roundId: number;
+  turnId: number | null;
+  base: RoundBase;
+  bank: number;
+  tradesUsed: number;
+  /** The first save only: the team's budget from now on. */
+  joinBudget: number | null;
+}
+
+/**
+ * The save itself, in one statement: one round trip instead of eight, so its locks are held for a moment only. It
+ * does all of it or nothing:
+ * - `win`: the game's status and current Turn, read FOR SHARE, so a status change waits for this save (or this save
+ *   for the change, and then finds it); `lock_reached` is the exact-second lock, which may come before the ticker
+ *   has written it. `ok` has a row only when nothing moved since the check.
+ * - `team`: the optimistic lock. A save from another device in between bumps the version first (or the team was
+ *   deleted there), and then nothing below has a row to work on.
+ * - `put` counts `gone`, so the old slots are deleted before the new ones go in (a player may change slot).
+ */
+async function writeTeam(team: UserteamRow, draft: Draft, write: TeamWrite): Promise<{ open: boolean; saved: boolean }> {
+  const slots = JSON.stringify(draft.slots.map((s) => ({ slot: s.slot, position: s.position, role: s.role, playerId: s.playerId })));
+  const firstSave = write.joinBudget !== null;
+  const [result] = await prisma.$queryRaw<{ open: boolean; saved: boolean }[]>`
+    WITH win AS MATERIALIZED (
+      SELECT s.status::text AS status, s.current_round_id, s.current_turn_id, coalesce(t.lock_at <= now(), false) AS lock_reached
+        FROM game_settings s LEFT JOIN turns t ON t.id = s.current_turn_id
+       WHERE s.competition = ${DEFAULT_COMPETITION}
+         FOR SHARE OF s
+    ), ok AS MATERIALIZED (
+      SELECT now() AT TIME ZONE 'UTC' AS at FROM win
+       WHERE NOT lock_reached
+         AND status = ${write.status}
+         AND current_round_id = ${write.roundId}::int
+         AND current_turn_id IS NOT DISTINCT FROM ${write.turnId}::int
+    ), team AS (
+      UPDATE userteams u
+         SET version = u.version + 1,
+             bank = ${write.bank.toFixed(1)}::numeric,
+             formation = ${formationOf(draft.slots)},
+             captain_player_id = ${draft.captainPlayerId}::int,
+             first_saved_at = CASE WHEN ${firstSave}::boolean THEN ok.at ELSE u.first_saved_at END,
+             joined_round_id = CASE WHEN ${firstSave}::boolean THEN ${write.roundId}::int ELSE u.joined_round_id END,
+             budget = CASE WHEN ${firstSave}::boolean THEN ${write.joinBudget?.toFixed(1) ?? null}::numeric ELSE u.budget END,
+             updated_at = ok.at
+        FROM ok
+       WHERE u.id = ${team.id}::int AND u.user_id = ${team.userId}::int AND u.version = ${team.version}::int AND u.deactivated_at IS NULL
+      RETURNING u.id, ok.at
+    ), rnd AS (
+      INSERT INTO userteam_rounds (userteam_id, round_id, base, trades_used, created_at, updated_at)
+      SELECT team.id, ${write.roundId}::int, ${JSON.stringify(write.base)}::jsonb, ${write.tradesUsed}::int, team.at, team.at FROM team
+      ON CONFLICT (userteam_id, round_id) DO UPDATE SET trades_used = EXCLUDED.trades_used, updated_at = EXCLUDED.updated_at
+    ), gone AS (
+      DELETE FROM userteam_slots USING team WHERE userteam_id = team.id RETURNING slot
+    ), put AS (
+      INSERT INTO userteam_slots (userteam_id, slot, "position", role, player_id)
+      SELECT team.id, x.slot, x."position", x.role, x."playerId"
+        FROM team, jsonb_to_recordset(${slots}::jsonb) AS x(slot int, "position" "GamePosition", role "SlotRole", "playerId" int)
+       WHERE (SELECT count(*) FROM gone) >= 0
+    )
+    SELECT EXISTS (SELECT 1 FROM ok) AS open, EXISTS (SELECT 1 FROM team) AS saved`;
+  return { open: result?.open ?? false, saved: result?.saved ?? false };
 }

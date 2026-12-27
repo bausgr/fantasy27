@@ -10,7 +10,7 @@
 // has to stay alive, so it waits as long as its owner likes, over restarts and sessions, until it is continued or ended.
 import type { Db, DbClient } from '../db.js';
 import type { Managers } from './managers.js';
-import type { SimRoundReport } from './run.js';
+import type { SimRoundReport, SimStep } from './run.js';
 
 export const DEAD_AFTER_MS = 5 * 60_000;
 export const HEARTBEAT_MS = 30_000;
@@ -72,17 +72,24 @@ export interface SimProgress {
   phase: 'MOVES' | 'OPEN';
   /** The simulated teams have made this Turn's moves, but the lock is still to come (a step that died in between). */
   moved?: boolean;
+  /** When the simulated teams started this Turn's moves (ISO): after a step that died, those saved since don't move again. */
+  movesStartedAt?: string;
+  /** The minutes the teams got on the last Continue with "Time for teams". */
+  minutes?: number;
   turnId: number;
   round: number;
   turn: number;
   seed: number;
   manual: { id: number; name: string }[];
+  /** The managers without the added users (Managers in managers.ts). */
   managers: Pick<Managers, 'users' | 'emails' | 'passwordFile'>;
   departed: string[];
   rounds: SimRoundReport[];
   warnings: string[];
   /** Every price just before the Round's last Turn is completed (for the price check), by game player id. */
   pricesBefore: [number, number | null][] | null;
+  /** How long each step took (missing in a run paused before 2026-12-27). */
+  steps?: SimStep[];
 }
 
 /** Keeps the progress in the scratch schema (an error when the schema is gone: the run was ended). */
@@ -90,6 +97,11 @@ export async function saveProgress(db: DbClient, progress: SimProgress): Promise
   await db.$executeRaw`CREATE TABLE IF NOT EXISTS f27_sim.progress (id int PRIMARY KEY DEFAULT 1 CHECK (id = 1), state jsonb NOT NULL)`;
   await db.$executeRaw`
     INSERT INTO f27_sim.progress (id, state) VALUES (1, ${JSON.stringify(progress)}::jsonb) ON CONFLICT (id) DO UPDATE SET state = excluded.state`;
+}
+
+/** Writes the step times only, and leaves the rest of the progress as it is. */
+export async function saveSteps(db: DbClient, steps: SimStep[]): Promise<void> {
+  await db.$executeRaw`UPDATE f27_sim.progress SET state = jsonb_set(state, '{steps}', ${JSON.stringify(steps)}::jsonb) WHERE id = 1`;
 }
 
 /** The progress of a run with pauses that has not ended; null when there is none. */

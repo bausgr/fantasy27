@@ -125,7 +125,7 @@ function show(teamState: UserteamState, scores: TeamScores = NO_SCORES, options:
   /** Requests as they arrive ('team', 'market') and 'team answered' when the team's answer leaves. */
   const events: string[] = [];
   server.use(
-    http.get(url('/api/userteams'), () => HttpResponse.json({ items: [], maxTeams: 2, newTeamBudget: 100, roundsPlayed: 0, joiningRound: null, budget: 100, lateJoinPerRound: 0.3, maxPerClub: 4 })),
+    http.get(url('/api/userteams'), () => HttpResponse.json({ items: [], maxTeams: 2, totalTeams: 155618, newTeamBudget: 100, roundsPlayed: 0, joiningRound: null, budget: 100, lateJoinPerRound: 0.3, maxPerClub: 4 })),
     http.get(url('/api/userteams/7'), async () => {
       events.push('team');
       if (options.teamDelayMs) await delay(options.teamDelayMs);

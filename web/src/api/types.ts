@@ -604,6 +604,68 @@ export interface SimRoundReport {
   leader: string | null;
 }
 
+/** The saves of a step to Live games, in bursts of `atOnce` at the same moment; times in milliseconds (src/sim/run.ts). */
+export interface SimSaves {
+  atOnce: number;
+  count: number;
+  /** All bursts together, without the second tries. */
+  total: number;
+  /** The middle and the longest wait for one save. */
+  typical: number;
+  slowest: number;
+  /** Failed in their burst, and again on the second try. */
+  failed: number;
+  failedAgain: number;
+}
+
+/** How long the simulated managers waited for one kind of request, in milliseconds (src/sim/period.ts). */
+export interface SimWaits {
+  count: number;
+  typical: number;
+  slowest: number;
+  failed: number;
+}
+
+/** A time for teams: every simulated team opened, changed and saved at a time of its own (src/sim/period.ts). */
+export interface SimPeriod {
+  minutes: number;
+  opens: SimWaits;
+  /** Changes kept as the team's unsaved draft. */
+  changes: SimWaits;
+  saves: SimWaits;
+  /** Saves that failed again on the second try. */
+  failedAgain: number;
+  /** The most saves answered within one second. */
+  busiest: number;
+  /** Milliseconds past the end until the last team was done; 0: in time. */
+  over: number;
+}
+
+/** One step of a run with pauses and how long it took, in milliseconds (src/sim/run.ts). */
+export interface SimStep {
+  /** To Live games, to Check results, evaluated, opened (after a step that died), or users added. */
+  kind: 'LIVE' | 'CHECK' | 'EVALUATE' | 'OPEN' | 'USERS';
+  round: number;
+  turn: number;
+  teams: number;
+  total: number;
+  moves?: number;
+  /** The part of `moves` spent deciding (missing in steps from before the saves were timed on their own). */
+  decisions?: number;
+  saves?: SimSaves;
+  period?: SimPeriod;
+  /** Commands the server sent to Redis meanwhile (missing without Redis, and in older steps). */
+  redis?: { commands: number; timedOut: number; failed: number };
+  /** Simulated teams that decided in it. */
+  movedTeams?: number;
+  lock?: number;
+  evaluation?: number;
+  checks?: number;
+  /** USERS: how many were added, and their teams. */
+  users?: number;
+  newTeams?: number;
+}
+
 /** A finished season simulation run: the "season-sim" job's result. */
 export interface SimReport {
   rounds: SimRoundReport[];
@@ -615,6 +677,10 @@ export interface SimReport {
   warnings: string[];
   users: string[];
   passwordFile: string;
+  /** Users added during the run, the file with their passwords, and the step times (missing in reports from before 2026-12-27). */
+  loadUsers?: number;
+  loadUsersFile?: string;
+  steps?: SimStep[];
   seed: number;
   /** Teams left to their owner (missing in reports from before 2026-12-23). */
   manual?: string[];
@@ -629,7 +695,17 @@ export interface SimulationState {
    * The run waiting for the admin, with the game mode it waits in and the teams left to their owner. No mode when the
    * last step didn't finish or the Turn was completed on Turn control: Continue then picks it up.
    */
-  paused: { round: number; turn: number; status: GameStatus | null; manual: string[] } | null;
+  paused: {
+    round: number;
+    turn: number;
+    status: GameStatus | null;
+    manual: string[];
+    /** Trades are open and nobody has moved yet. */
+    canAddUsers: boolean;
+    /** The time for teams used last, 3 at first. */
+    minutes: number;
+    steps: SimStep[];
+  } | null;
   lastJob: Job | null;
 }
 

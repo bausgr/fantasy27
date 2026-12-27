@@ -49,3 +49,33 @@ describe('getRedis', () => {
     expect(created).toHaveLength(2);
   });
 });
+
+describe('redisCounts', () => {
+  const url = 'redis://example.test';
+  beforeEach(() => {
+    created.length = 0;
+    vi.resetModules();
+  });
+
+  it('counts the commands sent since then, those without an answer in time and those that failed', async () => {
+    const { getRedis, redisCommand, redisCounts, redisSince, REDIS_TIMEOUT_MS } = await import('../src/lib/redis.js');
+    await getRedis(url);
+    await redisCommand(url, ['PING']);
+    const before = redisCounts();
+    expect(redisSince(before)).toBeUndefined();
+
+    await redisCommand(url, ['PING']);
+    created[0]!.sendCommand.mockRejectedValueOnce(new Error('Socket closed'));
+    await expect(redisCommand(url, ['PING'])).rejects.toThrow('Socket closed');
+    vi.useFakeTimers();
+    try {
+      created[0]!.sendCommand.mockReturnValueOnce(new Promise(() => {}));
+      const stalled = expect(redisCommand(url, ['PING'])).rejects.toThrow('Redis command timed out');
+      await vi.advanceTimersByTimeAsync(REDIS_TIMEOUT_MS);
+      await stalled;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(redisSince(before)).toEqual({ commands: 3, timedOut: 1, failed: 1 });
+  });
+});

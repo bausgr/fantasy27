@@ -88,49 +88,110 @@ async function write(key: string, value: string, ttlSeconds: number, store: Back
 }
 
 /**
+ * Reads and loads going on now, by full key: requests that miss at the same moment wait for one load instead of each
+ * running their own (just after the 5 s settings copy expires, hundreds of requests can miss together).
+ */
+const inFlight = new Map<string, Promise<string>>();
+
+/**
  * Returns the cached value for `key`, or runs `load`, stores its result for `ttlSeconds` and returns it.
- * Values go through JSON (Dates come back as ISO strings), so `load` should return plain JSON data.
- * `keep` decides whether a result is stored (e.g. not a miss), or returns the TTL in seconds for that value
- * (e.g. a short one for a miss). A Redis failure never breaks the request: it is
- * logged and `load` runs.
+ * Values go through JSON (Dates come back as ISO strings), so `load` should return plain JSON data; every caller
+ * gets a copy of its own. `keep` decides whether a result is stored (e.g. not a miss), or returns the TTL in seconds
+ * for that value (e.g. a short one for a miss). A Redis failure never breaks the request: it is logged and `load`
+ * runs. Callers that miss together share one load, and its error if it fails.
  */
 export async function cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>, keep: (value: T) => boolean | number = () => true): Promise<T> {
   const store = backend();
   const fullKey = CACHE_PREFIX + key;
-  const useL1 = store.kind === 'redis';
-  if (useL1) {
+  if (store.kind === 'redis') {
     const local = l1Read(fullKey);
     if (local !== null) return JSON.parse(local) as T;
   }
+  let running = inFlight.get(fullKey);
+  if (!running) {
+    // An invalidation while this runs removes it from the map: its result, perhaps read before the write, still
+    // answers the requests that were waiting, but is not stored.
+    const started: Promise<string> = readOrLoad(fullKey, ttlSeconds, store, load, keep, () => inFlight.get(fullKey) === started).finally(() => {
+      if (inFlight.get(fullKey) === started) inFlight.delete(fullKey);
+    });
+    inFlight.set(fullKey, started);
+    running = started;
+  }
+  return JSON.parse(await running) as T;
+}
+
+/** The value as JSON text: from the store, else from `load` (then stored, while `isCurrent`). */
+async function readOrLoad<T>(
+  fullKey: string,
+  ttlSeconds: number,
+  store: Backend,
+  load: () => Promise<T>,
+  keep: (value: T) => boolean | number,
+  isCurrent: () => boolean,
+): Promise<string> {
+  const useL1 = store.kind === 'redis';
   try {
     const hit = await read(fullKey, store);
     if (hit !== null) {
       // The Redis key's remaining life isn't known here: the cap alone bounds how long L1 keeps it.
-      if (useL1) l1Write(fullKey, hit, ttlSeconds);
-      return JSON.parse(hit) as T;
+      if (useL1 && isCurrent()) l1Write(fullKey, hit, ttlSeconds);
+      return hit;
     }
   } catch (err) {
     console.error('Cache read failed:', (err as Error).message);
   }
   const value = await load();
   const decision = keep(value);
-  if (decision === false) return JSON.parse(JSON.stringify(value ?? null)) as T;
+  const json = JSON.stringify(value ?? null);
+  if (decision === false || !isCurrent()) return json;
   const ttl = typeof decision === 'number' ? decision : ttlSeconds;
-  const json = JSON.stringify(value);
   if (useL1) l1Write(fullKey, json, ttl);
   try {
     await write(fullKey, json, ttl, store);
   } catch (err) {
     console.error('Cache write failed:', (err as Error).message);
   }
-  return JSON.parse(JSON.stringify(value)) as T;
+  return json;
+}
+
+interface SharedEntry {
+  value: Promise<unknown>;
+  /** Infinity while it loads, so callers that arrive then wait for it. */
+  expiresAt: number;
+}
+
+const sharedValues = new Map<string, SharedEntry>();
+export const SHARED_SECONDS = 5;
+
+/**
+ * One copy of `load`'s result for every request of this instance, for at most 5 seconds: no store, no JSON, the same
+ * objects for everyone, so callers must not change them. For small sets of rows that almost every request reads (the
+ * season's players, the current Round), with few keys. `invalidate` drops it at once on the instance that wrote; the
+ * others follow within the 5 seconds, so what must be exact (a save's prices, the lock) is read again there. A load
+ * that fails is forgotten.
+ */
+export async function shared<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const fullKey = CACHE_PREFIX + key;
+  const known = sharedValues.get(fullKey);
+  if (known && known.expiresAt > Date.now()) return known.value as Promise<T>;
+  const value = load();
+  const entry: SharedEntry = { value, expiresAt: Infinity };
+  sharedValues.set(fullKey, entry);
+  try {
+    const loaded = await value;
+    entry.expiresAt = Date.now() + SHARED_SECONDS * 1000;
+    return loaded;
+  } catch (err) {
+    if (sharedValues.get(fullKey) === entry) sharedValues.delete(fullKey);
+    throw err;
+  }
 }
 
 /** Deletes every key that starts with `prefix` (after f27:). Failures are logged; the TTL limits staleness. */
 export async function invalidate(prefix: string): Promise<void> {
   const store = backend();
   const pattern = CACHE_PREFIX + prefix;
-  for (const key of l1.keys()) if (key.startsWith(pattern)) l1.delete(key);
+  for (const copies of [l1, sharedValues, inFlight]) for (const key of copies.keys()) if (key.startsWith(pattern)) copies.delete(key);
   if (store.kind === 'memory') {
     for (const key of memory.keys()) if (key.startsWith(pattern)) memory.delete(key);
     return;
@@ -172,10 +233,12 @@ export const kv = {
   },
 };
 
-/** Tests only: empties the in-memory cache and the L1 copy. */
+/** Tests only: empties the in-memory cache, the L1 copy and the shared values. */
 export function clearMemoryCache(): void {
   memory.clear();
   l1.clear();
+  sharedValues.clear();
+  inFlight.clear();
 }
 
 /**
