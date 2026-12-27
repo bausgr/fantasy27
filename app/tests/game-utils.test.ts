@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fillTokens, textBlocks } from '@shared/content';
-import { isAllowedImageUrl } from '@shared/images';
+import { isAllowedImageUrl, smallImage } from '@shared/images';
 import { countdownParts, countdownText, countdownWords, isHttpUrl, ordinal, placeLabel } from '~/utils/game';
 import { initials, isCurrent } from '~/utils/nav';
 
@@ -69,5 +69,10 @@ describe('image hosts', () => {
     expect(isAllowedImageUrl('https://img.example.com/a.png')).toBe(false);
     expect(isAllowedImageUrl('not a url')).toBe(false);
     expect(isAllowedImageUrl(null)).toBe(false);
+  });
+
+  it('asks the two CDNs for a small version, and leaves other addresses alone', () => {
+    expect(smallImage('https://media-cdn.cortextech.io/a.png')).toBe('https://media-cdn.cortextech.io/a.png?width=128&format=webp');
+    expect(smallImage('https://img.example.com/a.png')).toBe('https://img.example.com/a.png');
   });
 });
