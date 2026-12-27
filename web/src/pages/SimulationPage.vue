@@ -47,12 +47,18 @@ const stateLine = computed(() => {
 });
 
 const lastJob = computed(() => data.value?.lastJob ?? null);
+/** How long the last job took: "1.0 seconds", from a minute on "3 min"; null while it runs. */
+const lastTook = computed(() => {
+  const job = lastJob.value;
+  if (!job?.finishedAt) return null;
+  const seconds = Math.max(0, Date.parse(job.finishedAt) - Date.parse(job.startedAt ?? job.createdAt)) / 1000;
+  return seconds < 59.95 ? `${seconds.toFixed(1)} seconds` : `${Math.round(seconds / 60)} min`;
+});
 const lastRunLine = computed(() => {
   const job = lastJob.value;
   if (!job) return 'Never run.';
   const started = job.startedAt ?? job.createdAt;
-  const minutes = job.finishedAt ? Math.max(1, Math.round((Date.parse(job.finishedAt) - Date.parse(started)) / 60_000)) : null;
-  return `Last run: ${formatDateTime(started)}${minutes === null ? '' : `, ${minutes} min`}, ${JOB_STATUS_LABEL[job.status].toLowerCase()}`;
+  return `Last run: ${formatDateTime(started)}${lastTook.value === null ? '' : `, ${lastTook.value}`}, ${JOB_STATUS_LABEL[job.status].toLowerCase()}`;
 });
 const report = computed<SimReport | null>(() => (lastJob.value?.status === 'SUCCEEDED' && lastJob.value.result ? (lastJob.value.result as unknown as SimReport) : null));
 const simUsers = computed(() => report.value?.users.filter((email) => email.startsWith('sim')) ?? []);
@@ -144,7 +150,7 @@ async function finished() {
       <p v-if="lastJob?.status === 'FAILED' && lastJob.error" class="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ lastJob.error }}</p>
       <div v-if="paused" class="mt-4 rounded-lg border border-brand-200 bg-brand-50 p-4">
         <h3 class="text-sm font-semibold text-slate-900">{{ pausedTitle }}</h3>
-        <p class="mt-1 max-w-prose text-sm text-slate-700">{{ pausedText }} The run waits here as long as you like.</p>
+        <p class="mt-1 max-w-prose text-sm text-slate-700">{{ pausedText }} The run waits here as long as you like.<template v-if="lastTook"> The last step took {{ lastTook }}.</template></p>
         <p v-if="proceed.message.value" class="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ proceed.message.value }}</p>
         <div class="mt-3 flex flex-wrap justify-end gap-2">
           <button type="button" class="btn-secondary" :disabled="busy" @click="askEnd"><i class="fa-solid fa-stop" aria-hidden="true"></i>End simulation</button>

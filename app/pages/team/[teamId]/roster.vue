@@ -250,25 +250,31 @@ const resetMode = computed(() => {
   if (team.lockedLineup.value) return 'turn';
   return status.value === 'TRADES_OPEN' && !neverSaved.value ? 'round' : 'saved';
 });
-/** Substitutions open: the Turn just played (the current one is the next). */
-const lastTurn = computed(() => (state.value?.turn ? `Turn ${state.value.turn.number - 1}` : 'the last Turn'));
+/** Substitutions open: the lock of the Turn just played, by name (the current Turn is the next one). */
+const lastLock = computed(() =>
+  state.value?.round && state.value.turn ? `Round ${state.value.round.number}, Turn ${state.value.turn.number - 1}` : 'the last Turn',
+);
 const RESET_TEXT = computed(() => ({
   empty: { label: 'Reset: empty all slots', title: 'Empty all slots', done: 'All slots emptied.' },
-  round: { label: 'Reset: undo all trades this Round', title: 'Reset to the start of the Round', done: 'Team reset to the start of the Round.' },
-  turn: { label: `Reset: back to the ${lastTurn.value} lineup`, title: `Back to the ${lastTurn.value} lineup`, done: `Back to the ${lastTurn.value} lineup. Save to keep it.` },
+  round: { label: 'Reset: undo all trades this Round', title: 'Reset to the start of the Round', done: 'Team reset to the start of the Round and saved.' },
+  turn: { label: `Reset to the ${lastLock.value} lock`, title: `Reset to the ${lastLock.value} lock`, done: `Lineup reset to the ${lastLock.value} lock and saved.` },
   saved: { label: 'Reset unsaved changes', title: 'Reset unsaved changes', done: 'Changes reset.' },
 }));
 
-function reset() {
-  const { done } = RESET_TEXT.value[resetMode.value];
+/** Reset saves the team by itself (Chris, 2026-12-27); an emptied team can't be saved, and one that is as saved already needn't be. */
+async function reset() {
+  const mode = resetMode.value;
+  const { done } = RESET_TEXT.value[mode];
   team.reset();
-  tell(null, done);
+  if (mode === 'empty' || !team.dirty.value) tell(null, done);
+  else await saveTeam(done, mode === 'turn' ? 'Lineup reset and saved' : 'Team reset and saved');
 }
-async function save() {
+const save = () => saveTeam('Team saved.', 'Team saved');
+async function saveTeam(done: string, title: string) {
   const error = await team.save();
-  tell(error, 'Team saved.');
+  tell(error, done);
   if (error) hideToast();
-  else showToast({ kind: 'saved', title: 'Team saved', text: `${state.value?.team.name ?? 'Your team'} is ready for Round ${state.value?.round?.number ?? '–'}.` });
+  else showToast({ kind: 'saved', title, text: `${state.value?.team.name ?? 'Your team'} is ready for Round ${state.value?.round?.number ?? '–'}.` });
   if (!error) void store.load(true);
 }
 
@@ -406,7 +412,7 @@ function moveFromCard(to: number) {
                       <button
                         type="button"
                         class="chip rounded-[10px] w-14 !min-h-14 grid place-items-center disabled:opacity-50"
-                        :disabled="!team.canReset.value"
+                        :disabled="!team.canReset.value || team.saving.value"
                         :aria-label="RESET_TEXT[resetMode].label"
                         :title="RESET_TEXT[resetMode].title"
                         @click="resetDialog?.open()"
@@ -546,7 +552,7 @@ function moveFromCard(to: number) {
 
     <template v-if="ready && state">
       <TeamToast :toast="toast" />
-      <ResetDialog ref="resetDialog" :mode="resetMode" :round-number="state.round?.number ?? null" :last-turn="lastTurn" @confirm="reset" />
+      <ResetDialog ref="resetDialog" :mode="resetMode" :round-number="state.round?.number ?? null" :turn-number="state.turn?.number ?? null" :last-lock="lastLock" @confirm="reset" />
       <PlayerCardDialog
         :player="cardPlayer"
         :moves="cardMoves"

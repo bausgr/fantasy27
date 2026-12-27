@@ -274,6 +274,8 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 }
 
 /* Phase 6: status banners, court token badges, rankings. */
+/* The game status labels (top bar, team page, My team card) are in normal weight in every mode (Chris, 2026-12-27). */
+.status-label, .status-label .live { font-weight: 400; }
 .banner-live { display: inline-flex; align-items: center; gap: 0.55rem; background: #c9302c; color: #fff; }
 .banner-live .live-dot { background: #fff; }
 .banner-check { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a2a0e; color: #ffe3a3; }
