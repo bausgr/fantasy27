@@ -1,11 +1,13 @@
 // One tick: a short check of the clock (Chris asked for the explanation in the Phase 6 plan). In two parts.
 // Under the lock (database only, a few milliseconds, on one connection):
-//   1. the current Turn's lock time has passed in an open status → lock it (statuses, lineup snapshots);
+//   1. the current Turn's lock time has passed in an open status → close it (the statuses: no team can change any more);
 //   2. games on (Live games or Check results), live switch on, poll interval gone → claim a live poll by moving
 //      last_live_poll_at forward;
 //   3. a Round's first lock less than 24 h away → claim the next batch of Round reminders;
 //   4. injury scraper on, an open status (Trades open or Substitutions open) and its interval gone → claim a run.
-// After the lock (network, may take minutes, holds no transaction open):
+// After the lock (may take minutes, holds no transaction open):
+//   0. a closed Turn without all its lineups (closed just now, or a server stopped while storing them) → store them in
+//      portions and score the Round's earlier Turns again (about a minute at 150,000 teams, too long for the claims);
 //   5. the claimed live poll, then every game of the Turn final → Check results (a conditional update, safe
 //      without the lock);
 //   6. the claimed reminder emails, within a time budget;
@@ -24,7 +26,7 @@ import { scratchExists } from '../sim/liveness.js';
 import { allGamesFinal, pollLive, type LiveResult } from './live.js';
 import { runInjuries, type InjuryRunResult } from '../injuries/run.js';
 import { claimRoundReminders, deliverRoundReminders, type ReminderBatch } from './reminders.js';
-import { clearEngineCaches, lockTurn } from './sql.js';
+import { clearEngineCaches, closeTurn, storeLineups } from './sql.js';
 import { isLockedStatus, lockReached } from './status.js';
 
 /** The advisory lock key of the tick (any fixed bigint; "F27" + 1). */
@@ -36,7 +38,10 @@ const MINUTE = 60_000;
 export interface TickResult {
   /** 'busy': another server holds the tick lock; 'simulation': a season simulation is running (src/sim/). */
   skipped?: 'busy' | 'simulation';
-  locked?: { turnId: number; snapshots: number };
+  /** The Turn this tick closed. */
+  locked?: number;
+  /** Lineups stored by this tick, for the Turn it closed or one an earlier tick left halfway. */
+  lineups?: number;
   live?: LiveResult;
   checkLiveScores?: boolean;
   reminders?: number;
@@ -46,7 +51,10 @@ export interface TickResult {
 
 /** What the claims under the lock leave for the slow steps after it. */
 export interface TickClaims {
-  locked?: { turnId: number; snapshots: number };
+  /** The Turn closed in these claims. */
+  locked?: number;
+  /** The current Turn is closed but not all its lineups are stored. */
+  lineupsDue?: number;
   /** A live poll was claimed (last_live_poll_at moved forward). */
   liveDue?: boolean;
   /** The current Turn and status at the end of the claims (for the Check results switch). */
@@ -99,7 +107,7 @@ const loadSettings = (db: DbClient) =>
       lastLivePollAt: true,
       injuryScraperEnabled: true,
       injuryScraperMinutes: true,
-      currentTurn: { select: { id: true, lockAt: true } },
+      currentTurn: { select: { id: true, lockAt: true, status: true, lineupsAt: true } },
     },
   });
 
@@ -112,15 +120,22 @@ export async function tickClaims(db: DbClient, now: Date = new Date()): Promise<
   // 1. The lock, at its time (users were already refused from that second by effectiveStatus).
   const turn = settings.currentTurn;
   if (turn && !isLockedStatus(settings.status) && lockReached(turn.lockAt, now)) {
-    const snapshots = await claim(db, 'lock', claims.errors, () => lockTurn(db, turn.id));
-    if (snapshots !== undefined) {
-      claims.locked = { turnId: turn.id, snapshots };
+    const closed = await claim(db, 'lock', claims.errors, async () => {
+      await closeTurn(db, turn.id);
+      return true;
+    });
+    if (closed) {
+      claims.locked = turn.id;
       settings = await loadSettings(db);
       if (!settings) return claims;
     }
   }
   claims.turnId = settings.currentTurn?.id;
   claims.status = settings.status;
+  // Not in an open status: teams could still change (the panel can set a Turn to locked by hand).
+  if (isLockedStatus(settings.status) && settings.currentTurn?.status === 'LOCKED' && settings.currentTurn.lineupsAt === null) {
+    claims.lineupsDue = settings.currentTurn.id;
+  }
 
   // 2. A live poll while games are on or their final stats are still coming in: claimed here, run after the lock.
   const pollMs = settings.livePollMinutes * MINUTE - 5_000;
@@ -161,7 +176,7 @@ export async function tickClaims(db: DbClient, now: Date = new Date()): Promise<
   return claims;
 }
 
-/** Steps 5–7: what the claims left, outside any transaction (network calls, emails). */
+/** What the claims left, outside any transaction (the lineups, network calls, emails). */
 export async function tickAfterClaims(
   db: Db,
   api: EuroleagueApi,
@@ -170,9 +185,19 @@ export async function tickAfterClaims(
   deps: TickDeps = defaultDeps,
 ): Promise<TickResult> {
   const result: TickResult = { errors: [...claims.errors] };
-  if (claims.locked) {
+  if (claims.locked !== undefined) {
     result.locked = claims.locked;
     await clearEngineCaches();
+  }
+
+  // The lineups of the lock. If this fails or the server stops, the next tick goes on (turns.lineups_at is still empty).
+  const lineupsDue = claims.lineupsDue;
+  if (lineupsDue !== undefined) {
+    const stored = await step('lineups', result.errors, () => storeLineups(db, lineupsDue));
+    if (stored !== undefined) {
+      result.lineups = stored;
+      await clearEngineCaches();
+    }
   }
 
   // 5. The live poll, then every game final → Check results (only from Live games; Chris starts the completion).
@@ -249,7 +274,8 @@ export async function runTick(
 /** A short line for the log when a tick did something; null when it didn't. */
 export function describeTick(result: TickResult): string | null {
   const parts: string[] = [];
-  if (result.locked) parts.push(`locked Turn ${result.locked.turnId} (${result.locked.snapshots} lineups)`);
+  if (result.locked !== undefined) parts.push(`locked Turn ${result.locked}`);
+  if (result.lineups !== undefined) parts.push(`stored ${result.lineups} lineups`);
   if (result.live && (result.live.games > 0 || result.live.finalStats.length > 0)) {
     parts.push(`live: ${result.live.games} games, ${result.live.lines} lines, final stats ${result.live.finalStats.length}`);
   }

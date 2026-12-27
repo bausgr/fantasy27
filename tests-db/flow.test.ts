@@ -1,16 +1,22 @@
 // The lock, the status flow and the completion guards (f27_lock_turn, f27_complete_turn, f27_complete_round).
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '../src/db.js';
+import { closeTurn, lockTurn, storeLineups } from '../src/engine/sql.js';
 import { connect, one, pirLine, reset, rows, World, type Client } from './helpers.js';
+import { testPrisma } from './prisma.js';
 
 let c: Client;
 let w: World;
+let db: Db;
 
 beforeAll(async () => {
   c = connect();
   await c.connect();
+  db = testPrisma();
 });
 afterAll(async () => {
   await c.end();
+  await db.$disconnect();
 });
 beforeEach(async () => {
   await reset(c);
@@ -91,6 +97,72 @@ describe('lock', () => {
     await w.status('CHECK_LIVE_SCORES');
     await lock(t1);
     expect((await settings()).status).toBe('CHECK_LIVE_SCORES');
+  });
+});
+
+describe('the lock in steps', () => {
+  const lineupsStored = async (turnId: number) => (await one<{ at: Date | null }>(c, `SELECT lineups_at AS at FROM turns WHERE id = $1`, [turnId])).at !== null;
+  const snapshots = (turnId: number) => rows(c, `SELECT userteam_id, lineup FROM userteam_turns WHERE turn_id = $1 ORDER BY userteam_id`, [turnId]);
+  const bases = (roundId: number) => rows(c, `SELECT userteam_id, base FROM userteam_rounds WHERE round_id = $1 ORDER BY userteam_id`, [roundId]);
+
+  it('closes the Turn first, then stores the lineups in portions: the same rows as in one go', async () => {
+    const { r1, t1, squad } = await setup();
+    for (let i = 0; i < 4; i++) await w.userteam({ squad, captain: squad[i + 1]!, bank: i });
+    await w.userteam({ squad: squad.slice(0, 10) }); // not full: skipped, and never holds up the portions after it
+    const last = await w.userteam({ squad, bank: 9 });
+
+    await closeTurn(db, t1);
+    expect(await turnStatus(t1)).toBe('LOCKED');
+    expect(await roundStatus(r1)).toBe('IN_PROGRESS');
+    expect((await settings()).status).toBe('GAME_LOCKED');
+    expect(await count('userteam_turns')).toBe(0);
+    expect(await lineupsStored(t1)).toBe(false);
+
+    expect(await storeLineups(db, t1, 2)).toBe(6);
+    expect(await lineupsStored(t1)).toBe(true);
+    const inPortions = [await snapshots(t1), await bases(r1)];
+    expect(inPortions[0]!.at(-1)).toMatchObject({ userteam_id: last, lineup: { bank: 9 } });
+    expect(await storeLineups(db, t1, 2)).toBe(0);
+
+    await c.query('DELETE FROM userteam_turns');
+    await c.query('DELETE FROM userteam_rounds');
+    expect(await lock(t1)).toBe(6);
+    expect([await snapshots(t1), await bases(r1)]).toEqual(inPortions);
+  });
+
+  it('goes on after the portions already stored', async () => {
+    const { t1, squad } = await setup();
+    for (let i = 0; i < 3; i++) await w.userteam({ squad });
+    await closeTurn(db, t1);
+    await c.query('SELECT * FROM f27_store_lineups($1, 0, 2)', [t1]); // then the server stops
+    expect(await count('userteam_turns')).toBe(2);
+    expect(await lineupsStored(t1)).toBe(false);
+    expect(await storeLineups(db, t1)).toBe(2);
+    expect(await count('userteam_turns')).toBe(4);
+    expect(await lineupsStored(t1)).toBe(true);
+  });
+
+  it('lets a completion store what is missing, and then adds nothing to the completed Turn', async () => {
+    const { t1, team, squad } = await setup();
+    await closeTurn(db, t1);
+    await w.status('CHECK_LIVE_SCORES');
+    expect(await complete(t1)).toBe('SUBS_OPEN');
+    expect(await one(c, `SELECT score FROM userteam_turns WHERE userteam_id = $1 AND turn_id = $2`, [team, t1])).toEqual({ score: '22.0' });
+    expect(await lineupsStored(t1)).toBe(true);
+    await w.userteam({ squad }); // saved after the completion
+    expect(await storeLineups(db, t1)).toBe(0);
+    expect(await count('userteam_turns')).toBe(1);
+  });
+
+  it('starts over when a Turn is opened again and locked once more', async () => {
+    const { t1, squad } = await setup();
+    expect(await lockTurn(db, t1)).toBe(1);
+    await c.query(`UPDATE turns SET status = 'UPCOMING' WHERE id = $1`, [t1]);
+    await w.status('TRADES_OPEN');
+    await w.userteam({ squad });
+    await closeTurn(db, t1);
+    expect(await lineupsStored(t1)).toBe(false);
+    expect(await storeLineups(db, t1)).toBe(1);
   });
 });
 

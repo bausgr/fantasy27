@@ -536,6 +536,8 @@ model Turn {
   /// The day's first tip-off; the admin can correct it.
   lockAt      DateTime?  @map("lock_at") @db.Timestamptz(6)
   status      TurnStatus @default(UPCOMING)
+  /// When every lineup of the lock was stored (f27_finish_lineups); null while some are still missing.
+  lineupsAt   DateTime?  @map("lineups_at") @db.Timestamptz(6)
   completedAt DateTime?  @map("completed_at")
   /// Edited in the admin panel: the Build job leaves this row alone.
   locked      Boolean    @default(false)
@@ -913,7 +915,7 @@ model UserteamRound {
   @@map("userteam_rounds")
 }
 
-/// A userteam's lineup at a Turn's lock (written by f27_lock_turn) and its score for that Turn. Other players
+/// A userteam's lineup at a Turn's lock (written by f27_store_lineups) and its score for that Turn. Other players
 /// see this snapshot, never the live team. lineup = { slots: [{ slot, position, role, playerId }],
 /// captainPlayerId, formation, bank }.
 model UserteamTurn {
