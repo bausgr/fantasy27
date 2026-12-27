@@ -3,9 +3,9 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { Market, MarketPlayer, TeamPlayerView } from '@shared/userteams';
 import AvailabilityBar from '~/components/AvailabilityBar.vue';
+import ClubJersey from '~/components/team/ClubJersey.vue';
 import HotBadge from '~/components/team/HotBadge.vue';
 import InjuryBadge from '~/components/team/InjuryBadge.vue';
-import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import { fullName, matchupLabel, shortName } from '~/utils/team';
 
 const props = defineProps<{ market: Market | null; error: string; inTeam: ReadonlySet<number>; canTrade: boolean; closedText: string; /** Credits left. */ bank: number }>();
@@ -123,7 +123,7 @@ defineExpose({ focusSearch });
       <li v-for="p in filtered" :key="p.id" class="[content-visibility:auto] [contain-intrinsic-size:auto_66px] flex items-center gap-3 px-4 py-2.5" :class="{ 'bg-(--panel-2)': inTeam.has(p.id) }">
         <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer" @click="emit('open', p)">
           <span class="sr-only">{{ 'Open player card: ' }}</span>
-          <PlayerPhoto :url="p.headshotUrl" :crest="p.position === 'HC' ? p.crestUrl : null" :label="p.position" size="md" />
+          <ClubJersey :team-code="p.teamCode" :tag="p.teamTag" :number="p.jerseyNumber" :coach="p.position === 'HC'" size="md" />
           <span class="min-w-0 flex-1">
             <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate text-sm uppercase">{{ fullName(p) }}</span><HotBadge v-if="p.hot" small /><InjuryBadge v-if="isHurt(p)" class="ml-auto shrink-0" :status="p.availabilityStatus" :label="p.availability" :note="p.availabilityNote" /></span>
             <!-- A head coach is always available. Not Ready: the injury badge already says it. -->
