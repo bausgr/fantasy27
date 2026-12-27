@@ -27,7 +27,20 @@ onMounted(() => void store.load());
 
 const used = computed(() => store.teams.length);
 const full = computed(() => store.list !== null && !store.canCreate);
-const budget = computed(() => store.list?.newTeamBudget.toFixed(1) ?? '–');
+/**
+ * What a new team gets, by the Round it is created in (Chris, 2026-12-27): the current one while trades are open, else
+ * the next one, with the late-join credits of one more Round played.
+ */
+const joining = computed(() => {
+  const list = store.list;
+  if (!list) return null;
+  const next = closed.value && list.joiningRound;
+  return {
+    title: next ? `Joining in Round ${next.number + 1}` : list.joiningRound ? `Joining in ${list.joiningRound.name}` : 'Your new team',
+    budget: (list.newTeamBudget + (next ? list.lateJoinPerRound : 0)).toFixed(1),
+    roundsPlayed: list.roundsPlayed + (next ? 1 : 0),
+  };
+});
 
 async function focusFirstError() {
   await nextTick();
@@ -99,12 +112,12 @@ async function submit() {
       </form>
     </section>
     <section aria-labelledby="ct-info" class="grid gap-4">
-      <h2 id="ct-info" class="display font-bold text-3xl">{{ store.list?.joiningRound ? `Joining in ${store.list.joiningRound.name}` : 'Your new team' }}</h2>
+      <h2 id="ct-info" class="display font-bold text-3xl">{{ joining?.title ?? 'Your new team' }}</h2>
       <dl class="grid grid-cols-2 gap-px bg-(--line) border border-(--line)">
         <div class="bg-(--panel) px-4 py-3">
           <dt class="text-xs text-(--muted)">Your budget</dt>
-          <dd class="num text-4xl text-(--orange)">{{ budget }}</dd>
-          <dd v-if="store.list" class="text-xs text-(--muted)">{{ store.list.budget.toFixed(1) }} + {{ store.list.lateJoinPerRound.toFixed(1) }} × {{ store.list.roundsPlayed }} Rounds played</dd>
+          <dd class="num text-4xl text-(--orange)">{{ joining?.budget ?? '–' }}</dd>
+          <dd v-if="store.list && joining" class="text-xs text-(--muted)">{{ store.list.budget.toFixed(1) }} + {{ store.list.lateJoinPerRound.toFixed(1) }} × {{ joining.roundsPlayed }} Rounds played</dd>
         </div>
         <div class="bg-(--panel) px-4 py-3">
           <dt class="text-xs text-(--muted)">Picking players</dt>

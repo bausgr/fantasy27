@@ -34,14 +34,14 @@ const { text, words } = useCountdown(
         <span aria-hidden="true">T{{ state.turn.number }}/{{ state.round.turnCount }}</span><span class="sr-only">, Turn {{ state.turn.number }} of {{ state.round.turnCount }}</span>
       </span>
     </template>
-    <span v-if="!hideStatus && !locked" class="ml-auto px-2.5 sm:px-3 py-1.5 whitespace-nowrap" :class="STATUS_TONE[state.status]" data-testid="status-label">
+    <span v-if="!hideStatus && !locked" class="status-label ml-auto px-2.5 sm:px-3 py-1.5 whitespace-nowrap" :class="STATUS_TONE[state.status]" data-testid="status-label">
       <span class="sm:hidden" aria-hidden="true">{{ STATUS_SHORT[state.status] }}</span><span class="sr-only sm:not-sr-only">{{ STATUS_LABEL[state.status] }}</span>
     </span>
-    <span v-if="live" class="ml-auto banner-live px-3 py-1.5 whitespace-nowrap" data-testid="live-banner">
+    <span v-if="live" class="status-label ml-auto banner-live px-3 py-1.5 whitespace-nowrap" data-testid="live-banner">
       <span class="live-dot lg pulse" aria-hidden="true"></span><span class="live !text-white">Live</span>
       <span v-if="state.liveGames" class="hidden md:inline"><span class="sr-only">, </span>{{ gamesOn }}</span>
     </span>
-    <span v-else-if="checking" class="ml-auto banner-check px-3 py-1.5 whitespace-nowrap" data-testid="check-banner">
+    <span v-else-if="checking" class="status-label ml-auto banner-check px-3 py-1.5 whitespace-nowrap" data-testid="check-banner">
       <span class="dot-amber max-[359px]:hidden" aria-hidden="true"></span><span class="sr-only sm:not-sr-only">All games over, checking results</span><span class="sm:hidden" aria-hidden="true">Check results</span>
     </span>
     <template v-else-if="state.turn">

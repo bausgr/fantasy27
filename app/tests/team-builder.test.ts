@@ -251,34 +251,82 @@ describe('team builder', () => {
     expect(drafts.every((d) => d.slots.length === 11)).toBe(true);
   });
 
-  it('goes back to the Turn 1 lineup and captain during Substitutions open, also after a saved substitution', async () => {
-    const user = userEvent.setup();
-    const locked = fullDraft(3);
-    const starter = locked.slots.find((s) => s.playerId === G[0]!.id)!;
-    const bench = locked.slots.find((s) => s.playerId === G[3]!.id)!;
-    const saved: Draft = {
-      ...locked,
-      slots: locked.slots.map((s) => (s.slot === starter.slot ? { ...s, role: bench.role } : s.slot === bench.slot ? { ...s, role: starter.role } : s)),
-      captainPlayerId: G[1]!.id,
-    };
-    const { drafts } = show(
+  describe('Reset saves the team by itself', () => {
+    /** A saved team whose starter and bench guard changed places, and the captain too, since `before`. */
+    function swapped() {
+      const before = fullDraft(3);
+      const starter = before.slots.find((s) => s.playerId === G[0]!.id)!;
+      const bench = before.slots.find((s) => s.playerId === G[3]!.id)!;
+      const after: Draft = {
+        ...before,
+        slots: before.slots.map((s) => (s.slot === starter.slot ? { ...s, role: bench.role } : s.slot === bench.slot ? { ...s, role: starter.role } : s)),
+        captainPlayerId: G[1]!.id,
+      };
+      return { before, after };
+    }
+    const subsOpen = (locked: Draft, over: Partial<UserteamState>) =>
       savedState({
         status: 'SUBS_OPEN',
         turn: { number: 2, lockAt: null },
-        saved,
         lockedRoles: locked.slots.map((s) => ({ playerId: s.playerId!, role: s.role })),
         lockedCaptainId: G[0]!.id,
-      }),
-    );
+        ...over,
+      });
+    const lineup = (d: Draft) => [d.slots.map((s) => [s.playerId, s.role]), d.captainPlayerId];
 
-    const reset = await screen.findByRole('button', { name: 'Reset: back to the Turn 1 lineup' });
-    expect(reset.hasAttribute('disabled')).toBe(false);
-    await user.click(reset);
-    await user.click(await screen.findByRole('button', { name: 'Reset lineup' }));
-    await vi.waitFor(() => expect(drafts).toHaveLength(1), { timeout: 3000 });
-    expect(drafts[0]!.slots.map((s) => [s.playerId, s.role])).toEqual(locked.slots.map((s) => [s.playerId, s.role]));
-    expect(drafts[0]!.captainPlayerId).toBe(G[0]!.id);
-    expect(reset.hasAttribute('disabled')).toBe(true);
+    it('to the last lock during Substitutions open, also after a saved substitution', async () => {
+      const user = userEvent.setup();
+      const { before, after } = swapped();
+      const { saves } = show(subsOpen(before, { saved: after }));
+      const reset = await screen.findByRole('button', { name: 'Reset to the Round 5, Turn 1 lock' });
+      expect(reset.hasAttribute('disabled')).toBe(false);
+      await user.click(reset);
+      const dialog = await screen.findByRole('dialog', { name: 'Reset your lineup?' });
+      expect(dialog.textContent).toContain('go back to how they were locked for Round 5, Turn 1.');
+      expect(dialog.textContent).toContain('The game stays in Turn 2. The reset lineup is saved at once.');
+      expect(saves).toHaveLength(0);
+      await user.click(screen.getByRole('button', { name: 'Reset lineup' }));
+      await vi.waitFor(() => expect(saves).toHaveLength(1));
+      expect(lineup(saves[0]!)).toEqual(lineup(before));
+      expect(await screen.findByText('Lineup reset and saved')).toBeTruthy();
+      expect(screen.queryByText('Unsaved changes')).toBeNull();
+      expect(reset.hasAttribute('disabled')).toBe(true);
+    });
+
+    it('to the start of the Round while trades are open', async () => {
+      const user = userEvent.setup();
+      const { before, after } = swapped();
+      const { saves } = show(savedState({ saved: after, roundBase: before }));
+      await user.click(await screen.findByRole('button', { name: 'Reset: undo all trades this Round' }));
+      await user.click(await screen.findByRole('button', { name: 'Reset team' }));
+      await vi.waitFor(() => expect(saves).toHaveLength(1));
+      expect(lineup(saves[0]!)).toEqual(lineup(before));
+      expect(await screen.findByText('Team reset and saved')).toBeTruthy();
+    });
+
+    it('sends no Save when only unsaved changes are undone', async () => {
+      const user = userEvent.setup();
+      const { before, after } = swapped();
+      const { saves } = show(subsOpen(before, { saved: before, draft: after }));
+      await screen.findByText('Unsaved changes');
+      await user.click(screen.getByRole('button', { name: 'Reset to the Round 5, Turn 1 lock' }));
+      await user.click(await screen.findByRole('button', { name: 'Reset lineup' }));
+      await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull());
+      expect(screen.getAllByText('Lineup reset to the Round 5, Turn 1 lock and saved.').length).toBeGreaterThan(0);
+      expect(saves).toHaveLength(0);
+    });
+
+    it('shows why when the server refuses, and keeps Save on', async () => {
+      const user = userEvent.setup();
+      const { before, after } = swapped();
+      show(subsOpen(before, { saved: after }));
+      server.use(http.post(url('/api/userteams/7/save'), () => HttpResponse.json({ error: 'The team could not be saved now.' }, { status: 500 })));
+      await user.click(await screen.findByRole('button', { name: 'Reset to the Round 5, Turn 1 lock' }));
+      await user.click(await screen.findByRole('button', { name: 'Reset lineup' }));
+      expect((await screen.findAllByText(/not saved|could not be saved/i)).length).toBeGreaterThan(0);
+      expect(screen.queryByText('Lineup reset and saved')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Save team' }).hasAttribute('disabled')).toBe(false);
+    });
   });
 
   it('offers Random team to a saved team in its first Round only', async () => {
