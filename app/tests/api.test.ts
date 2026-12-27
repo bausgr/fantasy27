@@ -128,4 +128,36 @@ describe('player app API client', () => {
     await expect(apiRequest('/api/contact', { method: 'POST', body: {} })).rejects.toMatchObject({ status: 403 });
     expect(headers).toEqual([NEW]);
   });
+
+  it('sends a GET that got a server error once more, a POST never', async () => {
+    document.cookie = `csrf_token=${CSRF}; path=/`;
+    let gets = 0;
+    let posts = 0;
+    const failure = () => HttpResponse.json({ error: 'Something went wrong.' }, { status: 500 });
+    server.use(
+      http.get(url('/api/userteams'), () => (++gets === 1 ? failure() : HttpResponse.json({ teams: [] }))),
+      http.post(url('/api/userteams'), () => {
+        posts += 1;
+        return failure();
+      }),
+    );
+
+    await expect(apiRequest('/api/userteams')).resolves.toEqual({ teams: [] });
+    await expect(apiRequest('/api/userteams', { method: 'POST', body: {} })).rejects.toMatchObject({ status: 500 });
+    expect([gets, posts]).toEqual([2, 1]);
+  });
+
+  it('does not sign anyone out when the refresh itself fails', async () => {
+    document.cookie = `csrf_token=${CSRF}; path=/`;
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    server.use(
+      http.get(url('/api/account'), () => HttpResponse.json({ error: 'Not signed in.' }, { status: 401 })),
+      http.post(url('/api/auth/refresh'), () => HttpResponse.json({ error: 'Something went wrong.' }, { status: 500 })),
+    );
+
+    await expect(apiRequest('/api/account')).rejects.toMatchObject({ status: 500 });
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    setUnauthorizedHandler(() => {});
+  });
 });

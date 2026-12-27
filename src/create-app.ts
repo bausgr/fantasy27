@@ -63,7 +63,8 @@ export function createApp(options: AppOptions = {}) {
 
   app.use(securityHeaders({ dev: options.dev }));
   // Limiters run before body parsing and the CSRF check, so malformed, oversized or forged
-  // requests are throttled too.
+  // requests are throttled too. A stalled Redis must not take the whole app down: the general limiters and the
+  // session refresh then count in memory (memoryFallback); sign-in, sign-up, email and password limits refuse.
   // Routes with a stricter limiter of their own (below) don't also count against the global one: one Redis round
   // trip per request instead of two. Marked with the same path lists the limiters are mounted on, so Express's
   // matching (case, trailing slash, sub-paths) decides both alike.
@@ -76,7 +77,7 @@ export function createApp(options: AppOptions = {}) {
     res.locals.ownLimiter = true;
     next();
   });
-  app.use('/api', createLimiter({ name: 'api', windowMs: 60_000, limit: 300, skip: (_req, res) => res.locals.ownLimiter === true }));
+  app.use('/api', createLimiter({ name: 'api', windowMs: 60_000, limit: 300, memoryFallback: true, skip: (_req, res) => res.locals.ownLimiter === true }));
   // One limiter (one counter per IP) for password sign-in and finishing a Google sign-up.
   app.use(
     ['/api/auth/login', '/api/auth/google/complete'],
@@ -87,7 +88,7 @@ export function createApp(options: AppOptions = {}) {
       message: 'Too many sign-in attempts. Try again in 15 minutes.',
     }),
   );
-  app.use('/api/auth/refresh', createLimiter({ name: 'refresh', windowMs: 60_000, limit: 120 }));
+  app.use('/api/auth/refresh', createLimiter({ name: 'refresh', windowMs: 60_000, limit: 120, memoryFallback: true }));
   const QUARTER = 15 * 60_000;
   app.use('/api/auth/signup', createLimiter({ name: 'signup', windowMs: 60 * 60_000, limit: 5, message: 'Too many sign-ups from here. Try again in an hour.' }));
   app.use(
@@ -105,15 +106,15 @@ export function createApp(options: AppOptions = {}) {
   app.post('/api/userteams', createLimiter({ name: 'userteam-create', windowMs: 60 * 60_000, limit: 10, message: 'Too many teams created from here. Try again in an hour.' }));
   // The market and player cards are public and read the season's stats on a cache miss: 60 a minute per IP
   // (the builder loads the market once and a card per click).
-  app.use(MARKET_PATHS, createLimiter({ name: 'market', windowMs: 60_000, limit: 60 }));
+  app.use(MARKET_PATHS, createLimiter({ name: 'market', windowMs: 60_000, limit: 60, memoryFallback: true }));
   // Rankings (public, a search box) and team views: 60 a minute per IP; the cron tick: 10 a minute.
-  app.use(RANKINGS_PATHS, createLimiter({ name: 'rankings', windowMs: 60_000, limit: 60 }));
+  app.use(RANKINGS_PATHS, createLimiter({ name: 'rankings', windowMs: 60_000, limit: 60, memoryFallback: true }));
   // Stats, Standings and Schedule (public; the season stats payload is the heaviest build on a cache miss): 60 a
   // minute per IP. A page reads each once, and the stats store keeps its copy fresh for 60 s.
-  app.use(STATS_PATHS, createLimiter({ name: 'stats', windowMs: 60_000, limit: 60 }));
+  app.use(STATS_PATHS, createLimiter({ name: 'stats', windowMs: 60_000, limit: 60, memoryFallback: true }));
   app.use(CRON_PATHS, createLimiter({ name: 'cron', windowMs: 60_000, limit: 10 }));
   // Drafts are sent at most once a second while a player edits; saves are rare. One counter for both.
-  app.use(EDIT_PATHS, createLimiter({ name: 'userteam-edit', windowMs: 60_000, limit: 120 }));
+  app.use(EDIT_PATHS, createLimiter({ name: 'userteam-edit', windowMs: 60_000, limit: 120, memoryFallback: true }));
   // API responses carry session data: never let a shared cache store them.
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');

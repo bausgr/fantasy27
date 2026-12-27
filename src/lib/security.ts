@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
-import { rateLimit, type Store } from 'express-rate-limit';
+import { MemoryStore, rateLimit, type ClientRateLimitInfo, type Options, type Store } from 'express-rate-limit';
 import {
   contentSecurityPolicy,
   crossOriginOpenerPolicy,
@@ -18,7 +18,7 @@ import {
 } from 'helmet';
 import { RedisStore, type RedisReply } from 'rate-limit-redis';
 import { baseUrlHost } from './app-url.js';
-import { redisCommand, redisUrl } from './redis.js';
+import { redisCommand, redisUrl, withTimeout } from './redis.js';
 
 const isProduction = process.env.NODE_ENV === 'production';
 
@@ -86,13 +86,65 @@ export { redisUrl };
 
 let warnedMemoryStore = false;
 
+/** How long a limiter with `memoryFallback` waits for Redis before it counts in memory. */
+export const LIMITER_REDIS_WAIT_MS = 500;
+const FALLBACK_LOG_EVERY_MS = 10_000;
+let fallbackLoggedAt = 0;
+
+/**
+ * Counts in Redis; when Redis is slow or down, that request counts in this instance's memory instead. The limit
+ * still holds, but per instance and from zero, until Redis answers again (hits that had stalled reach it late and
+ * count there too, so a stall gives nobody a fresh allowance). Not for limiters that count by outcome
+ * (`countStatus`, `countIf`): those take a hit back later, which would have to happen in the store that counted it.
+ */
+class MemoryFallbackStore implements Store {
+  readonly prefix: string | undefined;
+  private readonly memory = new MemoryStore();
+
+  constructor(private readonly redis: RedisStore) {
+    this.prefix = redis.prefix;
+  }
+
+  init(options: Options): void {
+    this.memory.init(options);
+    this.redis.init(options).catch((err: unknown) => this.log(err)); // loads its scripts again on the next hit
+  }
+
+  async increment(key: string): Promise<ClientRateLimitInfo> {
+    try {
+      return await withTimeout(this.redis.increment(key), LIMITER_REDIS_WAIT_MS);
+    } catch (err) {
+      this.log(err);
+      return this.memory.increment(key);
+    }
+  }
+
+  async decrement(key: string): Promise<void> {
+    await this.redis.decrement(key);
+  }
+
+  async resetKey(key: string): Promise<void> {
+    await this.memory.resetKey(key);
+    await this.redis.resetKey(key);
+  }
+
+  /** One line every 10 s, not one per request. */
+  private log(err: unknown): void {
+    const now = Date.now();
+    if (now - fallbackLoggedAt < FALLBACK_LOG_EVERY_MS) return;
+    fallbackLoggedAt = now;
+    console.error('Rate limits count in memory, Redis failed:', err instanceof Error ? err.message : err);
+  }
+}
+
 /**
  * Store for the rate limiters: Redis when a URL is configured, so limits are shared by all serverless
  * instances and survive restarts; otherwise express-rate-limit's in-memory store (local dev and tests).
  * Production without Redis refuses to start, because in-memory limits are per instance and reset on every
  * cold start, unless RATE_LIMIT_STORE=memory accepts that explicitly (e.g. a private demo).
+ * `memoryFallback`: count in memory while Redis doesn't answer (see createLimiter).
  */
-export function limiterStore(name: string, env: NodeJS.ProcessEnv = process.env): Store | undefined {
+export function limiterStore(name: string, env: NodeJS.ProcessEnv = process.env, memoryFallback = false): Store | undefined {
   const url = redisUrl(env);
   if (!url) {
     if (env.NODE_ENV === 'production' || env.VERCEL) {
@@ -106,15 +158,16 @@ export function limiterStore(name: string, env: NodeJS.ProcessEnv = process.env)
     }
     return undefined;
   }
-  return new RedisStore({
+  const store = new RedisStore({
     prefix: `rl:${name}:`,
     sendCommand: (...args: string[]) => redisCommand<RedisReply>(url, args),
   });
+  return memoryFallback ? new MemoryFallbackStore(store) : store;
 }
 
 /**
  * Rate limiter answering 429 JSON, per client IP unless `key` says otherwise. `name` keeps each limiter's Redis keys apart.
- * If Redis is unreachable the request fails (500) instead of skipping the limit.
+ * If Redis is unreachable the request fails (500) instead of skipping the limit, unless `memoryFallback` is set.
  */
 export function createLimiter(options: {
   name: string;
@@ -129,6 +182,11 @@ export function createLimiter(options: {
   countStatus?: number;
   /** Count only the requests whose finished response passes this test, where the status alone doesn't tell. */
   countIf?: (res: Response) => boolean;
+  /**
+   * While Redis is slow or down, count in this instance's memory instead of failing the request. For general routes
+   * only: limits that guard passwords, sign-ups and emails stay strict. Not together with countStatus or countIf.
+   */
+  memoryFallback?: boolean;
 }): RequestHandler {
   const { countStatus } = options;
   const counts = options.countIf ?? (countStatus === undefined ? undefined : (res: Response) => res.statusCode === countStatus);
@@ -141,7 +199,7 @@ export function createLimiter(options: {
       skipSuccessfulRequests: true,
       requestWasSuccessful: (_req: Request, res: Response) => !counts(res),
     }),
-    store: limiterStore(options.name),
+    store: limiterStore(options.name, process.env, options.memoryFallback),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler: (_req, res) => {
