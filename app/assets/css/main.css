@@ -9,6 +9,8 @@
   --panel-2: #272b30;
   /* Hovered rows and quiet filled buttons: one step above --panel-2. */
   --raise: #333a41;
+  /* Dark grey buttons while pointed at. */
+  --grey-hover: #3d454d;
   --line: #3a4047;
   --text: #f2f4f5;
   --muted: #a4adb4;
@@ -129,7 +131,10 @@ body {
 .court-stage { container-type: inline-size; }
 .court-save { display: grid; gap: 8px; }
 .court-save .btn { padding-inline: clamp(4px, 5vw - 12px, 12px); white-space: nowrap; }
+/* As tall as the tools, except where it is right of the basket: there it would reach over the court. */
+.court-save .btn-save { min-height: 56px; }
 @media (min-width: 640px) {
+  .court-save .btn-save { min-height: 44px; }
   .court-tools { position: absolute; z-index: 10; top: 95px; right: calc(50% + 251px); flex-direction: column; gap: 18px; }
   .court-save { position: absolute; z-index: 10; top: 51px; inset-inline: 0; display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: flex-start; }
   .court-save .btn { padding-inline: 0.85rem; }
@@ -140,6 +145,7 @@ body {
   .court-tools { right: calc(50% + var(--out)); }
   .court-save { top: 95px; left: calc(50% + var(--out)); display: grid; justify-content: stretch; align-items: stretch; gap: 30px; }
   .court-save > .btn { margin-top: 0; }
+  .court-save .btn-save { min-height: 56px; }
 }
 /* On light wood: a dark disc in an empty slot, and a dark edge behind the ice-blue focus and drop outlines. */
 .court-maple .token-empty { background: rgba(16, 18, 20, 0.8); border-color: var(--muted); color: var(--text); }
@@ -171,9 +177,14 @@ body {
 }
 .btn-orange { background: var(--orange); color: var(--on-orange); }
 .btn-orange:hover { background: #7ad9f6; }
+/* Save team: the look of the tools beside the court (CAP). */
+.btn-save { background: var(--panel-2); color: var(--text); text-transform: uppercase; font-size: 1rem; border-radius: 10px; }
+@media (hover: hover) { .btn-save:not(:disabled):hover { background: var(--grey-hover); } }
 .btn-ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
 .btn-ghost:hover { box-shadow: inset 0 0 0 1px var(--orange); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Nothing to save: the same grey, only the text is dimmed. */
+.btn-save:disabled { opacity: 1; color: var(--muted); }
 .btn-danger { background: #ff8a80; color: #1a0604; }
 .btn-danger:hover { background: #ffa39b; }
 .field {
@@ -183,7 +194,9 @@ body {
 .field::placeholder { color: #868f97; }
 .field[readonly] { color: var(--muted); background: var(--panel-2); }
 .field[aria-invalid='true'] { border-color: var(--bad); }
-.chip { min-width: 44px; min-height: 40px; background: var(--panel-2); color: var(--text); border: 0; font-family: var(--font-display); font-weight: 700; font-size: 1rem; cursor: pointer; }
+.chip { min-width: 44px; min-height: 40px; background: var(--panel-2); color: var(--text); border: 0; font-family: var(--font-display); font-weight: 700; font-size: 1rem; cursor: pointer; transition: background-color 150ms ease; }
+/* :where keeps this as weak as the selected state below, which so keeps its blue. Touch screens have no hover. */
+@media (hover: hover) { .chip:where(:not(:disabled, [aria-disabled='true'])):hover { background: var(--grey-hover); } }
 .chip[aria-current='page'], .chip[aria-pressed='true'], .chip[aria-selected='true'] { background: var(--orange); color: var(--on-orange); }
 
 dialog { margin: auto; max-height: calc(100dvh - 24px); overflow-y: auto; padding: 0; border: 0; background: transparent; color: var(--text); max-width: min(640px, calc(100vw - 24px)); width: 100%; }
@@ -274,8 +287,8 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 }
 
 /* Phase 6: status banners, court token badges, rankings. */
-/* The game status labels (top bar, team page, My team card) are in normal weight in every mode (Chris, 2026-12-27). */
-.status-label, .status-label .live { font-weight: 400; }
+/* The game status labels (top bar, team page, My team card) are bold in every mode (Chris, 2026-12-27). */
+.status-label, .status-label .live { font-weight: 700; }
 .banner-live { display: inline-flex; align-items: center; gap: 0.55rem; background: #c9302c; color: #fff; }
 .banner-live .live-dot { background: #fff; }
 .banner-check { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a2a0e; color: #ffe3a3; }
