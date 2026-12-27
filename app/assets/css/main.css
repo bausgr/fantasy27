@@ -103,28 +103,18 @@ body {
    with the box's height, so the lines keep their distance from the middle at every width; a narrow box cuts the near corners. */
 .court-maple { position: relative; overflow: hidden; container-type: size; height: 460px; background: url('~/assets/court/maple.webp') 50% 0 / auto 100% no-repeat; --edge: 3.1rem; }
 @media (min-width: 640px) { .court-maple { height: 480px; --edge: 3.8rem; } }
-/* Where the starters stand (courtSpotsOf): centers just inside the baseline, forwards on the three-point line (the outer ones higher and
-   wide), guards close together below it. A token is 24% of the court high, so in a full middle column nobody can move up.
+/* Where the starters stand (courtSpotsOf): one line per position in every formation, centers over the baseline just under the basket, forwards
+   around the three-point line, guards clear of the front line. A token is 24% of the court high, so the lines (26% apart) stay clear of each other.
    --x: the distance from the middle, in the court's height (cqh) like the picture. --edge keeps a token inside a narrow court. */
 .spot { position: absolute; left: 50%; translate: -50% -50%; isolation: isolate; }
 .spot::after { content: ''; position: absolute; z-index: -1; inset: auto 3% -8px; height: 16px; border-radius: 50%; background: rgba(0, 0, 0, 0.5); filter: blur(6px); }
-.spot-c { top: 33%; --x: 17cqh; }
-.spot-f { top: 59%; --x: 36.5cqh; }
-.spot-f:is(.spot-left, .spot-right) { top: 53%; }
-.spot-g { top: 82%; --x: 22cqh; }
-.court-maple:has(.spot-f:not(.spot-left, .spot-right)) .spot-g:not(.spot-left, .spot-right) { top: 85.5%; }
+.spot-c { top: 28%; --x: 18cqh; }
+.spot-f { top: 54%; --x: 36.5cqh; }
+.spot-g { top: 80%; --x: 36.5cqh; }
+/* Two guards (nobody in the middle): closer to each other than the outer ones of three. */
+.court-maple:not(:has(.spot-g:not(.spot-left, .spot-right))) .spot-g { --x: 22cqh; }
 .spot-left { left: max(var(--edge), 50% - var(--x)); }
 .spot-right { left: min(100% - var(--edge), 50% + var(--x)); }
-/* Two centers and two forwards: next to each other where there is room, else the forwards stay lower, clear of the centers' cards. */
-@container (max-width: 479.98px) {
-  .court-maple:has(.spot-c.spot-left) .spot-f:is(.spot-left, .spot-right) { top: 59%; }
-}
-@container (min-width: 480px) {
-  .spot-c { --x: 18cqh; }
-  .court-maple:has(.spot-f.spot-left) .spot-c { --x: 12.2cqh; }
-  .spot-f:is(.spot-left, .spot-right) { top: 52%; }
-  .spot-g { top: 81%; --x: 25cqh; }
-}
 /* The court tools (left) and Save (right). The tools are a straight column, the first button level with the court's top left corner (at 20% of
    its 480px). Where there is no room beside the court, they are just clear of its slanting sideline, and Save is right of the basket
    (Random team left of it). With room, Save starts level with the tools, and both are --out from the middle. */
@@ -166,7 +156,7 @@ body {
 .pale-slot-dim::before { background: rgba(230, 242, 248, 0.06); }
 /* The lower part of a name plate (price and next game, or points): the colours reversed, dark on light; the same height on every plate. */
 .token-details { --text: var(--ink); --muted: var(--muted-on-light); --line: #c0c8ce; background: #eff2f4; color: var(--text); height: 2rem; }
-.token-score { font-weight: 700; font-style: normal; }
+.token-score { font-weight: 400; font-style: normal; }
 
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;

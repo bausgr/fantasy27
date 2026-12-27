@@ -85,8 +85,8 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       <AvailabilityLine v-else class="!h-[3px]" :aria-hidden="player.availabilityStatus !== 'READY' || undefined" :status="player.availabilityStatus" :label="player.availability" />
       <p v-if="hasPoints(score)" class="token-details flex items-center justify-center gap-1 px-2 py-0.5" data-testid="token-points">
         <span class="sr-only">Round points: </span>
-        <span class="num token-score leading-none" :class="compact ? 'text-xl' : 'text-3xl sm:text-4xl'">{{ score!.dnp || score!.points === 0 ? '0' : formatScore(score!.points!) }}</span>
-        <span class="text-sm font-bold tracking-wider text-(--muted)" aria-hidden="true">FPT</span>
+        <span class="num token-score leading-none" :class="compact ? 'text-lg' : 'text-2xl sm:text-3xl'">{{ score!.dnp || score!.points === 0 ? '0' : formatScore(score!.points!) }}</span>
+        <span class="text-xs font-normal tracking-wider text-(--muted)" aria-hidden="true">FPT</span>
       </p>
       <div v-else class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
         <span class="flex flex-col items-center">
