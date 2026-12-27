@@ -1,0 +1,1607 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Club icons | Fantasy Land</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:ital,wght@0,400;0,500;0,600;0,700;1,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer theme, base, components, utilities;
+@layer theme {
+  :root, :host {
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+      "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+      "Segoe UI Symbol", "Noto Color Emoji";
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+      "Courier New", monospace;
+    --spacing: 0.25rem;
+    --text-lg: 1.125rem;
+    --text-lg--line-height: calc(1.75 / 1.125);
+    --text-3xl: 1.875rem;
+    --text-3xl--line-height: calc(2.25 / 1.875);
+    --font-weight-bold: 700;
+    --leading-tight: 1.25;
+    --radius-lg: 0.5rem;
+    --radius-xl: 0.75rem;
+    --default-font-family: var(--font-sans);
+    --default-mono-font-family: var(--font-mono);
+  }
+}
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  html, :host {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    tab-size: 4;
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji");
+    font-feature-settings: var(--default-font-feature-settings, normal);
+    font-variation-settings: var(--default-font-variation-settings, normal);
+    -webkit-tap-highlight-color: transparent;
+  }
+  hr {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+  abbr:where([title]) {
+    -webkit-text-decoration: underline dotted;
+    text-decoration: underline dotted;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  a {
+    color: inherit;
+    -webkit-text-decoration: inherit;
+    text-decoration: inherit;
+  }
+  b, strong {
+    font-weight: bolder;
+  }
+  code, kbd, samp, pre {
+    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);
+    font-feature-settings: var(--default-mono-font-feature-settings, normal);
+    font-variation-settings: var(--default-mono-font-variation-settings, normal);
+    font-size: 1em;
+  }
+  small {
+    font-size: 80%;
+  }
+  sub, sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  sub {
+    bottom: -0.25em;
+  }
+  sup {
+    top: -0.5em;
+  }
+  table {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+  :-moz-focusring:where(:not(iframe)) {
+    outline: auto;
+  }
+  progress {
+    vertical-align: baseline;
+  }
+  summary {
+    display: list-item;
+  }
+  ol, ul, menu {
+    list-style: none;
+  }
+  img, svg, video, canvas, audio, iframe, embed, object {
+    display: block;
+    vertical-align: middle;
+  }
+  img, video {
+    max-width: 100%;
+    height: auto;
+  }
+  button, input, select, optgroup, textarea, ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  :where(select:is([multiple], [size])) optgroup {
+    font-weight: bolder;
+  }
+  :where(select:is([multiple], [size])) optgroup option {
+    padding-inline-start: 20px;
+  }
+  ::file-selector-button {
+    margin-inline-end: 4px;
+  }
+  ::placeholder {
+    opacity: 1;
+  }
+  @supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {
+    ::placeholder {
+      color: currentcolor;
+      @supports (color: color-mix(in lab, red, red)) {
+        color: color-mix(in oklab, currentcolor 50%, transparent);
+      }
+    }
+  }
+  textarea {
+    resize: vertical;
+  }
+  ::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+  ::-webkit-date-and-time-value {
+    min-height: 1lh;
+    text-align: inherit;
+  }
+  ::-webkit-datetime-edit {
+    display: inline-flex;
+  }
+  ::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
+  }
+  ::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {
+    padding-block: 0;
+  }
+  ::-webkit-calendar-picker-indicator {
+    line-height: 1;
+  }
+  :-moz-ui-invalid {
+    box-shadow: none;
+  }
+  button, input:where([type="button"], [type="reset"], [type="submit"]), ::file-selector-button {
+    appearance: button;
+  }
+  ::-webkit-inner-spin-button, ::-webkit-outer-spin-button {
+    height: auto;
+  }
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+@layer utilities {
+  .mx-auto {
+    margin-inline: auto;
+  }
+  .mb-2 {
+    margin-bottom: calc(var(--spacing) * 2);
+  }
+  .mb-4 {
+    margin-bottom: calc(var(--spacing) * 4);
+  }
+  .mb-6 {
+    margin-bottom: calc(var(--spacing) * 6);
+  }
+  .flex {
+    display: flex;
+  }
+  .grid {
+    display: grid;
+  }
+  .h-14 {
+    height: calc(var(--spacing) * 14);
+  }
+  .w-14 {
+    width: calc(var(--spacing) * 14);
+  }
+  .max-w-\[1360px\] {
+    max-width: 1360px;
+  }
+  .shrink-0 {
+    flex-shrink: 0;
+  }
+  .items-center {
+    align-items: center;
+  }
+  .items-end {
+    align-items: flex-end;
+  }
+  .justify-between {
+    justify-content: space-between;
+  }
+  .justify-center {
+    justify-content: center;
+  }
+  .gap-3 {
+    gap: calc(var(--spacing) * 3);
+  }
+  .gap-4 {
+    gap: calc(var(--spacing) * 4);
+  }
+  .gap-5 {
+    gap: calc(var(--spacing) * 5);
+  }
+  .rounded-lg {
+    border-radius: var(--radius-lg);
+  }
+  .rounded-xl {
+    border-radius: var(--radius-xl);
+  }
+  .bg-\(--raise\) {
+    background-color: var(--raise);
+  }
+  .object-cover {
+    object-fit: cover;
+  }
+  .object-top {
+    object-position: top;
+  }
+  .p-4 {
+    padding: calc(var(--spacing) * 4);
+  }
+  .px-4 {
+    padding-inline: calc(var(--spacing) * 4);
+  }
+  .py-6 {
+    padding-block: calc(var(--spacing) * 6);
+  }
+  .text-3xl {
+    font-size: var(--text-3xl);
+    line-height: var(--tw-leading, var(--text-3xl--line-height));
+  }
+  .text-lg {
+    font-size: var(--text-lg);
+    line-height: var(--tw-leading, var(--text-lg--line-height));
+  }
+  .leading-none {
+    --tw-leading: 1;
+    line-height: 1;
+  }
+  .leading-tight {
+    --tw-leading: var(--leading-tight);
+    line-height: var(--leading-tight);
+  }
+  .font-bold {
+    --tw-font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-bold);
+  }
+  .text-\(--muted\) {
+    color: var(--muted);
+  }
+  .text-\(--orange\) {
+    color: var(--orange);
+  }
+  @media (width >= 40rem) {
+    .sm\:grid-cols-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (width >= 48rem) {
+    .md\:px-6 {
+      padding-inline: calc(var(--spacing) * 6);
+    }
+  }
+  @media (width >= 64rem) {
+    .lg\:grid-cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  @media (width >= 80rem) {
+    .xl\:grid-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+}
+:root {
+  --ink: #101214;
+  --panel: #1a1d20;
+  --panel-2: #272b30;
+  --raise: #333a41;
+  --line: #3a4047;
+  --text: #f2f4f5;
+  --muted: #a4adb4;
+  --orange: #4cc9f0;
+  --orange-deep: #1fa8d4;
+  --on-orange: #03161d;
+  --wood-1: #23282d;
+  --wood-2: #2d3339;
+  --court-line: rgba(236, 246, 250, 0.26);
+  --court-key: rgba(76, 201, 240, 0.16);
+  --muted-on-light: #4b545b;
+  --font-body: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-display: 'IBM Plex Sans Condensed', 'IBM Plex Sans', sans-serif;
+  --good: #7fd88f;
+  --bad: #ff8a80;
+  color-scheme: dark;
+}
+html {
+  background: var(--ink);
+}
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 16px;
+  letter-spacing: -0.012em;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.display {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+.num {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 2px;
+}
+#main:focus-visible {
+  outline: none;
+}
+@layer base {
+  a {
+    color: inherit;
+  }
+}
+.tag {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  padding-right: 18px;
+}
+.slab {
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.team-box {
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+.team-box:focus-visible {
+  --text: var(--ink);
+  --muted: var(--muted-on-light);
+  --orange: #006787;
+  background: #e3e8eb;
+  border-color: #e3e8eb;
+  color: var(--ink);
+  outline-color: #4cc9f0;
+}
+@media (hover: hover) {
+  .team-box:hover {
+    --text: var(--ink);
+    --muted: var(--muted-on-light);
+    --orange: #006787;
+    background: #e3e8eb;
+    border-color: #e3e8eb;
+    color: var(--ink);
+  }
+}
+.court {
+  background: linear-gradient(180deg, rgba(16, 18, 20, 0) 55%, rgba(16, 18, 20, 0.8)), repeating-linear-gradient(90deg, var(--wood-1) 0 46px, var(--wood-2) 46px 48px, #282d33 48px 94px, var(--wood-2) 94px 96px);
+  position: relative;
+  overflow: hidden;
+}
+.court svg.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.hero-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse 75% 90% at 34% 18%, #1f2930, var(--ink) 78%);
+}
+.hero-scene-ready {
+  opacity: 1;
+}
+.hero-scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hero-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(16, 18, 20, 0) 20%, rgba(16, 18, 20, 0.3) 45%, rgba(16, 18, 20, 0.8));
+}
+.hero-title {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+@media (min-width: 375px) {
+  .hero-title {
+    font-size: 1.5rem;
+  }
+}
+@media (min-width: 640px) {
+  .hero-title {
+    font-size: 2.25rem;
+  }
+}
+@media (min-width: 1536px) {
+  .hero-title {
+    font-size: 3rem;
+  }
+}
+.hero-scene-ready ~ * .hero-text {
+  position: relative;
+  isolation: isolate;
+}
+.hero-scene-ready ~ * .hero-text::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -18px 0 -10px -30px;
+  max-width: 42rem;
+  background: rgba(16, 18, 20, 0.58);
+  filter: blur(18px);
+  pointer-events: none;
+}
+.hero-scene-ready ~ * :is(h1, h2, .hero-text p) {
+  text-shadow: 0 0 3px rgba(16, 18, 20, 0.85), 0 0 10px rgba(16, 18, 20, 0.7);
+}
+@media (min-width: 1280px) {
+  .hero-scene::after {
+    background: linear-gradient(180deg, rgba(16, 18, 20, 0) 25%, rgba(16, 18, 20, 0.38) 50%, rgba(16, 18, 20, 0.5) 85%, rgba(16, 18, 20, 0.8));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-scene {
+    transition: opacity 700ms ease;
+  }
+}
+.hero-pause {
+  position: absolute;
+  right: 10px;
+  bottom: 2px;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(16, 18, 20, 0.7);
+  color: var(--text);
+}
+.hero-pause:hover {
+  background: var(--panel-2);
+}
+@media (min-width: 768px) {
+  .hero-pause {
+    bottom: 10px;
+  }
+}
+.court-warm {
+  background: radial-gradient(ellipse at 50% 45%, rgba(190, 235, 255, 0.12), transparent 65%), repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 48px), linear-gradient(180deg, #4a535b, #2e343a);
+}
+.court-maple {
+  position: relative;
+  overflow: hidden;
+  container-type: size;
+  height: 460px;
+  background: url("../../../app/assets/court/maple.webp") 50% 0 / auto 100% no-repeat;
+  --edge: 3.1rem;
+}
+@media (min-width: 640px) {
+  .court-maple {
+    height: 480px;
+    --edge: 3.8rem;
+  }
+}
+.spot {
+  position: absolute;
+  left: 50%;
+  translate: -50% -50%;
+  isolation: isolate;
+}
+.spot::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 3% -8px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  filter: blur(6px);
+}
+.spot-c {
+  top: 33%;
+  --x: 17cqh;
+}
+.spot-f {
+  top: 59%;
+  --x: 36.5cqh;
+}
+.spot-f:is(.spot-left, .spot-right) {
+  top: 53%;
+}
+.spot-g {
+  top: 82%;
+  --x: 22cqh;
+}
+.court-maple:has(.spot-f:not(.spot-left, .spot-right)) .spot-g:not(.spot-left, .spot-right) {
+  top: 85.5%;
+}
+.spot-left {
+  left: max(var(--edge), 50% - var(--x));
+}
+.spot-right {
+  left: min(100% - var(--edge), 50% + var(--x));
+}
+@container (max-width: 479.98px) {
+  .court-maple:has(.spot-c.spot-left) .spot-f:is(.spot-left, .spot-right) {
+    top: 59%;
+  }
+}
+@container (min-width: 480px) {
+  .spot-c {
+    --x: 18cqh;
+  }
+  .court-maple:has(.spot-f.spot-left) .spot-c {
+    --x: 12.2cqh;
+  }
+  .spot-f:is(.spot-left, .spot-right) {
+    top: 52%;
+  }
+  .spot-g {
+    top: 81%;
+    --x: 25cqh;
+  }
+}
+.court-stage {
+  container-type: inline-size;
+}
+.court-save {
+  display: grid;
+  gap: 8px;
+}
+.court-save .btn {
+  padding-inline: clamp(4px, 5vw - 12px, 12px);
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .court-tools {
+    position: absolute;
+    z-index: 10;
+    top: 95px;
+    right: calc(50% + 251px);
+    flex-direction: column;
+    gap: 18px;
+  }
+  .court-save {
+    position: absolute;
+    z-index: 10;
+    top: 51px;
+    inset-inline: 0;
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .court-save .btn {
+    padding-inline: 0.85rem;
+  }
+  .court-save > .btn {
+    margin-top: -14px;
+  }
+}
+@container (min-width: 48rem) {
+  .court-tools, .court-save {
+    --out: max(264px, 50cqw - 140px);
+  }
+  .court-tools {
+    right: calc(50% + var(--out));
+  }
+  .court-save {
+    top: 95px;
+    left: calc(50% + var(--out));
+    display: grid;
+    justify-content: stretch;
+    align-items: stretch;
+    gap: 30px;
+  }
+  .court-save > .btn {
+    margin-top: 0;
+  }
+}
+.court-maple .token-empty {
+  background: rgba(16, 18, 20, 0.8);
+  border-color: var(--muted);
+  color: var(--text);
+}
+.court-maple .token-plate {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.court-maple :focus-visible, .court-maple .token-target, .court-maple .token-picked {
+  box-shadow: 0 0 0 7px rgba(16, 18, 20, 0.8);
+}
+.court-maple .token-target, .court-maple .token-picked {
+  border-radius: 8px;
+}
+.reserve-grid {
+  display: grid;
+  grid-auto-rows: minmax(7rem, auto);
+  gap: 2.25rem 1.5rem;
+}
+@media (min-width: 1536px) {
+  .reserve-grid {
+    column-gap: 2.5rem;
+  }
+}
+.reserve-grid:not(.pale-slot) {
+  column-gap: 2.25rem;
+}
+.reserve-grid > li {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 92px;
+}
+@media (min-width: 640px) {
+  .reserve-grid {
+    grid-auto-rows: minmax(7.2rem, auto);
+  }
+  .reserve-grid > li {
+    min-width: 112px;
+  }
+}
+.pale-slot {
+  position: relative;
+  isolation: isolate;
+}
+.pale-slot::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  border-radius: 10px;
+  background: rgba(230, 242, 248, 0.11);
+}
+.pale-slot-dim::before {
+  background: rgba(230, 242, 248, 0.06);
+}
+.token-details {
+  --text: var(--ink);
+  --muted: var(--muted-on-light);
+  --line: #c0c8ce;
+  background: #eff2f4;
+  color: var(--text);
+  height: 2rem;
+}
+.token-score {
+  font-weight: 700;
+  font-style: normal;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+  border: 0;
+  transition: background-color 150ms ease, color 150ms ease;
+  text-decoration: none;
+}
+.btn-orange {
+  background: var(--orange);
+  color: var(--on-orange);
+}
+.btn-orange:hover {
+  background: #7ad9f6;
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.btn-ghost:hover {
+  box-shadow: inset 0 0 0 1px var(--orange);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-danger {
+  background: #ff8a80;
+  color: #1a0604;
+}
+.btn-danger:hover {
+  background: #ffa39b;
+}
+.field {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 0.85rem;
+  background: var(--ink);
+  color: var(--text);
+  border: 1px solid var(--line);
+  font: inherit;
+}
+.field::placeholder {
+  color: #868f97;
+}
+.field[readonly] {
+  color: var(--muted);
+  background: var(--panel-2);
+}
+.field[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.chip {
+  min-width: 44px;
+  min-height: 40px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.chip[aria-current='page'], .chip[aria-pressed='true'], .chip[aria-selected='true'] {
+  background: var(--orange);
+  color: var(--on-orange);
+}
+dialog {
+  margin: auto;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  max-width: min(640px, calc(100vw - 24px));
+  width: 100%;
+}
+dialog::backdrop {
+  background: rgba(6, 8, 10, 0.78);
+}
+.step[aria-current='step'] .step-num {
+  background: var(--orange);
+  color: var(--on-orange);
+}
+.step.done .step-num {
+  background: var(--panel-2);
+  color: var(--good);
+  box-shadow: inset 0 0 0 1px var(--good);
+}
+.switch {
+  appearance: none;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  position: relative;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 150ms ease;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--muted);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+.switch:checked {
+  background: var(--orange);
+}
+.switch:checked::after {
+  transform: translateX(20px);
+  background: var(--on-orange);
+}
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-google {
+  background: #131314;
+  color: #e3e3e3;
+  box-shadow: inset 0 0 0 1px #8e918f;
+  width: 100%;
+  min-height: 48px;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 1rem;
+}
+.btn-google:hover {
+  background: #1f1f20;
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.or::before, .or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: spin 900ms linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+.prose-f27 p {
+  margin: 0.6rem 0;
+}
+.prose-f27 ul {
+  margin: 0.6rem 0;
+  padding-left: 1.2rem;
+  list-style: disc;
+}
+.prose-f27 li {
+  margin: 0.25rem 0;
+}
+.sidebar {
+  --muted: #ccd3d8;
+  --line: #4a525a;
+  width: 16rem;
+  background: linear-gradient(180deg, #30363c, #23282d 55%, #181b1f);
+}
+.nav-link[aria-current='page'] {
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ff9b9b;
+}
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ff5c5c;
+}
+.crest-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+.avail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.avail-track {
+  position: relative;
+  width: 64px;
+  height: 6px;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  flex: none;
+}
+.avail-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.avail-line {
+  display: flex;
+  margin: 3px 0;
+}
+.avail-line .avail-track {
+  height: 2px;
+  background: #525b63;
+  box-shadow: none;
+}
+.avail-stretch .avail-track {
+  flex: 1 1 auto;
+  width: auto;
+  height: 3px;
+}
+.avail-mirror .avail-fill {
+  inset: 0 0 0 auto;
+}
+.avail-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-tip .avail-track {
+  background: var(--ink);
+}
+.badge-tip-arrow {
+  position: absolute;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  rotate: 45deg;
+  background: var(--panel-2);
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+}
+.badge-tip.below .badge-tip-arrow {
+  bottom: auto;
+  top: -5px;
+  border-width: 1px 0 0 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .badge-tip {
+    animation: badge-tip-in 140ms ease-out both;
+  }
+  @keyframes badge-tip-in {
+    from {
+      transform: translateY(4px);
+      opacity: 0;
+    }
+  }
+  .tick {
+    animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both;
+  }
+  @keyframes tick-in {
+    from {
+      transform: translateY(40%);
+      opacity: 0;
+    }
+  }
+  .status-hop {
+    animation: status-hop 4.8s ease-in-out infinite;
+  }
+  @keyframes status-hop {
+    0%, 100% {
+      transform: none;
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+  .team-box:focus-visible .team-box-arrow {
+    animation: arrow-glide 700ms ease-in-out infinite alternate;
+  }
+  @media (hover: hover) {
+    .team-box:hover .team-box-arrow {
+      animation: arrow-glide 700ms ease-in-out infinite alternate;
+    }
+  }
+  @keyframes arrow-glide {
+    from {
+      transform: translateX(-6px);
+    }
+    to {
+      transform: translateX(6px);
+    }
+  }
+  .live-dot.pulse {
+    animation: live-pulse 1.8s cubic-bezier(.45,0,.55,1) infinite;
+  }
+  @keyframes live-pulse {
+    0%, 100% {
+      transform: scale(0.7);
+      opacity: 0.45;
+      box-shadow: 0 0 0 0 rgba(255, 92, 92, 0);
+    }
+    50% {
+      transform: scale(1.15);
+      opacity: 1;
+      box-shadow: 0 0 0 5px rgba(255, 92, 92, 0.28), 0 0 14px 2px rgba(255, 92, 92, 0.55);
+    }
+  }
+  .live-dot.signal {
+    position: relative;
+  }
+  .live-dot.signal::before, .live-dot.signal::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 2px solid #ff5c5c;
+    pointer-events: none;
+    animation: live-signal 1.6s ease-in-out infinite alternate;
+  }
+  .live-dot.signal::after {
+    animation-delay: 0.5s;
+  }
+  @keyframes live-signal {
+    from {
+      transform: scale(1);
+      opacity: 0.9;
+    }
+    to {
+      transform: scale(2.2);
+      opacity: 0;
+    }
+  }
+}
+.banner-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: #c9302c;
+  color: #fff;
+}
+.banner-live .live-dot {
+  background: #fff;
+}
+.banner-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: #3a2a0e;
+  color: #ffe3a3;
+}
+.live-dot.lg {
+  width: 11px;
+  height: 11px;
+}
+.dot-amber {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #f2b53c;
+  box-shadow: 0 0 0 3px rgba(242, 181, 60, 0.22);
+  flex: none;
+}
+.sell-x-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.sell-x:hover .sell-x-mark {
+  background: #c9eefa;
+}
+.hot {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  flex: none;
+  background: radial-gradient(circle at 35% 30%, #ffe08a, #e6a623 70%);
+  box-shadow: 0 0 0 2px var(--ink);
+  color: #8a1308;
+}
+.hot.sm {
+  width: 18px;
+  height: 18px;
+  box-shadow: none;
+}
+.venue {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+.rank-me {
+  --muted: #ccd3d8;
+  background: #2c4450;
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+tr.rank-me:hover {
+  background: #33505e;
+}
+.medal-1 {
+  color: #f2c14e;
+}
+.medal-2 {
+  color: #d9d4cc;
+}
+.medal-3 {
+  color: #e0915a;
+}
+dialog.drawer {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(20rem, 100vw);
+  max-width: none;
+}
+.token-picked {
+  outline: 3px solid var(--orange);
+  outline-offset: 3px;
+  opacity: 0.55;
+}
+.token-target {
+  outline: 3px dashed var(--orange);
+  outline-offset: 3px;
+}
+.token-over {
+  outline-style: solid;
+  background-color: rgba(76, 201, 240, 0.16);
+}
+.token-grab {
+  cursor: grab;
+}
+.drag-zone [data-slot] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.drag-zone.dragging, .drag-zone.dragging * {
+  cursor: grabbing;
+}
+.drag-zone.dragging [data-slot]:not(.token-target):not(.token-picked) {
+  opacity: 0.4;
+  transition: opacity 120ms;
+}
+.drag-ghost {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  transform: translate(-50%, -70%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .drag-zone.dragging [data-slot] {
+    transition: none;
+  }
+}
+.toast-enter-active, .toast-leave-active {
+  transition: opacity 250ms ease, transform 250ms ease;
+}
+.toast-enter-from, .toast-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast-enter-from, .toast-leave-to {
+    transform: translateY(-12px);
+  }
+}
+.unsaved {
+  color: #ff5c5c;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .unsaved {
+    animation: unsaved-fade 3s ease-in-out infinite;
+  }
+  @keyframes unsaved-fade {
+    50% {
+      opacity: 0.1;
+    }
+  }
+}
+dialog.player-card {
+  overflow: hidden;
+  max-width: min(680px, calc(100vw - 24px));
+  border-radius: 14px;
+}
+.pc-body {
+  border-radius: 14px;
+}
+.pc-head dl, .pc-panel .slab {
+  border-radius: 10px;
+}
+.pc-body {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+}
+.pc-head {
+  background: radial-gradient(ellipse at 20% 0, rgba(190, 235, 255, 0.14), transparent 60%), linear-gradient(135deg, #3a444c, #1f2327);
+  flex: none;
+}
+.pc-tabs {
+  display: flex;
+  flex: none;
+  background: var(--panel);
+}
+.pc-tab {
+  flex: 1;
+  min-height: 48px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--muted);
+  box-shadow: inset 0 -1px 0 var(--line);
+  cursor: pointer;
+}
+.pc-tab[aria-selected='true'] {
+  color: var(--text);
+  box-shadow: inset 0 -3px 0 var(--orange);
+}
+.pc-tab:focus-visible, .pc-scroll:focus-visible {
+  outline-offset: -3px;
+}
+.pc-panel {
+  background: var(--ink);
+  overflow-y: auto;
+  min-height: 0;
+}
+.pc-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 84px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.pc-act-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+}
+.pc-crest {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--text);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex: none;
+}
+.pc-bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(32px, 40px);
+  justify-content: safe center;
+  min-width: 100%;
+}
+.pc-bar-fill, .pc-bar-none {
+  position: absolute;
+  left: 50%;
+  width: 22px;
+  transform: translateX(-50%);
+}
+.pc-bar-fill {
+  border-radius: 4px 4px 0 0;
+}
+.pc-bar-fill.negative {
+  border-radius: 0 0 4px 4px;
+}
+.pc-above {
+  background: #7fd88f;
+}
+.pc-below {
+  background: #b8453f;
+}
+.pc-even {
+  background: #f2d13c;
+}
+.pc-avg-above {
+  background: #d3f5c4;
+  color: var(--ink);
+}
+.pc-avg-below {
+  background: #ffd0d4;
+  color: var(--ink);
+}
+.pc-avg-even {
+  background: #fbf0ae;
+  color: var(--ink);
+}
+.pc-bar-none {
+  height: 3px;
+  margin-top: -3px;
+  background: var(--muted);
+  opacity: 0.5;
+}
+.pc-bar:hover .pc-bar-fill {
+  filter: brightness(1.15);
+}
+.pc-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+.pc-scroll::-webkit-scrollbar-track {
+  background: var(--panel-2);
+}
+.pc-scroll::-webkit-scrollbar-thumb {
+  background: var(--orange);
+  border-radius: 999px;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .pc-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--orange) var(--panel-2);
+  }
+}
+@property --pc-fade-l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --pc-fade-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@supports (animation-timeline: scroll(self inline)) {
+  .pc-scroll {
+    mask-image: linear-gradient(90deg, transparent, #000 var(--pc-fade-l), #000 calc(100% - var(--pc-fade-r)), transparent);
+    animation: pc-fade-r linear both;
+    animation-timeline: scroll(self inline);
+  }
+  .pc-scroll-both {
+    animation-name: pc-fade-r, pc-fade-l;
+  }
+}
+@keyframes pc-fade-r {
+  0%, 90% {
+    --pc-fade-r: 36px;
+  }
+  100% {
+    --pc-fade-r: 0px;
+  }
+}
+@keyframes pc-fade-l {
+  0% {
+    --pc-fade-l: 0px;
+  }
+  10%, 100% {
+    --pc-fade-l: 36px;
+  }
+}
+.pc-table th, .pc-table td {
+  padding: 0.5rem 0.55rem;
+  text-align: center;
+  white-space: nowrap;
+}
+.pc-table thead th {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.pc-table abbr {
+  text-decoration: none;
+}
+.pc-table .pc-col-round, .pc-table .pc-col-vs {
+  position: sticky;
+  background: var(--panel);
+}
+.pc-table .pc-col-round {
+  left: 0;
+  width: 46px;
+  min-width: 46px;
+}
+.pc-table .pc-col-vs {
+  left: 46px;
+  box-shadow: 1px 0 0 var(--line);
+}
+.pc-table tbody tr:hover > * {
+  background: var(--panel-2);
+}
+@media (max-width: 639px) {
+  dialog.player-card {
+    margin: 0;
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  .pc-body {
+    height: 100%;
+    max-height: none;
+    overflow-y: auto;
+    border-radius: 0;
+  }
+  .pc-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+  .pc-panel {
+    overflow: visible;
+    flex: 1 0 auto;
+  }
+}
+.jersey-pick, .jersey-court, .jersey-list, .jersey-big, .jersey-mid {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.jersey-court {
+  width: 52px;
+  height: 49px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+.jersey-list {
+  width: 46px;
+  height: 43px;
+}
+.jersey-big {
+  width: 104px;
+  height: 97px;
+}
+.jersey-mid {
+  width: 60px;
+  height: 56px;
+}
+.edge {
+  stroke: rgba(255, 255, 255, 0.38);
+  stroke-width: 0.9;
+}
+.jersey-pick {
+  width: 112px;
+  height: 105px;
+}
+.club {
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.pic {
+  display: none;
+}
+.photos .kit {
+  display: none;
+}
+.photos .pic {
+  display: block;
+}
+.photos .token-plate {
+  margin-top: 4px;
+}
+@media (min-width: 640px) {
+  .jersey-court {
+    width: 56px;
+    height: 52px;
+  }
+}
+@property --tw-leading {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-font-weight {
+  syntax: "*";
+  inherits: false;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-leading: initial;
+      --tw-font-weight: initial;
+      --pc-fade-l: 0px;
+      --pc-fade-r: 0px;
+    }
+  }
+}
+</style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<clipPath id="jb"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z"/></clipPath><clipPath id="js"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z"/></clipPath>
+<linearGradient id="jh"><stop offset=".1" stop-color="#000" stop-opacity=".16"/><stop offset=".32" stop-color="#fff" stop-opacity=".1"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/><stop offset=".9" stop-color="#000" stop-opacity=".18"/></linearGradient>
+</defs></svg><main class="mx-auto max-w-[1360px] px-4 md:px-6 py-6"><h1 class="display font-bold text-3xl leading-none mb-2">Club icons</h1><p class="text-(--muted) mb-6">The chosen icon per club: large, as on the court, and the coach.</p><ul class="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">EFS</span> Anadolu Efes Istanbul</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/286b3dbb-72aa-4f86-aa59-d254a86448c5.png?width=128&format=webp" alt="EFS shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#17345f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#17345f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">EFS</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">55</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#17345f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#17345f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">EFS</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">55</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#17345f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#3d9bd6" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">EFS</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">MIL</span> Armani Olimpia Milan</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONy/44aa0f82-0341-41b1-97e4-e1ff901f8578.png?width=128&format=webp" alt="MIL shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d9222a"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d9222a"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">MIL</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">5</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d9222a"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d9222a"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">MIL</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">5</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#d9222a"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#17264d" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">MIL</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">BJK</span> Besiktas Fuzul Istanbul</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONy/17184188-fa8a-44d6-b2d7-ec3267572455.png?width=128&format=webp" alt="BJK shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f4f5f6"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f4f5f6"/><path d="M7.5 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#17181a" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#17181a" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#17181a" stroke="#f4f5f6" stroke-width="3" stroke-linejoin="round" paint-order="stroke">BJK</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#17181a" stroke="#f4f5f6" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">41</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f4f5f6"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f4f5f6"/><path d="M7.5 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#17181a" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#17181a" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#17181a" stroke="#f4f5f6" stroke-width="3" stroke-linejoin="round" paint-order="stroke">BJK</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#17181a" stroke="#f4f5f6" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">41</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#17181a"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">BJK</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">CZV</span> Crvena Zvezda Meridianbet Belgrade</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/08270e7f-2a17-43ae-a234-5b83ebc80a63.png?width=128&format=webp" alt="CZV shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d8232f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d8232f"/><path d="M9 24h2.6L13 60h-2.8zM55 24h-2.6L51 60h2.8z" fill="#ffffff"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">CZV</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">95</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d8232f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d8232f"/><path d="M9 24h2.6L13 60h-2.8zM55 24h-2.6L51 60h2.8z" fill="#ffffff"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">CZV</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">95</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#d8232f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">CZV</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">DUB</span> Dubai Basketball</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/0bbbab43-98f1-4296-a58b-20f841bb5133.png?width=128&format=webp" alt="DUB shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f6f4ee"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f6f4ee"/><linearGradient id="fc4a062" x2="0" y2="1"><stop offset=".45" stop-color="#c4a062" stop-opacity="0"/><stop offset="1" stop-color="#c4a062"/></linearGradient><path d="M6 0h52v60H6z" fill="url(#fc4a062)"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#6d5222">DUB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#6d5222">17</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f6f4ee"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f6f4ee"/><linearGradient id="fc4a062" x2="0" y2="1"><stop offset=".45" stop-color="#c4a062" stop-opacity="0"/><stop offset="1" stop-color="#c4a062"/></linearGradient><path d="M6 0h52v60H6z" fill="url(#fc4a062)"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#6d5222">DUB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#6d5222">17</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#c4a062"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">DUB</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">BAR</span> FC Barcelona</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/675c5bac-7d19-44f6-944d-3c7373e09f3d.png?width=128&format=webp" alt="BAR shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1d3f94"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1d3f94"/><path d="M7.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="3" stroke-linejoin="round" paint-order="stroke">BAR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">0</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1d3f94"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1d3f94"/><path d="M7.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="3" stroke-linejoin="round" paint-order="stroke">BAR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">0</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#1d3f94"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#a01c45" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">BAR</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">BAY</span> FC Bayern Munich</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONy/433d3d49-72bc-4d2e-b2e4-7e0af18677d6.png?width=128&format=webp" alt="BAY shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#c8202f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#c8202f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">BAY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">32</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#c8202f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#c8202f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">BAY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">32</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#c8202f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ef8f95" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">BAY</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">FBT</span> Fenerbahce Tarfin Istanbul</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/c7d88a3f-13f2-4e71-a0ff-75a4cf3e0885.png?width=128&format=webp" alt="FBT shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#16254f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#16254f"/><path d="M7.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="3" stroke-linejoin="round" paint-order="stroke">FBT</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">2</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#16254f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#16254f"/><path d="M7.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="3" stroke-linejoin="round" paint-order="stroke">FBT</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">2</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#16254f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#f6d51f" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">FBT</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">HTA</span> Hapoel IBI Tel Aviv</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/059c5027-93b7-4bad-8924-26c9e4819a84.png?width=128&format=webp" alt="HTA shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#b81d2b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#b81d2b"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">HTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">3</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#b81d2b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#b81d2b"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">HTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">3</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#b81d2b"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">HTA</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">KBA</span> Kosner Baskonia Vitoria-Gasteiz</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONy/6d9e7b46-0476-4952-bef8-584efabcd9da.png?width=128&format=webp" alt="KBA shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#a51c3d"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#a51c3d"/><path d="M32 0h32v60H32z" fill="#17264d"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">KBA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">8</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#a51c3d"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#a51c3d"/><path d="M32 0h32v60H32z" fill="#17264d"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">KBA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">8</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#a51c3d"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#17264d" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">KBA</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">ASV</span> LDLC ASVEL Villeurbanne</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/5ba43974-6f81-4a02-8adb-ee2fa6b5ea74.png?width=128&format=webp" alt="ASV shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#232428"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#232428"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">ASV</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">8</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#232428"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#232428"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">ASV</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">8</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#232428"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#44474d" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">ASV</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">MTA</span> Maccabi Rapyd Tel Aviv</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/f984c4c4-4a29-4483-8f55-b6bb6bb0e2a0.png?width=128&format=webp" alt="MTA shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f8d21c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f8d21c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1a3f86">MTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1a3f86">1</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f8d21c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f8d21c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1a3f86">MTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1a3f86">1</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#f8d21c"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">MTA</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">OLY</span> Olympiacos Piraeus</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/cdb64620-0a73-4980-8325-da950d4aeaed.png?width=128&format=webp" alt="OLY shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d5202b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d5202b"/><path d="M7.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="3" stroke-linejoin="round" paint-order="stroke">OLY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">14</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d5202b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d5202b"/><path d="M7.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="3" stroke-linejoin="round" paint-order="stroke">OLY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">14</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#d5202b"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">OLY</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">PAO</span> Panathinaikos AKTOR Athens</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/c1a76676-300c-4059-9a26-bc18e0b35c9f.png?width=128&format=webp" alt="PAO shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0c4d3c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0c4d3c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAO</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">26</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0c4d3c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0c4d3c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAO</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">26</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#0c4d3c"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">PAO</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">PBB</span> Paris Basketball</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/c4dc8064-fc52-451a-b27c-0aa9ec164948.png?width=128&format=webp" alt="PBB shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1a1726"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1a1726"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PBB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">2</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1a1726"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1a1726"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PBB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">2</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#1a1726"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#e0344e" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">PBB</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">PAR</span> Partizan Mozzart Bet Belgrade</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/18dc2e86-95e0-4c68-a949-f6897d477f8b.png?width=128&format=webp" alt="PAR shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#161719"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#161719"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">1</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#161719"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#161719"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">1</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#161719"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">PAR</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">RMB</span> Real Madrid</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/5b397c09-49ba-4da7-9bb3-547d1b868d7e.png?width=128&format=webp" alt="RMB shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#fbfbfc"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#fbfbfc"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1d2c52" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1d2c52" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1d2c52">RMB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1d2c52">22</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#fbfbfc"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#fbfbfc"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1d2c52" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1d2c52" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1d2c52">RMB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1d2c52">22</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#1d2c52"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">RMB</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">VBC</span> Valencia Basket</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONy/9fa5bf1b-8cb1-4875-8ac7-42ec4173ec8b.png?width=128&format=webp" alt="VBC shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#ee6a1f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#ee6a1f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1c1c1e" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1c1c1e" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1c1c1e">VBC</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1c1c1e">0</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#ee6a1f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#ee6a1f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1c1c1e" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1c1c1e" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1c1c1e">VBC</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1c1c1e">0</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#ee6a1f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#1c1c1e" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">VBC</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">VIR</span> Virtus Bologna</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/3c9492d7-56e9-4a4e-9d49-8d6c7c20b2c7.png?width=128&format=webp" alt="VIR shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1a1e29"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1a1e29"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">VIR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">2</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1a1e29"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1a1e29"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">VIR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">2</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#1a1e29"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#8f95a3" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">VIR</text></svg></div></li><li class="club rounded-xl p-4"><div class="flex items-center justify-between gap-3 mb-4"><h2 class="display font-bold text-lg leading-tight"><span class="text-(--orange)">ZAL</span> Zalgiris Kaunas</h2><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/45d32050-e6bf-4010-87fb-238db1c6b9ca.png?width=128&format=webp" alt="ZAL shirt as worn" class="w-14 h-14 rounded-lg object-cover object-top bg-(--raise) shrink-0"></div><div class="flex justify-center items-end gap-5"><svg class="jersey-pick" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0f7a43"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0f7a43"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">ZAL</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">17</text></svg><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0f7a43"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0f7a43"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">ZAL</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">17</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#0f7a43"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">ZAL</text></svg></div></li></ul></main></body></html>

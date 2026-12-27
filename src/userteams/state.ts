@@ -145,7 +145,7 @@ const playerSelect = (seasonCode: string) =>
     availabilityStatus: true,
     availabilitySource: true,
     injuryRows: { where: { comments: { not: null } }, select: { status: true, comments: true }, orderBy: { id: 'asc' } },
-    elgPlayer: { select: { name: true, rosters: { where: { seasonCode }, select: { teamCode: true, headshotUrl: true }, orderBy: { externalId: 'desc' } } } },
+    elgPlayer: { select: { name: true, rosters: { where: { seasonCode }, select: { teamCode: true, headshotUrl: true, dorsal: true }, orderBy: { externalId: 'desc' } } } },
     team: { select: { name: true, tvCode: true, crestUrl: true } },
   }) as const satisfies Prisma.PlayerSelect;
 
@@ -154,6 +154,8 @@ type PlayerRow = Prisma.PlayerGetPayload<{ select: ReturnType<typeof playerSelec
 /** The status is the stored, current one, also during a season simulation (older injury reports aren't kept). */
 export function toPlayerView(row: PlayerRow): TeamPlayerView {
   const headshot = row.elgPlayer.rosters.find((r) => r.teamCode === row.teamCode && r.headshotUrl)?.headshotUrl ?? row.elgPlayer.rosters.find((r) => r.headshotUrl)?.headshotUrl ?? null;
+  // Only from his club's own rows: a number he wore elsewhere would be wrong on this jersey.
+  const jerseyNumber = row.elgPlayer.rosters.find((r) => r.teamCode === row.teamCode && r.dorsal && /^\d{1,2}$/.test(r.dorsal))?.dorsal;
   // Listed twice: the row his status came from. A status set by hand has nothing to do with the report.
   const note = row.availabilitySource === 'SCRAPER' && row.availabilityStatus !== 'READY' ? row.injuryRows.find((r) => r.status === row.availabilityStatus)?.comments : null;
   return {
@@ -166,6 +168,7 @@ export function toPlayerView(row: PlayerRow): TeamPlayerView {
     teamName: row.team.name,
     crestUrl: isAllowedImageUrl(row.team.crestUrl) ? row.team.crestUrl : null,
     headshotUrl: isAllowedImageUrl(headshot) ? headshot : null,
+    ...(jerseyNumber && { jerseyNumber }),
     price: num(row.price),
     active: row.active,
     availabilityStatus: row.availabilityStatus,
