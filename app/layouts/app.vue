@@ -8,6 +8,7 @@ import MainNav from '~/components/shell/MainNav.vue';
 import MoreDrawer from '~/components/shell/MoreDrawer.vue';
 import PhoneNav from '~/components/shell/PhoneNav.vue';
 import UserBlock from '~/components/shell/UserBlock.vue';
+import JerseyDefs from '~/components/team/JerseyDefs.vue';
 import { useGameMoved } from '~/composables/useGameState';
 import { useSessionStore } from '~/stores/session';
 import { useUserteamsStore } from '~/stores/userteams';
@@ -46,6 +47,7 @@ async function signOut() {
 </script>
 
 <template>
+  <JerseyDefs />
   <aside class="sidebar hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 border-r border-(--line)" aria-label="Sidebar">
     <div class="h-16 flex items-center px-4 border-b border-(--line)"><AppLogo /></div>
     <nav aria-label="Main" class="flex-1 overflow-y-auto py-3">

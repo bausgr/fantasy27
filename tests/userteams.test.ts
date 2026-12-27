@@ -786,6 +786,21 @@ describe('market and player card', () => {
     expect(sql).toContain('s.time_played > 0');
   });
 
+  it('sends the number a player wears at his club, and none from another club or that isn\'t one', async () => {
+    const find = m('player').findMany.getMockImplementation()!;
+    const roster = (...rows: [string, string | null][]) => ({ elgPlayer: { name: 'SURNAME, FIRST', rosters: rows.map(([teamCode, dorsal]) => ({ teamCode, dorsal, headshotUrl: null })) } });
+    const over: Record<number, object> = {
+      1: roster(['BBB', '7'], ['AAA', '0']),
+      2: roster(['AAA', '12'], ['BBB', null]),
+      3: roster(['CCC', '1234']),
+      4: roster(['DDD', null], ['DDD', '00']),
+    };
+    m('player').findMany.mockImplementation(async (args: never) => ((await find(args)) as { id: number }[]).map((p) => ({ ...p, ...over[p.id] })));
+    const body = await json<{ players: { id: number; jerseyNumber?: string }[] }>(await call('GET', '/api/public/market'));
+    const shown = (id: number) => body.players.find((p) => p.id === id)!.jerseyNumber;
+    expect([shown(1), shown(2), shown(3), shown(4)]).toEqual(['0', undefined, undefined, '00']);
+  });
+
   it('sends the injury report\'s comment of the shown status, not for a status set by hand or for Ready', async () => {
     const find = m('player').findMany.getMockImplementation()!;
     const injuryRows = [{ status: 'UNCERTAIN', comments: 'Did not train' }, { status: 'OUT', comments: 'Out indefinitely (knee)' }];

@@ -56,11 +56,22 @@ export function setUnauthorizedHandler(handler: () => void) {
   onUnauthorized = handler;
 }
 
+const GET_RETRY_MS = 300;
+/** A GET that fails on the server's side (5xx) or on the way is sent once more after a moment: reading twice is safe. */
+async function fetchGet(path: string, headers: Record<string, string>): Promise<Response> {
+  const attempt = () => fetch(absolute(path), { headers, credentials: 'same-origin' });
+  const first = await attempt().catch(() => null);
+  if (first && first.status < 500) return first;
+  await new Promise((resolve) => setTimeout(resolve, GET_RETRY_MS));
+  return attempt();
+}
+
 async function send(path: string, options: ApiOptions, retried = false): Promise<Response> {
   const method = options.method ?? 'GET';
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = method === 'GET' ? undefined : await csrfToken();
-  if (token !== undefined) headers['X-CSRF-Token'] = token;
+  if (method === 'GET') return fetchGet(path, headers);
+  const token = await csrfToken();
+  headers['X-CSRF-Token'] = token;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   const res = await fetch(absolute(path), {
     method,
@@ -71,17 +82,18 @@ async function send(path: string, options: ApiOptions, retried = false): Promise
   // On a first visit, requests still in flight without a cookie each bring back a token of their own, and a later
   // one can replace the cookie this request read its header from: the server then refuses it (403) before the route
   // runs. Once, and only when the cookie changed meanwhile, send it again with the current token.
-  if (res.status === 403 && token !== undefined && !retried && readCookie(CSRF_COOKIE) !== token) return send(path, options, true);
+  if (res.status === 403 && !retried && readCookie(CSRF_COOKIE) !== token) return send(path, options, true);
   return res;
 }
 
 // One refresh at a time: the refresh token rotates, and a second concurrent refresh with the old token
 // would look like token theft to the server (which then ends every session).
-let refreshing: Promise<boolean> | undefined;
-function refreshSession(): Promise<boolean> {
+// Answers the status (0: not reached): only a 401 says that the session is over.
+let refreshing: Promise<number> | undefined;
+function refreshSession(): Promise<number> {
   refreshing ??= send('/api/auth/refresh', { method: 'POST' })
-    .then((res) => res.ok)
-    .catch(() => false)
+    .then((res) => res.status)
+    .catch(() => 0)
     .finally(() => {
       refreshing = undefined;
     });
@@ -96,13 +108,18 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, message, fields, typeof data.code === 'string' ? data.code : undefined, rules);
 }
 
+const unreachable = () => new ApiError(0, 'Could not reach the server. Check your connection and try again.');
+
 /** Calls the API and returns the parsed JSON (undefined for 204). Throws ApiError on failure. */
 export async function apiRequest<T>(path: string, options: ApiOptions = {}): Promise<T> {
   let res: Response;
   try {
     res = await send(path, options);
     if (res.status === 401 && !NO_REFRESH.includes(path)) {
-      if (await refreshSession()) res = await send(path, options);
+      const refreshed = await refreshSession();
+      if (refreshed >= 200 && refreshed < 300) res = await send(path, options);
+      // The refresh itself failed (server error, no connection): the session may still be fine, so nobody is signed out.
+      else if (refreshed !== 401) throw refreshed === 0 ? unreachable() : new ApiError(refreshed, 'Something went wrong. Please try again.');
       if (res.status === 401) {
         onUnauthorized();
         throw await toError(res);
@@ -110,7 +127,7 @@ export async function apiRequest<T>(path: string, options: ApiOptions = {}): Pro
     }
   } catch (err) {
     if (err instanceof ApiError) throw err;
-    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
+    throw unreachable();
   }
   if (!res.ok) throw await toError(res);
   if (res.status === 204) return undefined as T;
@@ -130,9 +147,9 @@ export async function apiRevalidate<T>(path: string, etag: string | null): Promi
   if (etag) headers['If-None-Match'] = etag;
   let res: Response;
   try {
-    res = await fetch(absolute(path), { headers, credentials: 'same-origin' });
+    res = await fetchGet(path, headers);
   } catch {
-    throw new ApiError(0, 'Could not reach the server. Check your connection and try again.');
+    throw unreachable();
   }
   if (res.status === 304) return null;
   if (!res.ok) throw await toError(res);

@@ -5,9 +5,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Position, Role, Slot } from '@shared/team-rules';
 import { roundPointsInRole, type Market, type MarketFixture, type MarketPlayer, type TeamPlayerView } from '@shared/userteams';
 import FormAlert from '~/components/FormAlert.vue';
+import ClubJersey from '~/components/team/ClubJersey.vue';
 import MarketPanel from '~/components/team/MarketPanel.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
-import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import PlayerToken from '~/components/team/PlayerToken.vue';
 import ResetDialog from '~/components/team/ResetDialog.vue';
 import TeamStatusCards from '~/components/team/TeamStatusCards.vue';
@@ -564,8 +564,8 @@ function moveFromCard(to: number) {
         @buy="fromCard(buy, $event)"
       />
       <div v-if="drag.point.value && draggedPlayer" class="drag-ghost" :style="ghostStyle" aria-hidden="true">
-        <span class="flex items-center gap-2 bg-(--ink) border-2 border-(--orange) rounded-full pr-3 shadow-lg">
-          <PlayerPhoto :url="draggedPlayer.headshotUrl" :label="draggedPlayer.position" size="sm" />
+        <span class="flex items-center gap-2 bg-(--ink) border-2 border-(--orange) rounded-full pl-4 pr-4 shadow-lg">
+          <ClubJersey :team-code="draggedPlayer.teamCode" :tag="draggedPlayer.teamTag" :number="draggedPlayer.jerseyNumber" size="sm" />
           <span class="display font-bold">{{ shortName(draggedPlayer) }}</span>
         </span>
       </div>

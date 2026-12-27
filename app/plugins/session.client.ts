@@ -7,9 +7,10 @@ export default defineNuxtPlugin(() => {
   const router = useRouter();
   setUnauthorizedHandler(() => {
     // A visitor who was never signed in (e.g. /api/auth/me on a public page) just stays signed out.
-    const wasSignedIn = session.user !== null;
+    // After a failed check nobody knows: a signed-in page that is open then goes to sign-in too.
+    const mayBeSignedIn = session.user !== null || session.failed;
     session.clear();
-    if (!wasSignedIn) return;
+    if (!mayBeSignedIn) return;
     const route = router.currentRoute.value;
     const middleware = [route.meta.middleware].flat();
     if (middleware.includes('signed-in')) {

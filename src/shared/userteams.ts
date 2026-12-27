@@ -83,6 +83,8 @@ export interface TeamPlayerView {
   teamName: string;
   crestUrl: string | null;
   headshotUrl: string | null;
+  /** The number on his jersey at this club ("0", "14"); left out when the feed has none. */
+  jerseyNumber?: string;
   price: number | null;
   active: boolean;
   availabilityStatus: string;

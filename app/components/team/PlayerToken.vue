@@ -1,5 +1,5 @@
 <!--
-  A player's slot, on the court and (builder) in the 6th man, coach and bench area: photo (a coach: the club's crest) with the injury and hot badges (top left, only when they apply), the captain mark
+  A player's slot, on the court and (builder) in the 6th man, coach and bench area: his jersey (ClubJersey; a coach: shirt and tie), standing on the name plate, with the injury and hot badges (top left, only when they apply), the captain mark
   (beside it, right) and × sell (top right). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once his
   game has tipped off (0 until he has some), otherwise the price and the Turn with home/away and opponent. Empty: a slot to fill.
 -->
@@ -7,10 +7,10 @@
 import type { Position, Slot } from '@shared/team-rules';
 import type { MarketFixture, TeamPlayerView } from '@shared/userteams';
 import AvailabilityLine from '~/components/team/AvailabilityLine.vue';
+import ClubJersey from '~/components/team/ClubJersey.vue';
 import FixtureTag from '~/components/team/FixtureTag.vue';
 import HotBadge from '~/components/team/HotBadge.vue';
 import InjuryBadge from '~/components/team/InjuryBadge.vue';
-import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import { formatScore } from '~/utils/game';
 import { POSITION_NAME, fullName, shortName } from '~/utils/team';
 
@@ -31,7 +31,7 @@ defineProps<{
   fixtures: MarketFixture[] | undefined;
   /** His Round points so far (null: none yet, the price shows instead); undefined: no points shown. */
   score?: { points: number | null; dnp: boolean };
-  /** Smaller photo and name plate, for the builder's low court. */
+  /** Smaller jersey and name plate, for the builder's low court. */
   compact?: boolean;
 }>();
 const hasPoints = (score: { points: number | null; dnp: boolean } | undefined) => !!score && (score.dnp || score.points !== null);
@@ -56,30 +56,29 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
     <div class="relative" data-tip-host>
       <button
         type="button"
-        class="block rounded-full overflow-hidden ring-2 cursor-pointer"
-        :class="captain ? 'ring-(--orange)' : 'ring-(--text)/40'"
+        class="block rounded-t-lg cursor-pointer"
         :aria-label="`Open ${fullName(player)} player card`"
         @click="emit('open', player)"
       >
-        <PlayerPhoto :url="player.headshotUrl" :crest="place.position === 'HC' ? player.crestUrl : null" :label="place.position" :size="compact ? 'court' : 'lg'" />
+        <ClubJersey :team-code="player.teamCode" :tag="player.teamTag" :number="player.jerseyNumber" :coach="place.position === 'HC'" :size="compact ? 'court' : 'lg'" class="drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
       </button>
-      <span v-if="captain" class="absolute left-full ml-1 bg-(--orange) text-(--on-orange) font-extrabold grid place-items-center rounded-full ring-2 ring-(--ink)" :class="compact ? 'bottom-0.5 w-4 h-4 text-[10px]' : 'bottom-1 w-5 h-5 text-xs'" aria-label="Captain">C</span>
-      <span v-if="(player.availabilityStatus !== 'READY' && place.position !== 'HC') || player.hot" class="absolute -top-1 -left-2 flex flex-col gap-0.5">
+      <span v-if="captain" class="absolute left-full ml-1 bottom-1 bg-(--orange) text-(--on-orange) font-extrabold grid place-items-center rounded-full ring-2 ring-(--ink)" :class="compact ? 'w-[18px] h-[18px] text-[11px]' : 'w-5 h-5 text-xs'" aria-label="Captain">C</span>
+      <span v-if="(player.availabilityStatus !== 'READY' && place.position !== 'HC') || player.hot" class="absolute top-0 -left-3 flex flex-col gap-0.5">
         <InjuryBadge v-if="player.availabilityStatus !== 'READY' && place.position !== 'HC'" :status="player.availabilityStatus" :label="player.availability" :note="player.availabilityNote" />
         <HotBadge v-if="player.hot" />
       </span>
       <button
         v-if="canTrade"
         type="button"
-        class="sell-x absolute -top-2 -right-3 w-6 h-6 grid place-items-center cursor-pointer"
+        class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer"
         :aria-label="`Sell ${shortName(player)} for ${player.price?.toFixed(1) ?? '–'} credits`"
         @click="emit('sell', player)"
       >
         <span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></span>
       </button>
     </div>
-    <!-- Name above, details below: two areas of the same width and height. The plate opens the card too, for the pointer only: the photo is the button for the keyboard and screen readers. -->
-    <div class="token-plate mt-1 w-full rounded-md overflow-hidden bg-(--ink) cursor-pointer grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]" data-testid="token-plate" @click="emit('open', player)">
+    <!-- Name above, details below: two areas of the same width and height. The plate opens the card too, for the pointer only: the jersey is the button for the keyboard and screen readers. -->
+    <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) cursor-pointer grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]" data-testid="token-plate" @click="emit('open', player)">
       <p class="display font-bold leading-tight px-1 truncate text-center self-center" :class="compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
       <!-- The player's status as a colour (green: Ready); a coach is always available. Not Ready: the injury badge already says it. -->
       <AvailabilityLine v-if="place.position === 'HC'" class="!h-[3px]" status="READY" label="Ready" />

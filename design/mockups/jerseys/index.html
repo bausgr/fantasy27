@@ -1,0 +1,2466 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Jersey mockup | Fantasy Land</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:ital,wght@0,400;0,500;0,600;0,700;1,700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer theme, base, components, utilities;
+@layer theme {
+  :root, :host {
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+      "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+      "Segoe UI Symbol", "Noto Color Emoji";
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+      "Courier New", monospace;
+    --color-white: #fff;
+    --spacing: 0.25rem;
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+    --text-sm: 0.875rem;
+    --text-sm--line-height: calc(1.25 / 0.875);
+    --text-base: 1rem;
+    --text-base--line-height: calc(1.5 / 1);
+    --text-lg: 1.125rem;
+    --text-lg--line-height: calc(1.75 / 1.125);
+    --text-2xl: 1.5rem;
+    --text-2xl--line-height: calc(2 / 1.5);
+    --text-3xl: 1.875rem;
+    --text-3xl--line-height: calc(2.25 / 1.875);
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+    --font-weight-bold: 700;
+    --font-weight-extrabold: 800;
+    --tracking-wider: 0.05em;
+    --leading-tight: 1.25;
+    --radius-sm: 0.25rem;
+    --radius-md: 0.375rem;
+    --radius-lg: 0.5rem;
+    --radius-xl: 0.75rem;
+    --default-font-family: var(--font-sans);
+    --default-mono-font-family: var(--font-mono);
+  }
+}
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  html, :host {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    tab-size: 4;
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji");
+    font-feature-settings: var(--default-font-feature-settings, normal);
+    font-variation-settings: var(--default-font-variation-settings, normal);
+    -webkit-tap-highlight-color: transparent;
+  }
+  hr {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+  abbr:where([title]) {
+    -webkit-text-decoration: underline dotted;
+    text-decoration: underline dotted;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  a {
+    color: inherit;
+    -webkit-text-decoration: inherit;
+    text-decoration: inherit;
+  }
+  b, strong {
+    font-weight: bolder;
+  }
+  code, kbd, samp, pre {
+    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);
+    font-feature-settings: var(--default-mono-font-feature-settings, normal);
+    font-variation-settings: var(--default-mono-font-variation-settings, normal);
+    font-size: 1em;
+  }
+  small {
+    font-size: 80%;
+  }
+  sub, sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  sub {
+    bottom: -0.25em;
+  }
+  sup {
+    top: -0.5em;
+  }
+  table {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+  :-moz-focusring:where(:not(iframe)) {
+    outline: auto;
+  }
+  progress {
+    vertical-align: baseline;
+  }
+  summary {
+    display: list-item;
+  }
+  ol, ul, menu {
+    list-style: none;
+  }
+  img, svg, video, canvas, audio, iframe, embed, object {
+    display: block;
+    vertical-align: middle;
+  }
+  img, video {
+    max-width: 100%;
+    height: auto;
+  }
+  button, input, select, optgroup, textarea, ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  :where(select:is([multiple], [size])) optgroup {
+    font-weight: bolder;
+  }
+  :where(select:is([multiple], [size])) optgroup option {
+    padding-inline-start: 20px;
+  }
+  ::file-selector-button {
+    margin-inline-end: 4px;
+  }
+  ::placeholder {
+    opacity: 1;
+  }
+  @supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {
+    ::placeholder {
+      color: currentcolor;
+      @supports (color: color-mix(in lab, red, red)) {
+        color: color-mix(in oklab, currentcolor 50%, transparent);
+      }
+    }
+  }
+  textarea {
+    resize: vertical;
+  }
+  ::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+  ::-webkit-date-and-time-value {
+    min-height: 1lh;
+    text-align: inherit;
+  }
+  ::-webkit-datetime-edit {
+    display: inline-flex;
+  }
+  ::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
+  }
+  ::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {
+    padding-block: 0;
+  }
+  ::-webkit-calendar-picker-indicator {
+    line-height: 1;
+  }
+  :-moz-ui-invalid {
+    box-shadow: none;
+  }
+  button, input:where([type="button"], [type="reset"], [type="submit"]), ::file-selector-button {
+    appearance: button;
+  }
+  ::-webkit-inner-spin-button, ::-webkit-outer-spin-button {
+    height: auto;
+  }
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+@layer utilities {
+  .absolute {
+    position: absolute;
+  }
+  .relative {
+    position: relative;
+  }
+  .sticky {
+    position: sticky;
+  }
+  .-top-1 {
+    top: calc(var(--spacing) * -1);
+  }
+  .top-0 {
+    top: 0px;
+  }
+  .-right-4 {
+    right: calc(var(--spacing) * -4);
+  }
+  .bottom-1 {
+    bottom: var(--spacing);
+  }
+  .-left-3 {
+    left: calc(var(--spacing) * -3);
+  }
+  .left-full {
+    left: 100%;
+  }
+  .z-30 {
+    z-index: 30;
+  }
+  .mx-auto {
+    margin-inline: auto;
+  }
+  .my-\[3px\] {
+    margin-block: 3px;
+  }
+  .mt-3 {
+    margin-top: calc(var(--spacing) * 3);
+  }
+  .mt-4 {
+    margin-top: calc(var(--spacing) * 4);
+  }
+  .mt-12 {
+    margin-top: calc(var(--spacing) * 12);
+  }
+  .mb-4 {
+    margin-bottom: calc(var(--spacing) * 4);
+  }
+  .mb-5 {
+    margin-bottom: calc(var(--spacing) * 5);
+  }
+  .ml-1 {
+    margin-left: var(--spacing);
+  }
+  .ml-auto {
+    margin-left: auto;
+  }
+  .block {
+    display: block;
+  }
+  .flex {
+    display: flex;
+  }
+  .grid {
+    display: grid;
+  }
+  .h-4 {
+    height: calc(var(--spacing) * 4);
+  }
+  .h-6 {
+    height: calc(var(--spacing) * 6);
+  }
+  .h-10 {
+    height: calc(var(--spacing) * 10);
+  }
+  .h-11 {
+    height: calc(var(--spacing) * 11);
+  }
+  .h-\[3px\] {
+    height: 3px;
+  }
+  .h-\[18px\] {
+    height: 18px;
+  }
+  .max-h-\[70dvh\] {
+    max-height: 70dvh;
+  }
+  .\!min-h-11 {
+    min-height: calc(var(--spacing) * 11) !important;
+  }
+  .w-4 {
+    width: calc(var(--spacing) * 4);
+  }
+  .w-6 {
+    width: calc(var(--spacing) * 6);
+  }
+  .w-10 {
+    width: calc(var(--spacing) * 10);
+  }
+  .w-11 {
+    width: calc(var(--spacing) * 11);
+  }
+  .w-20 {
+    width: calc(var(--spacing) * 20);
+  }
+  .w-\[18px\] {
+    width: 18px;
+  }
+  .w-\[92px\] {
+    width: 92px;
+  }
+  .w-full {
+    width: 100%;
+  }
+  .max-w-\[1360px\] {
+    max-width: 1360px;
+  }
+  .min-w-0 {
+    min-width: 0px;
+  }
+  .flex-1 {
+    flex: 1;
+  }
+  .shrink-0 {
+    flex-shrink: 0;
+  }
+  .cursor-pointer {
+    cursor: pointer;
+  }
+  .grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-cols-\[minmax\(0\,1fr\)\] {
+    grid-template-columns: minmax(0,1fr);
+  }
+  .grid-rows-\[1fr_auto_1fr\] {
+    grid-template-rows: 1fr auto 1fr;
+  }
+  .flex-col {
+    flex-direction: column;
+  }
+  .flex-wrap {
+    flex-wrap: wrap;
+  }
+  .place-items-center {
+    place-items: center;
+  }
+  .items-center {
+    align-items: center;
+  }
+  .items-end {
+    align-items: flex-end;
+  }
+  .justify-between {
+    justify-content: space-between;
+  }
+  .justify-center {
+    justify-content: center;
+  }
+  .gap-0\.5 {
+    gap: calc(var(--spacing) * 0.5);
+  }
+  .gap-1 {
+    gap: var(--spacing);
+  }
+  .gap-1\.5 {
+    gap: calc(var(--spacing) * 1.5);
+  }
+  .gap-3 {
+    gap: calc(var(--spacing) * 3);
+  }
+  .gap-6 {
+    gap: calc(var(--spacing) * 6);
+  }
+  .gap-x-2 {
+    column-gap: calc(var(--spacing) * 2);
+  }
+  .gap-x-4 {
+    column-gap: calc(var(--spacing) * 4);
+  }
+  .gap-x-10 {
+    column-gap: calc(var(--spacing) * 10);
+  }
+  .gap-y-2 {
+    row-gap: calc(var(--spacing) * 2);
+  }
+  .gap-y-8 {
+    row-gap: calc(var(--spacing) * 8);
+  }
+  :where(.divide-y > :not(:last-child)) {
+    --tw-divide-y-reverse: 0;
+    border-bottom-style: var(--tw-border-style);
+    border-top-style: var(--tw-border-style);
+    border-top-width: calc(1px * var(--tw-divide-y-reverse));
+    border-bottom-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));
+  }
+  :where(.divide-\(--line\) > :not(:last-child)) {
+    border-color: var(--line);
+  }
+  .self-center {
+    align-self: center;
+  }
+  .truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .overflow-hidden {
+    overflow: hidden;
+  }
+  .overflow-y-auto {
+    overflow-y: auto;
+  }
+  .rounded-full {
+    border-radius: calc(infinity * 1px);
+  }
+  .rounded-lg {
+    border-radius: var(--radius-lg);
+  }
+  .rounded-md {
+    border-radius: var(--radius-md);
+  }
+  .rounded-sm {
+    border-radius: var(--radius-sm);
+  }
+  .rounded-xl {
+    border-radius: var(--radius-xl);
+  }
+  .rounded-t-lg {
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
+  }
+  .border-b {
+    border-bottom-style: var(--tw-border-style);
+    border-bottom-width: 1px;
+  }
+  .border-l {
+    border-left-style: var(--tw-border-style);
+    border-left-width: 1px;
+  }
+  .border-\(--line\) {
+    border-color: var(--line);
+  }
+  .bg-\(--ink\) {
+    background-color: var(--ink);
+  }
+  .bg-\(--orange\) {
+    background-color: var(--orange);
+  }
+  .bg-\(--panel\) {
+    background-color: var(--panel);
+  }
+  .bg-\(--panel-2\) {
+    background-color: var(--panel-2);
+  }
+  .bg-\(--text\) {
+    background-color: var(--text);
+  }
+  .object-contain {
+    object-fit: contain;
+  }
+  .object-cover {
+    object-fit: cover;
+  }
+  .object-top {
+    object-position: top;
+  }
+  .p-1 {
+    padding: var(--spacing);
+  }
+  .px-1 {
+    padding-inline: var(--spacing);
+  }
+  .px-3 {
+    padding-inline: calc(var(--spacing) * 3);
+  }
+  .px-4 {
+    padding-inline: calc(var(--spacing) * 4);
+  }
+  .py-0\.5 {
+    padding-block: calc(var(--spacing) * 0.5);
+  }
+  .py-2 {
+    padding-block: calc(var(--spacing) * 2);
+  }
+  .py-2\.5 {
+    padding-block: calc(var(--spacing) * 2.5);
+  }
+  .pt-4 {
+    padding-top: calc(var(--spacing) * 4);
+  }
+  .pb-3 {
+    padding-bottom: calc(var(--spacing) * 3);
+  }
+  .pb-10 {
+    padding-bottom: calc(var(--spacing) * 10);
+  }
+  .text-center {
+    text-align: center;
+  }
+  .text-left {
+    text-align: left;
+  }
+  .text-2xl {
+    font-size: var(--text-2xl);
+    line-height: var(--tw-leading, var(--text-2xl--line-height));
+  }
+  .text-lg {
+    font-size: var(--text-lg);
+    line-height: var(--tw-leading, var(--text-lg--line-height));
+  }
+  .text-sm {
+    font-size: var(--text-sm);
+    line-height: var(--tw-leading, var(--text-sm--line-height));
+  }
+  .text-xs {
+    font-size: var(--text-xs);
+    line-height: var(--tw-leading, var(--text-xs--line-height));
+  }
+  .text-\[10px\] {
+    font-size: 10px;
+  }
+  .text-\[11px\] {
+    font-size: 11px;
+  }
+  .text-\[15px\] {
+    font-size: 15px;
+  }
+  .\!leading-3 {
+    --tw-leading: calc(var(--spacing) * 3) !important;
+    line-height: calc(var(--spacing) * 3) !important;
+  }
+  .\!leading-4 {
+    --tw-leading: calc(var(--spacing) * 4) !important;
+    line-height: calc(var(--spacing) * 4) !important;
+  }
+  .leading-none {
+    --tw-leading: 1;
+    line-height: 1;
+  }
+  .leading-tight {
+    --tw-leading: var(--leading-tight);
+    line-height: var(--leading-tight);
+  }
+  .\!font-medium {
+    --tw-font-weight: var(--font-weight-medium) !important;
+    font-weight: var(--font-weight-medium) !important;
+  }
+  .font-bold {
+    --tw-font-weight: var(--font-weight-bold);
+    font-weight: var(--font-weight-bold);
+  }
+  .font-extrabold {
+    --tw-font-weight: var(--font-weight-extrabold);
+    font-weight: var(--font-weight-extrabold);
+  }
+  .font-semibold {
+    --tw-font-weight: var(--font-weight-semibold);
+    font-weight: var(--font-weight-semibold);
+  }
+  .tracking-wider {
+    --tw-tracking: var(--tracking-wider);
+    letter-spacing: var(--tracking-wider);
+  }
+  .text-\(--muted\) {
+    color: var(--muted);
+  }
+  .text-\(--on-orange\) {
+    color: var(--on-orange);
+  }
+  .text-\(--orange\) {
+    color: var(--orange);
+  }
+  .text-\(--text\) {
+    color: var(--text);
+  }
+  .text-white {
+    color: var(--color-white);
+  }
+  .uppercase {
+    text-transform: uppercase;
+  }
+  .\!not-italic {
+    font-style: normal !important;
+  }
+  .tabular-nums {
+    --tw-numeric-spacing: tabular-nums;
+    font-variant-numeric: var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, );
+  }
+  .ring-2 {
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-\(--ink\) {
+    --tw-ring-color: var(--ink);
+  }
+  .ring-\(--orange\) {
+    --tw-ring-color: var(--orange);
+  }
+  .ring-\(--text\)\/40 {
+    --tw-ring-color: var(--text);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--text) 40%, transparent);
+    }
+  }
+  @media (width >= 40rem) {
+    .sm\:h-11 {
+      height: calc(var(--spacing) * 11);
+    }
+    .sm\:w-11 {
+      width: calc(var(--spacing) * 11);
+    }
+    .sm\:w-\[112px\] {
+      width: 112px;
+    }
+    .sm\:grid-cols-1 {
+      grid-template-columns: repeat(1, minmax(0, 1fr));
+    }
+    .sm\:grid-cols-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .sm\:grid-cols-\[auto_auto\] {
+      grid-template-columns: auto auto;
+    }
+    .sm\:text-3xl {
+      font-size: var(--text-3xl);
+      line-height: var(--tw-leading, var(--text-3xl--line-height));
+    }
+    .sm\:text-base {
+      font-size: var(--text-base);
+      line-height: var(--tw-leading, var(--text-base--line-height));
+    }
+    .sm\:text-sm {
+      font-size: var(--text-sm);
+      line-height: var(--tw-leading, var(--text-sm--line-height));
+    }
+    .sm\:\!leading-\[17px\] {
+      --tw-leading: 17px !important;
+      line-height: 17px !important;
+    }
+  }
+  @media (width >= 48rem) {
+    .md\:grid-cols-4 {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .md\:px-6 {
+      padding-inline: calc(var(--spacing) * 6);
+    }
+  }
+  @media (width >= 64rem) {
+    .lg\:gap-x-16 {
+      column-gap: calc(var(--spacing) * 16);
+    }
+  }
+  @media (width >= 80rem) {
+    .xl\:h-\[860px\] {
+      height: 860px;
+    }
+    .xl\:max-h-none {
+      max-height: none;
+    }
+    .xl\:grid-cols-5 {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .xl\:grid-cols-\[minmax\(0\,1fr\)_25rem\] {
+      grid-template-columns: minmax(0,1fr) 25rem;
+    }
+    .xl\:gap-x-9 {
+      column-gap: calc(var(--spacing) * 9);
+    }
+  }
+  @media (width >= 96rem) {
+    .\32 xl\:gap-x-20 {
+      column-gap: calc(var(--spacing) * 20);
+    }
+  }
+}
+:root {
+  --ink: #101214;
+  --panel: #1a1d20;
+  --panel-2: #272b30;
+  --raise: #333a41;
+  --line: #3a4047;
+  --text: #f2f4f5;
+  --muted: #a4adb4;
+  --orange: #4cc9f0;
+  --orange-deep: #1fa8d4;
+  --on-orange: #03161d;
+  --wood-1: #23282d;
+  --wood-2: #2d3339;
+  --court-line: rgba(236, 246, 250, 0.26);
+  --court-key: rgba(76, 201, 240, 0.16);
+  --muted-on-light: #4b545b;
+  --font-body: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-display: 'IBM Plex Sans Condensed', 'IBM Plex Sans', sans-serif;
+  --good: #7fd88f;
+  --bad: #ff8a80;
+  color-scheme: dark;
+}
+html {
+  background: var(--ink);
+}
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 16px;
+  letter-spacing: -0.012em;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.display {
+  font-family: var(--font-display);
+  letter-spacing: -0.015em;
+}
+.num {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 2px;
+}
+#main:focus-visible {
+  outline: none;
+}
+@layer base {
+  a {
+    color: inherit;
+  }
+}
+.tag {
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  padding-right: 18px;
+}
+.slab {
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.team-box {
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+.team-box:focus-visible {
+  --text: var(--ink);
+  --muted: var(--muted-on-light);
+  --orange: #006787;
+  background: #e3e8eb;
+  border-color: #e3e8eb;
+  color: var(--ink);
+  outline-color: #4cc9f0;
+}
+@media (hover: hover) {
+  .team-box:hover {
+    --text: var(--ink);
+    --muted: var(--muted-on-light);
+    --orange: #006787;
+    background: #e3e8eb;
+    border-color: #e3e8eb;
+    color: var(--ink);
+  }
+}
+.court {
+  background: linear-gradient(180deg, rgba(16, 18, 20, 0) 55%, rgba(16, 18, 20, 0.8)), repeating-linear-gradient(90deg, var(--wood-1) 0 46px, var(--wood-2) 46px 48px, #282d33 48px 94px, var(--wood-2) 94px 96px);
+  position: relative;
+  overflow: hidden;
+}
+.court svg.lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.hero-scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse 75% 90% at 34% 18%, #1f2930, var(--ink) 78%);
+}
+.hero-scene-ready {
+  opacity: 1;
+}
+.hero-scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hero-scene::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(16, 18, 20, 0) 20%, rgba(16, 18, 20, 0.3) 45%, rgba(16, 18, 20, 0.8));
+}
+.hero-title {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+@media (min-width: 375px) {
+  .hero-title {
+    font-size: 1.5rem;
+  }
+}
+@media (min-width: 640px) {
+  .hero-title {
+    font-size: 2.25rem;
+  }
+}
+@media (min-width: 1536px) {
+  .hero-title {
+    font-size: 3rem;
+  }
+}
+.hero-scene-ready ~ * .hero-text {
+  position: relative;
+  isolation: isolate;
+}
+.hero-scene-ready ~ * .hero-text::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -18px 0 -10px -30px;
+  max-width: 42rem;
+  background: rgba(16, 18, 20, 0.58);
+  filter: blur(18px);
+  pointer-events: none;
+}
+.hero-scene-ready ~ * :is(h1, h2, .hero-text p) {
+  text-shadow: 0 0 3px rgba(16, 18, 20, 0.85), 0 0 10px rgba(16, 18, 20, 0.7);
+}
+@media (min-width: 1280px) {
+  .hero-scene::after {
+    background: linear-gradient(180deg, rgba(16, 18, 20, 0) 25%, rgba(16, 18, 20, 0.38) 50%, rgba(16, 18, 20, 0.5) 85%, rgba(16, 18, 20, 0.8));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-scene {
+    transition: opacity 700ms ease;
+  }
+}
+.hero-pause {
+  position: absolute;
+  right: 10px;
+  bottom: 2px;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(16, 18, 20, 0.7);
+  color: var(--text);
+}
+.hero-pause:hover {
+  background: var(--panel-2);
+}
+@media (min-width: 768px) {
+  .hero-pause {
+    bottom: 10px;
+  }
+}
+.court-warm {
+  background: radial-gradient(ellipse at 50% 45%, rgba(190, 235, 255, 0.12), transparent 65%), repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.1) 0 2px, transparent 2px 48px), linear-gradient(180deg, #4a535b, #2e343a);
+}
+.court-maple {
+  position: relative;
+  overflow: hidden;
+  container-type: size;
+  height: 460px;
+  background: url("../../../app/assets/court/maple.webp") 50% 0 / auto 100% no-repeat;
+  --edge: 3.1rem;
+}
+@media (min-width: 640px) {
+  .court-maple {
+    height: 480px;
+    --edge: 3.8rem;
+  }
+}
+.spot {
+  position: absolute;
+  left: 50%;
+  translate: -50% -50%;
+  isolation: isolate;
+}
+.spot::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 3% -8px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  filter: blur(6px);
+}
+.spot-c {
+  top: 33%;
+  --x: 17cqh;
+}
+.spot-f {
+  top: 59%;
+  --x: 36.5cqh;
+}
+.spot-f:is(.spot-left, .spot-right) {
+  top: 53%;
+}
+.spot-g {
+  top: 82%;
+  --x: 22cqh;
+}
+.court-maple:has(.spot-f:not(.spot-left, .spot-right)) .spot-g:not(.spot-left, .spot-right) {
+  top: 85.5%;
+}
+.spot-left {
+  left: max(var(--edge), 50% - var(--x));
+}
+.spot-right {
+  left: min(100% - var(--edge), 50% + var(--x));
+}
+@container (max-width: 479.98px) {
+  .court-maple:has(.spot-c.spot-left) .spot-f:is(.spot-left, .spot-right) {
+    top: 59%;
+  }
+}
+@container (min-width: 480px) {
+  .spot-c {
+    --x: 18cqh;
+  }
+  .court-maple:has(.spot-f.spot-left) .spot-c {
+    --x: 12.2cqh;
+  }
+  .spot-f:is(.spot-left, .spot-right) {
+    top: 52%;
+  }
+  .spot-g {
+    top: 81%;
+    --x: 25cqh;
+  }
+}
+.court-stage {
+  container-type: inline-size;
+}
+.court-save {
+  display: grid;
+  gap: 8px;
+}
+.court-save .btn {
+  padding-inline: clamp(4px, 5vw - 12px, 12px);
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .court-tools {
+    position: absolute;
+    z-index: 10;
+    top: 95px;
+    right: calc(50% + 251px);
+    flex-direction: column;
+    gap: 18px;
+  }
+  .court-save {
+    position: absolute;
+    z-index: 10;
+    top: 51px;
+    inset-inline: 0;
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .court-save .btn {
+    padding-inline: 0.85rem;
+  }
+  .court-save > .btn {
+    margin-top: -14px;
+  }
+}
+@container (min-width: 48rem) {
+  .court-tools, .court-save {
+    --out: max(264px, 50cqw - 140px);
+  }
+  .court-tools {
+    right: calc(50% + var(--out));
+  }
+  .court-save {
+    top: 95px;
+    left: calc(50% + var(--out));
+    display: grid;
+    justify-content: stretch;
+    align-items: stretch;
+    gap: 30px;
+  }
+  .court-save > .btn {
+    margin-top: 0;
+  }
+}
+.court-maple .token-empty {
+  background: rgba(16, 18, 20, 0.8);
+  border-color: var(--muted);
+  color: var(--text);
+}
+.court-maple .token-plate {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.court-maple :focus-visible, .court-maple .token-target, .court-maple .token-picked {
+  box-shadow: 0 0 0 7px rgba(16, 18, 20, 0.8);
+}
+.court-maple .token-target, .court-maple .token-picked {
+  border-radius: 8px;
+}
+.reserve-grid {
+  display: grid;
+  grid-auto-rows: minmax(7rem, auto);
+  gap: 2.25rem 1.5rem;
+}
+@media (min-width: 1536px) {
+  .reserve-grid {
+    column-gap: 2.5rem;
+  }
+}
+.reserve-grid:not(.pale-slot) {
+  column-gap: 2.25rem;
+}
+.reserve-grid > li {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 92px;
+}
+@media (min-width: 640px) {
+  .reserve-grid {
+    grid-auto-rows: minmax(7.2rem, auto);
+  }
+  .reserve-grid > li {
+    min-width: 112px;
+  }
+}
+.pale-slot {
+  position: relative;
+  isolation: isolate;
+}
+.pale-slot::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  border-radius: 10px;
+  background: rgba(230, 242, 248, 0.11);
+}
+.pale-slot-dim::before {
+  background: rgba(230, 242, 248, 0.06);
+}
+.token-details {
+  --text: var(--ink);
+  --muted: var(--muted-on-light);
+  --line: #c0c8ce;
+  background: #eff2f4;
+  color: var(--text);
+  height: 2rem;
+}
+.token-score {
+  font-weight: 700;
+  font-style: normal;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0 1.1rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.015em;
+  cursor: pointer;
+  border: 0;
+  transition: background-color 150ms ease, color 150ms ease;
+  text-decoration: none;
+}
+.btn-orange {
+  background: var(--orange);
+  color: var(--on-orange);
+}
+.btn-orange:hover {
+  background: #7ad9f6;
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.btn-ghost:hover {
+  box-shadow: inset 0 0 0 1px var(--orange);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-danger {
+  background: #ff8a80;
+  color: #1a0604;
+}
+.btn-danger:hover {
+  background: #ffa39b;
+}
+.field {
+  min-height: 44px;
+  width: 100%;
+  padding: 0 0.85rem;
+  background: var(--ink);
+  color: var(--text);
+  border: 1px solid var(--line);
+  font: inherit;
+}
+.field::placeholder {
+  color: #868f97;
+}
+.field[readonly] {
+  color: var(--muted);
+  background: var(--panel-2);
+}
+.field[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.chip {
+  min-width: 44px;
+  min-height: 40px;
+  background: var(--panel-2);
+  color: var(--text);
+  border: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.chip[aria-current='page'], .chip[aria-pressed='true'], .chip[aria-selected='true'] {
+  background: var(--orange);
+  color: var(--on-orange);
+}
+dialog {
+  margin: auto;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  max-width: min(640px, calc(100vw - 24px));
+  width: 100%;
+}
+dialog::backdrop {
+  background: rgba(6, 8, 10, 0.78);
+}
+.step[aria-current='step'] .step-num {
+  background: var(--orange);
+  color: var(--on-orange);
+}
+.step.done .step-num {
+  background: var(--panel-2);
+  color: var(--good);
+  box-shadow: inset 0 0 0 1px var(--good);
+}
+.switch {
+  appearance: none;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  position: relative;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 150ms ease;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--muted);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+.switch:checked {
+  background: var(--orange);
+}
+.switch:checked::after {
+  transform: translateX(20px);
+  background: var(--on-orange);
+}
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn-google {
+  background: #131314;
+  color: #e3e3e3;
+  box-shadow: inset 0 0 0 1px #8e918f;
+  width: 100%;
+  min-height: 48px;
+  font-family: var(--font-body);
+  font-weight: 600;
+  font-size: 1rem;
+}
+.btn-google:hover {
+  background: #1f1f20;
+}
+.or {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.or::before, .or::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: spin 900ms linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+.prose-f27 p {
+  margin: 0.6rem 0;
+}
+.prose-f27 ul {
+  margin: 0.6rem 0;
+  padding-left: 1.2rem;
+  list-style: disc;
+}
+.prose-f27 li {
+  margin: 0.25rem 0;
+}
+.sidebar {
+  --muted: #ccd3d8;
+  --line: #4a525a;
+  width: 16rem;
+  background: linear-gradient(180deg, #30363c, #23282d 55%, #181b1f);
+}
+.nav-link[aria-current='page'] {
+  background: var(--panel-2);
+  color: var(--text);
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ff9b9b;
+}
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ff5c5c;
+}
+.crest-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.8rem;
+}
+.avail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.avail-track {
+  position: relative;
+  width: 64px;
+  height: 6px;
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  flex: none;
+}
+.avail-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+.avail-line {
+  display: flex;
+  margin: 3px 0;
+}
+.avail-line .avail-track {
+  height: 2px;
+  background: #525b63;
+  box-shadow: none;
+}
+.avail-stretch .avail-track {
+  flex: 1 1 auto;
+  width: auto;
+  height: 3px;
+}
+.avail-mirror .avail-fill {
+  inset: 0 0 0 auto;
+}
+.avail-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.badge-tip .avail-track {
+  background: var(--ink);
+}
+.badge-tip-arrow {
+  position: absolute;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  rotate: 45deg;
+  background: var(--panel-2);
+  border: solid var(--line);
+  border-width: 0 1px 1px 0;
+}
+.badge-tip.below .badge-tip-arrow {
+  bottom: auto;
+  top: -5px;
+  border-width: 1px 0 0 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .badge-tip {
+    animation: badge-tip-in 140ms ease-out both;
+  }
+  @keyframes badge-tip-in {
+    from {
+      transform: translateY(4px);
+      opacity: 0;
+    }
+  }
+  .tick {
+    animation: tick-in 700ms cubic-bezier(.2,.7,.2,1) both;
+  }
+  @keyframes tick-in {
+    from {
+      transform: translateY(40%);
+      opacity: 0;
+    }
+  }
+  .status-hop {
+    animation: status-hop 4.8s ease-in-out infinite;
+  }
+  @keyframes status-hop {
+    0%, 100% {
+      transform: none;
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+  .team-box:focus-visible .team-box-arrow {
+    animation: arrow-glide 700ms ease-in-out infinite alternate;
+  }
+  @media (hover: hover) {
+    .team-box:hover .team-box-arrow {
+      animation: arrow-glide 700ms ease-in-out infinite alternate;
+    }
+  }
+  @keyframes arrow-glide {
+    from {
+      transform: translateX(-6px);
+    }
+    to {
+      transform: translateX(6px);
+    }
+  }
+  .live-dot.pulse {
+    animation: live-pulse 1.8s cubic-bezier(.45,0,.55,1) infinite;
+  }
+  @keyframes live-pulse {
+    0%, 100% {
+      transform: scale(0.7);
+      opacity: 0.45;
+      box-shadow: 0 0 0 0 rgba(255, 92, 92, 0);
+    }
+    50% {
+      transform: scale(1.15);
+      opacity: 1;
+      box-shadow: 0 0 0 5px rgba(255, 92, 92, 0.28), 0 0 14px 2px rgba(255, 92, 92, 0.55);
+    }
+  }
+  .live-dot.signal {
+    position: relative;
+  }
+  .live-dot.signal::before, .live-dot.signal::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    border: 2px solid #ff5c5c;
+    pointer-events: none;
+    animation: live-signal 1.6s ease-in-out infinite alternate;
+  }
+  .live-dot.signal::after {
+    animation-delay: 0.5s;
+  }
+  @keyframes live-signal {
+    from {
+      transform: scale(1);
+      opacity: 0.9;
+    }
+    to {
+      transform: scale(2.2);
+      opacity: 0;
+    }
+  }
+}
+.banner-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: #c9302c;
+  color: #fff;
+}
+.banner-live .live-dot {
+  background: #fff;
+}
+.banner-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  background: #3a2a0e;
+  color: #ffe3a3;
+}
+.live-dot.lg {
+  width: 11px;
+  height: 11px;
+}
+.dot-amber {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #f2b53c;
+  box-shadow: 0 0 0 3px rgba(242, 181, 60, 0.22);
+  flex: none;
+}
+.sell-x-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.sell-x:hover .sell-x-mark {
+  background: #c9eefa;
+}
+.hot {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  flex: none;
+  background: radial-gradient(circle at 35% 30%, #ffe08a, #e6a623 70%);
+  box-shadow: 0 0 0 2px var(--ink);
+  color: #8a1308;
+}
+.hot.sm {
+  width: 18px;
+  height: 18px;
+  box-shadow: none;
+}
+.venue {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+.rank-me {
+  --muted: #ccd3d8;
+  background: #2c4450;
+  box-shadow: inset 3px 0 0 var(--orange);
+}
+tr.rank-me:hover {
+  background: #33505e;
+}
+.medal-1 {
+  color: #f2c14e;
+}
+.medal-2 {
+  color: #d9d4cc;
+}
+.medal-3 {
+  color: #e0915a;
+}
+dialog.drawer {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(20rem, 100vw);
+  max-width: none;
+}
+.token-picked {
+  outline: 3px solid var(--orange);
+  outline-offset: 3px;
+  opacity: 0.55;
+}
+.token-target {
+  outline: 3px dashed var(--orange);
+  outline-offset: 3px;
+}
+.token-over {
+  outline-style: solid;
+  background-color: rgba(76, 201, 240, 0.16);
+}
+.token-grab {
+  cursor: grab;
+}
+.drag-zone [data-slot] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.drag-zone.dragging, .drag-zone.dragging * {
+  cursor: grabbing;
+}
+.drag-zone.dragging [data-slot]:not(.token-target):not(.token-picked) {
+  opacity: 0.4;
+  transition: opacity 120ms;
+}
+.drag-ghost {
+  position: fixed;
+  z-index: 60;
+  pointer-events: none;
+  transform: translate(-50%, -70%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .drag-zone.dragging [data-slot] {
+    transition: none;
+  }
+}
+.toast-enter-active, .toast-leave-active {
+  transition: opacity 250ms ease, transform 250ms ease;
+}
+.toast-enter-from, .toast-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast-enter-from, .toast-leave-to {
+    transform: translateY(-12px);
+  }
+}
+.unsaved {
+  color: #ff5c5c;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .unsaved {
+    animation: unsaved-fade 3s ease-in-out infinite;
+  }
+  @keyframes unsaved-fade {
+    50% {
+      opacity: 0.1;
+    }
+  }
+}
+dialog.player-card {
+  overflow: hidden;
+  max-width: min(680px, calc(100vw - 24px));
+  border-radius: 14px;
+}
+.pc-body {
+  border-radius: 14px;
+}
+.pc-head dl, .pc-panel .slab {
+  border-radius: 10px;
+}
+.pc-body {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+}
+.pc-head {
+  background: radial-gradient(ellipse at 20% 0, rgba(190, 235, 255, 0.14), transparent 60%), linear-gradient(135deg, #3a444c, #1f2327);
+  flex: none;
+}
+.pc-tabs {
+  display: flex;
+  flex: none;
+  background: var(--panel);
+}
+.pc-tab {
+  flex: 1;
+  min-height: 48px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--muted);
+  box-shadow: inset 0 -1px 0 var(--line);
+  cursor: pointer;
+}
+.pc-tab[aria-selected='true'] {
+  color: var(--text);
+  box-shadow: inset 0 -3px 0 var(--orange);
+}
+.pc-tab:focus-visible, .pc-scroll:focus-visible {
+  outline-offset: -3px;
+}
+.pc-panel {
+  background: var(--ink);
+  overflow-y: auto;
+  min-height: 0;
+}
+.pc-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 84px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+.pc-act-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+}
+.pc-crest {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--text);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex: none;
+}
+.pc-bars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(32px, 40px);
+  justify-content: safe center;
+  min-width: 100%;
+}
+.pc-bar-fill, .pc-bar-none {
+  position: absolute;
+  left: 50%;
+  width: 22px;
+  transform: translateX(-50%);
+}
+.pc-bar-fill {
+  border-radius: 4px 4px 0 0;
+}
+.pc-bar-fill.negative {
+  border-radius: 0 0 4px 4px;
+}
+.pc-above {
+  background: #7fd88f;
+}
+.pc-below {
+  background: #b8453f;
+}
+.pc-even {
+  background: #f2d13c;
+}
+.pc-avg-above {
+  background: #d3f5c4;
+  color: var(--ink);
+}
+.pc-avg-below {
+  background: #ffd0d4;
+  color: var(--ink);
+}
+.pc-avg-even {
+  background: #fbf0ae;
+  color: var(--ink);
+}
+.pc-bar-none {
+  height: 3px;
+  margin-top: -3px;
+  background: var(--muted);
+  opacity: 0.5;
+}
+.pc-bar:hover .pc-bar-fill {
+  filter: brightness(1.15);
+}
+.pc-scroll::-webkit-scrollbar {
+  height: 8px;
+}
+.pc-scroll::-webkit-scrollbar-track {
+  background: var(--panel-2);
+}
+.pc-scroll::-webkit-scrollbar-thumb {
+  background: var(--orange);
+  border-radius: 999px;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .pc-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--orange) var(--panel-2);
+  }
+}
+@property --pc-fade-l {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --pc-fade-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@supports (animation-timeline: scroll(self inline)) {
+  .pc-scroll {
+    mask-image: linear-gradient(90deg, transparent, #000 var(--pc-fade-l), #000 calc(100% - var(--pc-fade-r)), transparent);
+    animation: pc-fade-r linear both;
+    animation-timeline: scroll(self inline);
+  }
+  .pc-scroll-both {
+    animation-name: pc-fade-r, pc-fade-l;
+  }
+}
+@keyframes pc-fade-r {
+  0%, 90% {
+    --pc-fade-r: 36px;
+  }
+  100% {
+    --pc-fade-r: 0px;
+  }
+}
+@keyframes pc-fade-l {
+  0% {
+    --pc-fade-l: 0px;
+  }
+  10%, 100% {
+    --pc-fade-l: 36px;
+  }
+}
+.pc-table th, .pc-table td {
+  padding: 0.5rem 0.55rem;
+  text-align: center;
+  white-space: nowrap;
+}
+.pc-table thead th {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.pc-table abbr {
+  text-decoration: none;
+}
+.pc-table .pc-col-round, .pc-table .pc-col-vs {
+  position: sticky;
+  background: var(--panel);
+}
+.pc-table .pc-col-round {
+  left: 0;
+  width: 46px;
+  min-width: 46px;
+}
+.pc-table .pc-col-vs {
+  left: 46px;
+  box-shadow: 1px 0 0 var(--line);
+}
+.pc-table tbody tr:hover > * {
+  background: var(--panel-2);
+}
+@media (max-width: 639px) {
+  dialog.player-card {
+    margin: 0;
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  .pc-body {
+    height: 100%;
+    max-height: none;
+    overflow-y: auto;
+    border-radius: 0;
+  }
+  .pc-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+  }
+  .pc-panel {
+    overflow: visible;
+    flex: 1 0 auto;
+  }
+}
+.jersey-pick, .jersey-court, .jersey-list, .jersey-big, .jersey-mid {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.jersey-court {
+  width: 52px;
+  height: 49px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+.jersey-list {
+  width: 46px;
+  height: 43px;
+}
+.jersey-big {
+  width: 104px;
+  height: 97px;
+}
+.jersey-mid {
+  width: 60px;
+  height: 56px;
+}
+.edge {
+  stroke: rgba(255, 255, 255, 0.38);
+  stroke-width: 0.9;
+}
+.jersey-pick {
+  width: 112px;
+  height: 105px;
+}
+.club {
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.pic {
+  display: none;
+}
+.photos .kit {
+  display: none;
+}
+.photos .pic {
+  display: block;
+}
+.photos .token-plate {
+  margin-top: 4px;
+}
+@media (min-width: 640px) {
+  .jersey-court {
+    width: 56px;
+    height: 52px;
+  }
+}
+@property --tw-divide-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-border-style {
+  syntax: "*";
+  inherits: false;
+  initial-value: solid;
+}
+@property --tw-leading {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-font-weight {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-tracking {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ordinal {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-slashed-zero {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-numeric-figure {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-numeric-spacing {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-numeric-fraction {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-inset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-ring-inset {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-offset-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tw-ring-offset-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: #fff;
+}
+@property --tw-ring-offset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-divide-y-reverse: 0;
+      --tw-border-style: solid;
+      --tw-leading: initial;
+      --tw-font-weight: initial;
+      --tw-tracking: initial;
+      --tw-ordinal: initial;
+      --tw-slashed-zero: initial;
+      --tw-numeric-figure: initial;
+      --tw-numeric-spacing: initial;
+      --tw-numeric-fraction: initial;
+      --tw-shadow: 0 0 #0000;
+      --tw-shadow-color: initial;
+      --tw-shadow-alpha: 100%;
+      --tw-inset-shadow: 0 0 #0000;
+      --tw-inset-shadow-color: initial;
+      --tw-inset-shadow-alpha: 100%;
+      --tw-ring-color: initial;
+      --tw-ring-shadow: 0 0 #0000;
+      --tw-inset-ring-color: initial;
+      --tw-inset-ring-shadow: 0 0 #0000;
+      --tw-ring-inset: initial;
+      --tw-ring-offset-width: 0px;
+      --tw-ring-offset-color: #fff;
+      --tw-ring-offset-shadow: 0 0 #0000;
+      --pc-fade-l: 0px;
+      --pc-fade-r: 0px;
+    }
+  }
+}
+</style></head><body><svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<clipPath id="jb"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z"/></clipPath><clipPath id="js"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z"/></clipPath>
+<linearGradient id="jh"><stop offset=".1" stop-color="#000" stop-opacity=".16"/><stop offset=".32" stop-color="#fff" stop-opacity=".1"/><stop offset=".62" stop-color="#fff" stop-opacity="0"/><stop offset=".9" stop-color="#000" stop-opacity=".18"/></linearGradient>
+</defs></svg>
+<div class="note sticky top-0 z-30 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 md:px-6 py-2 bg-(--panel) border-b border-(--line)"><b>Jersey mockup</b>
+<div class="flex gap-1" role="group" aria-label="Show"><button type="button" class="chip rounded-lg px-3" data-mode="jerseys" aria-pressed="true">Jerseys</button><button type="button" class="chip rounded-lg px-3" data-mode="photos" aria-pressed="false">Photos (today)</button></div></div>
+<main class="mx-auto max-w-[1360px] px-4 md:px-6 pt-4 pb-10">
+<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_25rem]"><div class="min-w-0">
+<h1 class="display font-bold text-2xl sm:text-3xl leading-none text-center mb-5">Your team</h1>
+<div class="court-stage relative"><div class="court-maple"><div class="spot spot-c"><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Valanciunas player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0f7a43"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0f7a43"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">ZAL</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">17</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Valanciunas player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/45d32050-e6bf-4010-87fb-238db1c6b9ca.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Valanciunas"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">C</span> Valanciunas</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">15.9</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T3</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5 21 7.5l-1.5-2.4-6 2L7 3.5 5.2 4.6l4.4 4.4-4.4 1.5-2-1.6-1.4.6 1.8 3.2zM3 20h18"/></svg> BAR</span></span>
+    </div>
+  </div></div></div><div class="spot spot-f spot-left"><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Vezenkov player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d5202b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d5202b"/><path d="M7.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="3" stroke-linejoin="round" paint-order="stroke">OLY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">14</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--orange)" aria-label="Open Vezenkov player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/cdb64620-0a73-4980-8325-da950d4aeaed.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    <span class="absolute left-full ml-1 bottom-1 w-[18px] h-[18px] text-[11px] bg-(--orange) text-(--on-orange) font-extrabold grid place-items-center rounded-full ring-2 ring-(--ink)">C</span>
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"><span class="hot" title="Hot"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="M12.6 2.5c.4 3-1.6 4.5-3 6.3C8.2 10.6 7 12.4 7 15a5 5 0 0 0 10 0c0-2.3-1-4-2.2-5.2.1 1.6-.5 2.8-1.6 3.4.5-3.6-.4-7.8-.6-10.7zM12 21a3 3 0 0 1-3-3c0-1.6 1.2-2.6 2-3.6.1 1.4 1.2 2.1 2.2 2.1.5.6.8 1.3.8 1.9a3 3 0 0 1-2 2.6z"/></svg></span></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Vezenkov"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">F</span> Vezenkov</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">18.1</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T3</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/></svg> EFS</span></span>
+    </div>
+  </div></div></div><div class="spot spot-f spot-right"><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Moneke player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d8232f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d8232f"/><path d="M9 24h2.6L13 60h-2.8zM55 24h-2.6L51 60h2.8z" fill="#ffffff"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">CZV</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">95</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Moneke player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/08270e7f-2a17-43ae-a234-5b83ebc80a63.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Moneke"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">F</span> Moneke</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">15.1</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T2</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5 21 7.5l-1.5-2.4-6 2L7 3.5 5.2 4.6l4.4 4.4-4.4 1.5-2-1.6-1.4.6 1.8 3.2zM3 20h18"/></svg> DUB</span></span>
+    </div>
+  </div></div></div><div class="spot spot-g spot-left"><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Hifi player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1a1726"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1a1726"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PBB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">2</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Hifi player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/c4dc8064-fc52-451a-b27c-0aa9ec164948.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Hifi"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">G</span> Hifi</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">14.4</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T1</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/></svg> ASV</span></span>
+    </div>
+  </div></div></div><div class="spot spot-g spot-right"><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Baldwin IV player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#16254f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#16254f"/><path d="M7.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="3" stroke-linejoin="round" paint-order="stroke">FBT</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">2</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Baldwin IV player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/c7d88a3f-13f2-4e71-a0ff-75a4cf3e0885.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Baldwin IV"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">G</span> Baldwin IV</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">14.6</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T2</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5 21 7.5l-1.5-2.4-6 2L7 3.5 5.2 4.6l4.4 4.4-4.4 1.5-2-1.6-1.4.6 1.8 3.2zM3 20h18"/></svg> PAO</span></span>
+    </div>
+  </div></div></div></div></div>
+<div class="mt-4 grid justify-center gap-x-10 lg:gap-x-16 xl:gap-x-9 2xl:gap-x-20 gap-y-8 sm:grid-cols-[auto_auto]">
+<div><h2 class="display font-bold text-lg leading-tight mb-5 uppercase text-center">6th <span class="text-sm font-semibold text-(--muted)">(100% FPT)</span></h2><ul class="reserve-grid grid-cols-2 sm:grid-cols-1"><li class="pale-slot"><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Punter player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1d3f94"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1d3f94"/><path d="M7.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="3" stroke-linejoin="round" paint-order="stroke">BAR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">0</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Punter player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/675c5bac-7d19-44f6-944d-3c7373e09f3d.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"><span class="hot" title="Hot"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="M12.6 2.5c.4 3-1.6 4.5-3 6.3C8.2 10.6 7 12.4 7 15a5 5 0 0 0 10 0c0-2.3-1-4-2.2-5.2.1 1.6-.5 2.8-1.6 3.4.5-3.6-.4-7.8-.6-10.7zM12 21a3 3 0 0 1-3-3c0-1.6 1.2-2.6 2-3.6.1 1.4 1.2 2.1 2.2 2.1.5.6.8 1.3.8 1.9a3 3 0 0 1-2 2.6z"/></svg></span></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Punter"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">G</span> Punter</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">14.7</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T3</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/></svg> ZAL</span></span>
+    </div>
+  </div></div></li><li class="pale-slot pale-slot-dim"><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Gavel player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#c8202f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ef8f95" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">BAY</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Gavel player card"><img src="https://media-cdn.incrowdsports.com/817b0e58-d595-4b09-ab0b-1e7cc26249ff.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-contain p-1 bg-(--text)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Gavel"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">HC</span> Gavel</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">4.0</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T2</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/></svg> VIR</span></span>
+    </div>
+  </div></div></li></ul></div>
+<div><h2 class="display font-bold text-lg leading-tight mb-5 uppercase text-center">Bench <span class="text-sm font-semibold text-(--muted)">(50% FPT)</span></h2><ul class="reserve-grid grid-cols-2 pale-slot"><li><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Carr player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1a1e29"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1a1e29"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">VIR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">2</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Carr player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/3c9492d7-56e9-4a4e-9d49-8d6c7c20b2c7.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Carr"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">G</span> Carr</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">10.5</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T2</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5 21 7.5l-1.5-2.4-6 2L7 3.5 5.2 4.6l4.4 4.4-4.4 1.5-2-1.6-1.4.6 1.8 3.2zM3 20h18"/></svg> BAY</span></span>
+    </div>
+  </div></div></li><li><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Lessort player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0c4d3c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0c4d3c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAO</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">26</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Lessort player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/c1a76676-300c-4059-9a26-bc18e0b35c9f.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Lessort"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">C</span> Lessort</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">15.1</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T2</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/></svg> FBT</span></span>
+    </div>
+  </div></div></li><li><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Beauchamp player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#c8202f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#c8202f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">BAY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">3</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Beauchamp player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONy/7b8d3aed-53c1-4122-8acb-35ea464443e5.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"><span class="w-4 h-4 rounded-sm grid place-items-center text-white" style="background:#e5484d" title="Out"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Beauchamp"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">F</span> Beauchamp</p>
+    <span class="block h-[3px]" style="background:#ff7b7b"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">10.8</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T2</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8"/></svg> VIR</span></span>
+    </div>
+  </div></div></li><li><div class="token flex flex-col items-center w-[92px] sm:w-[112px]">
+  <div class="relative">
+    <button type="button" class="kit block cursor-pointer rounded-t-lg" aria-label="Open Saric player card"><svg class="jersey-court" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#17345f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#17345f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">EFS</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">5</text></svg></button>
+    <button type="button" class="pic block rounded-full overflow-hidden ring-2 cursor-pointer ring-(--text)/40" aria-label="Open Saric player card"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/afdb2e3e-694e-44f2-a8d9-d97aa89dd86e.png?width=128&format=webp" alt="" class="w-10 h-10 sm:w-11 sm:h-11 rounded-full object-cover object-top bg-(--panel-2)"></button>
+    
+    <span class="absolute top-0 -left-3 flex flex-col gap-0.5"></span>
+    <button type="button" class="sell-x absolute -top-1 -right-4 w-6 h-6 grid place-items-center cursor-pointer" aria-label="Sell Saric"><span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+  </div>
+  <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]">
+    <p class="display font-bold leading-tight px-1 truncate text-center self-center text-xs sm:text-sm"><span class="text-(--orange)">F</span> Saric</p>
+    <span class="block h-[3px]" style="background:#7fd88f"></span>
+    <div class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
+      <span class="flex flex-col items-center"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px]">14.8</span><span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)">CR</span></span>
+      <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)"><span class="num !font-medium !not-italic text-[15px] !leading-4 sm:text-base sm:!leading-[17px] text-(--text)">T3</span><span class="venue !leading-3"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 13.5 21 7.5l-1.5-2.4-6 2L7 3.5 5.2 4.6l4.4 4.4-4.4 1.5-2-1.6-1.4.6 1.8 3.2zM3 20h18"/></svg> OLY</span></span>
+    </div>
+  </div></div></li></ul></div>
+</div></div>
+<section class="slab rounded-xl overflow-hidden flex flex-col xl:h-[860px]" aria-label="Players"><ul class="relative overflow-y-auto max-h-[70dvh] xl:max-h-none divide-y divide-(--line)"><li class="flex items-center gap-3 px-4 py-2.5 bg-(--panel-2)">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d5202b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d5202b"/><path d="M7.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="3" stroke-linejoin="round" paint-order="stroke">OLY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">14</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/cdb64620-0a73-4980-8325-da950d4aeaed.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">F</span> <span class="truncate text-sm uppercase">Sasha Vezenkov</span><span class="hot sm" title="Hot"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="M12.6 2.5c.4 3-1.6 4.5-3 6.3C8.2 10.6 7 12.4 7 15a5 5 0 0 0 10 0c0-2.3-1-4-2.2-5.2.1 1.6-.5 2.8-1.6 3.4.5-3.6-.4-7.8-.6-10.7zM12 21a3 3 0 0 1-3-3c0-1.6 1.2-2.6 2-3.6.1 1.4 1.2 2.1 2.2 2.1.5.6.8 1.3.8 1.9a3 3 0 0 1-2 2.6z"/></svg></span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>OLY vs EFS</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">28.2</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">8%</b></span></span></span></button>
+  <button type="button" class="btn btn-ghost !min-h-11 w-20">Sell</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#b81d2b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#b81d2b"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">HTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">3</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/059c5027-93b7-4bad-8924-26c9e4819a84.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Elijah Bryant</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>HTA @ VBC</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">30.4</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">17.0</button></li><li class="flex items-center gap-3 px-4 py-2.5 bg-(--panel-2)">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0f7a43"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0f7a43"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">ZAL</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">17</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/45d32050-e6bf-4010-87fb-238db1c6b9ca.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">C</span> <span class="truncate text-sm uppercase">Jonas Valanciunas</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>ZAL @ BAR</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">21.1</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-ghost !min-h-11 w-20">Sell</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#ee6a1f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#ee6a1f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1c1c1e" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1c1c1e" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1c1c1e">VBC</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1c1c1e">0</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONy/9fa5bf1b-8cb1-4875-8ac7-42ec4173ec8b.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Tj Shorts</span><span class="hot sm" title="Hot"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="M12.6 2.5c.4 3-1.6 4.5-3 6.3C8.2 10.6 7 12.4 7 15a5 5 0 0 0 10 0c0-2.3-1-4-2.2-5.2.1 1.6-.5 2.8-1.6 3.4.5-3.6-.4-7.8-.6-10.7zM12 21a3 3 0 0 1-3-3c0-1.6 1.2-2.6 2-3.6.1 1.4 1.2 2.1 2.2 2.1.5.6.8 1.3.8 1.9a3 3 0 0 1-2 2.6z"/></svg></span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>VBC vs HTA</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">22.7</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">8%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">15.6</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#17345f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#17345f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">EFS</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">55</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/286b3dbb-72aa-4f86-aa59-d254a86448c5.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Mike James</span><span class="ml-auto shrink-0"><span class="w-4 h-4 rounded-sm grid place-items-center text-white" style="background:#e5484d" title="Out"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#ff7b7b"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>EFS @ OLY</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">14.4</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">15.6</button></li><li class="flex items-center gap-3 px-4 py-2.5 bg-(--panel-2)">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0c4d3c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0c4d3c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAO</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">26</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/c1a76676-300c-4059-9a26-bc18e0b35c9f.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">C</span> <span class="truncate text-sm uppercase">Mathias Lessort</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>PAO vs FBT</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">22.4</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-ghost !min-h-11 w-20">Sell</button></li><li class="flex items-center gap-3 px-4 py-2.5 bg-(--panel-2)">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d8232f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d8232f"/><path d="M9 24h2.6L13 60h-2.8zM55 24h-2.6L51 60h2.8z" fill="#ffffff"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">CZV</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">95</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/08270e7f-2a17-43ae-a234-5b83ebc80a63.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">F</span> <span class="truncate text-sm uppercase">Chima Moneke</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>CZV @ DUB</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">13.6</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-ghost !min-h-11 w-20">Sell</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0c4d3c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0c4d3c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAO</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">3</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS1/e5467e2c-9009-4189-8e8b-35d8347f5b54.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Sylvain Francisco</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>PAO vs FBT</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">19.1</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">15.0</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#161719"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#161719"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">1</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/18dc2e86-95e0-4c68-a949-f6897d477f8b.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Carlik Jones</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>PAR @ RMB</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">26.4</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">14.9</button></li><li class="flex items-center gap-3 px-4 py-2.5 bg-(--panel-2)">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#17345f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#17345f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">EFS</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">5</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/afdb2e3e-694e-44f2-a8d9-d97aa89dd86e.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">F</span> <span class="truncate text-sm uppercase">Dario Saric</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>EFS @ OLY</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">18.3</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">8%</b></span></span></span></button>
+  <button type="button" class="btn btn-ghost !min-h-11 w-20">Sell</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f6f4ee"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f6f4ee"/><linearGradient id="fc4a062" x2="0" y2="1"><stop offset=".45" stop-color="#c4a062" stop-opacity="0"/><stop offset="1" stop-color="#c4a062"/></linearGradient><path d="M6 0h52v60H6z" fill="url(#fc4a062)"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#6d5222">DUB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#6d5222">17</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/0bbbab43-98f1-4296-a58b-20f841bb5133.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">C</span> <span class="truncate text-sm uppercase">Mfiondu Kabengele</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>DUB vs CZV</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">17.5</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">14.8</button></li><li class="flex items-center gap-3 px-4 py-2.5 bg-(--panel-2)">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1d3f94"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1d3f94"/><path d="M7.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="3" stroke-linejoin="round" paint-order="stroke">BAR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">0</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/675c5bac-7d19-44f6-944d-3c7373e09f3d.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Kevin Punter</span><span class="hot sm" title="Hot"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="M12.6 2.5c.4 3-1.6 4.5-3 6.3C8.2 10.6 7 12.4 7 15a5 5 0 0 0 10 0c0-2.3-1-4-2.2-5.2.1 1.6-.5 2.8-1.6 3.4.5-3.6-.4-7.8-.6-10.7zM12 21a3 3 0 0 1-3-3c0-1.6 1.2-2.6 2-3.6.1 1.4 1.2 2.1 2.2 2.1.5.6.8 1.3.8 1.9a3 3 0 0 1-2 2.6z"/></svg></span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>BAR vs ZAL</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">24.4</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-ghost !min-h-11 w-20">Sell</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#fbfbfc"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#fbfbfc"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1d2c52" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1d2c52" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1d2c52">RMB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1d2c52">22</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/5b397c09-49ba-4da7-9bb3-547d1b868d7e.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">C</span> <span class="truncate text-sm uppercase">Walter Tavares</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>RMB vs PAR</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">15.3</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">8%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">14.7</button></li><li class="flex items-center gap-3 px-4 py-2.5 bg-(--panel-2)">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#16254f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#16254f"/><path d="M7.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="3" stroke-linejoin="round" paint-order="stroke">FBT</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">2</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/c7d88a3f-13f2-4e71-a0ff-75a4cf3e0885.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Wade Baldwin IV</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>FBT @ PAO</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">19.1</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-ghost !min-h-11 w-20">Sell</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d5202b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d5202b"/><path d="M7.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="3" stroke-linejoin="round" paint-order="stroke">OLY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">33</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/330baf1d-0d04-4b6f-8362-6eaf34724d32.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">C</span> <span class="truncate text-sm uppercase">Nikola Milutinov</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>OLY vs EFS</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">3.3</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">14.6</button></li><li class="flex items-center gap-3 px-4 py-2.5 bg-(--panel-2)">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1a1726"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1a1726"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PBB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">2</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/c4dc8064-fc52-451a-b27c-0aa9ec164948.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Nadir Hifi</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>PBB vs ASV</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">12.9</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">19%</b></span></span></span></button>
+  <button type="button" class="btn btn-ghost !min-h-11 w-20">Sell</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0c4d3c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0c4d3c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAO</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">25</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS1/d913fc4c-1568-43ac-a589-7087cf2f068c.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Kendrick Nunn</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>PAO vs FBT</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">–</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">14.3</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0c4d3c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0c4d3c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAO</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">28</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONz/8cff617e-e2d9-4588-af8b-8d1360a1e307.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">F</span> <span class="truncate text-sm uppercase">Guerschon Yabusele</span><span class="ml-auto shrink-0"><span class="w-4 h-4 rounded-sm grid place-items-center text-white" style="background:#ffb347" title="Uncertain"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#ffb347"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>PAO vs FBT</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">15.4</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">14.2</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#b81d2b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#b81d2b"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">HTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">25</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOO0/4f6f71f3-8978-49e7-9c3f-313c81ae0339.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">C</span> <span class="truncate text-sm uppercase">Dan Oturu</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>HTA @ VBC</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">15.4</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">14.1</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d9222a"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d9222a"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">MIL</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">5</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONy/44aa0f82-0341-41b1-97e4-e1ff901f8578.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">C</span> <span class="truncate text-sm uppercase">Moses Wright</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>MIL @ MTA</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">15.2</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">14.0</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f8d21c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f8d21c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1a3f86">MTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1a3f86">1</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/f984c4c4-4a29-4483-8f55-b6bb6bb0e2a0.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">F</span> <span class="truncate text-sm uppercase">Jaylen Hoard</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>MTA vs MIL</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">9.3</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">13.9</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f6f4ee"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f6f4ee"/><linearGradient id="fc4a062" x2="0" y2="1"><stop offset=".45" stop-color="#c4a062" stop-opacity="0"/><stop offset="1" stop-color="#c4a062"/></linearGradient><path d="M6 0h52v60H6z" fill="url(#fc4a062)"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#6d5222">DUB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#6d5222">3</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/7fb63419-56e1-48f8-ab5b-e5a6a3042215.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">F</span> <span class="truncate text-sm uppercase">Dwayne Bacon</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>DUB vs CZV</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">21.3</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">13.5</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f8d21c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f8d21c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1a3f86">MTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1a3f86">9</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/c056fe88-30e4-4adf-81b8-5817e9132d13.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">C</span> <span class="truncate text-sm uppercase">Roman Sorkin</span><span class="ml-auto shrink-0"><span class="w-4 h-4 rounded-sm grid place-items-center text-white" style="background:#ffb347" title="Uncertain"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#ffb347"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>MTA vs MIL</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">14.7</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">13.5</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0c4d3c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0c4d3c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAO</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">11</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS1/fabe19c3-ca59-4574-9424-8298198960e6.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">F</span> <span class="truncate text-sm uppercase">Nigel Hayes-Davis</span><span class="ml-auto shrink-0"><span class="w-4 h-4 rounded-sm grid place-items-center text-white" style="background:#ffb347" title="Uncertain"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#ffb347"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>PAO vs FBT</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">19.8</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">8%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">13.4</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d5202b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d5202b"/><path d="M7.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="3" stroke-linejoin="round" paint-order="stroke">OLY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">22</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnONx/c91b4e96-3343-4333-bf46-498697194c2f.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">G</span> <span class="truncate text-sm uppercase">Tyler Dorsey</span><span class="ml-auto shrink-0"><span class="w-4 h-4 rounded-sm grid place-items-center text-white" style="background:#e5484d" title="Out"><svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg></span></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#ff7b7b"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>OLY vs EFS</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">19.9</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">13.3</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#b81d2b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#b81d2b"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">HTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">16</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjCjnOS3/637ca732-ad9c-44e2-97b6-37ac6f19deda.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">F</span> <span class="truncate text-sm uppercase">Zach Leday</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>HTA @ VBC</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">15.0</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">13.3</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#1d2c52"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">RMB</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.incrowdsports.com/371b0d9b-9250-4c09-bda7-0686cf024657.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-contain p-1 bg-(--text)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">HC</span> <span class="truncate text-sm uppercase">Pedro Martinez</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>RMB vs PAR</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">-5.0</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">7.3</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#0c4d3c"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">PAO</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.incrowdsports.com/e3dff28a-9ec6-4faf-9d96-ecbc68f75780.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-contain p-1 bg-(--text)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">HC</span> <span class="truncate text-sm uppercase">Zeljko Obradovic</span><span class="hot sm" title="Hot"><svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path fill="currentColor" d="M12.6 2.5c.4 3-1.6 4.5-3 6.3C8.2 10.6 7 12.4 7 15a5 5 0 0 0 10 0c0-2.3-1-4-2.2-5.2.1 1.6-.5 2.8-1.6 3.4.5-3.6-.4-7.8-.6-10.7zM12 21a3 3 0 0 1-3-3c0-1.6 1.2-2.6 2-3.6.1 1.4 1.2 2.1 2.2 2.1.5.6.8 1.3.8 1.9a3 3 0 0 1-2 2.6z"/></svg></span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>PAO vs FBT</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">23.3</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">19%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">11.4</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#f8d21c"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">MTA</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1b533342-78f5-4932-b714-a7d80b5826b5.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-contain p-1 bg-(--text)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">HC</span> <span class="truncate text-sm uppercase">Oded Kattash</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>MTA vs MIL</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">-11.7</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">4%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">4.3</button></li><li class="flex items-center gap-3 px-4 py-2.5">
+  <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"><span class="kit shrink-0"><svg class="jersey-list" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#161719"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#161719"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="41" font-size="17" text-anchor="middle" fill="#ffffff">PAR</text></svg></span><span class="pic shrink-0"><img src="https://media-cdn.cortextech.io/1dU3kpCqReRp93/1BSdBWIjHGF4pb/a6155ea1-5d5e-49f4-bd27-9a7ebc1fce35.png?width=128&format=webp" alt="" class="w-11 h-11 rounded-full object-cover object-top bg-(--panel-2)"></span>
+  <span class="min-w-0 flex-1"><span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">F</span> <span class="truncate text-sm uppercase">Bandja Sy</span><span class="ml-auto shrink-0"></span></span>
+  <span class="block h-[3px] my-[3px]" style="background:#7fd88f"></span>
+  <span class="flex justify-between gap-x-2 text-xs text-(--muted)"><span>PAR @ RMB</span><span>AVG <b class="font-semibold text-(--text) tabular-nums">2.8</b></span><span>POP <b class="font-semibold text-(--text) tabular-nums">0%</b></span></span></span></button>
+  <button type="button" class="btn btn-orange tag !min-h-11 w-20">4.7</button></li></ul></section></div>
+<h2 class="display font-bold text-2xl mt-12 mb-4">All 20 clubs</h2>
+<ul class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3"><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#17345f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#17345f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#3d9bd6" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">EFS</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">55</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#17345f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#3d9bd6" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">EFS</text></svg></div><p class="display font-bold leading-tight mt-3">Anadolu Efes Istanbul</p><p class="text-xs text-(--muted)">EFS</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d9222a"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d9222a"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">MIL</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">5</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#d9222a"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#17264d" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">MIL</text></svg></div><p class="display font-bold leading-tight mt-3">Armani Olimpia Milan</p><p class="text-xs text-(--muted)">MIL</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f4f5f6"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f4f5f6"/><path d="M7.5 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#17181a" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#17181a" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#17181a" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#17181a" stroke="#f4f5f6" stroke-width="3" stroke-linejoin="round" paint-order="stroke">BJK</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#17181a" stroke="#f4f5f6" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">41</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#17181a"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">BJK</text></svg></div><p class="display font-bold leading-tight mt-3">Besiktas Fuzul Istanbul</p><p class="text-xs text-(--muted)">BJK</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d8232f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d8232f"/><path d="M9 24h2.6L13 60h-2.8zM55 24h-2.6L51 60h2.8z" fill="#ffffff"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">CZV</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">95</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#d8232f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">CZV</text></svg></div><p class="display font-bold leading-tight mt-3">Crvena Zvezda Meridianbet Belgrade</p><p class="text-xs text-(--muted)">CZV</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f6f4ee"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f6f4ee"/><linearGradient id="fc4a062" x2="0" y2="1"><stop offset=".45" stop-color="#c4a062" stop-opacity="0"/><stop offset="1" stop-color="#c4a062"/></linearGradient><path d="M6 0h52v60H6z" fill="url(#fc4a062)"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#c4a062" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#6d5222">DUB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#6d5222">17</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#c4a062"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">DUB</text></svg></div><p class="display font-bold leading-tight mt-3">Dubai Basketball</p><p class="text-xs text-(--muted)">DUB</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1d3f94"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1d3f94"/><path d="M7.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#a01c45" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f2c230" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="3" stroke-linejoin="round" paint-order="stroke">BAR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#1d3f94" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">0</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#1d3f94"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#a01c45" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">BAR</text></svg></div><p class="display font-bold leading-tight mt-3">FC Barcelona</p><p class="text-xs text-(--muted)">BAR</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#c8202f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#c8202f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">BAY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">32</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#c8202f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ef8f95" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">BAY</text></svg></div><p class="display font-bold leading-tight mt-3">FC Bayern Munich</p><p class="text-xs text-(--muted)">BAY</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#16254f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#16254f"/><path d="M7.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#f6d51f" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#f6d51f" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="3" stroke-linejoin="round" paint-order="stroke">FBT</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#16254f" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">2</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#16254f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#f6d51f" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">FBT</text></svg></div><p class="display font-bold leading-tight mt-3">Fenerbahce Tarfin Istanbul</p><p class="text-xs text-(--muted)">FBT</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#b81d2b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#b81d2b"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">HTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">3</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#b81d2b"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">HTA</text></svg></div><p class="display font-bold leading-tight mt-3">Hapoel IBI Tel Aviv</p><p class="text-xs text-(--muted)">HTA</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#a51c3d"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#a51c3d"/><path d="M32 0h32v60H32z" fill="#17264d"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">KBA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">8</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#a51c3d"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#17264d" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">KBA</text></svg></div><p class="display font-bold leading-tight mt-3">Kosner Baskonia Vitoria-Gasteiz</p><p class="text-xs text-(--muted)">KBA</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#232428"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#232428"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">ASV</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">8</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#232428"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#44474d" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">ASV</text></svg></div><p class="display font-bold leading-tight mt-3">LDLC ASVEL Villeurbanne</p><p class="text-xs text-(--muted)">ASV</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#f8d21c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#f8d21c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1f4fa3" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1a3f86">MTA</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1a3f86">1</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#f8d21c"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">MTA</text></svg></div><p class="display font-bold leading-tight mt-3">Maccabi Rapyd Tel Aviv</p><p class="text-xs text-(--muted)">MTA</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#d5202b"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#d5202b"/><path d="M7.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M15 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M44.5 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M52 0h4.5v60h-4.5z" fill="#ffffff" opacity="1"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="3" stroke-linejoin="round" paint-order="stroke">OLY</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff" stroke="#d5202b" stroke-width="4.5" stroke-linejoin="round" paint-order="stroke">14</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#d5202b"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">OLY</text></svg></div><p class="display font-bold leading-tight mt-3">Olympiacos Piraeus</p><p class="text-xs text-(--muted)">OLY</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0c4d3c"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0c4d3c"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAO</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">26</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#0c4d3c"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">PAO</text></svg></div><p class="display font-bold leading-tight mt-3">Panathinaikos AKTOR Athens</p><p class="text-xs text-(--muted)">PAO</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1a1726"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1a1726"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#e0344e" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PBB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">2</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#1a1726"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#e0344e" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">PBB</text></svg></div><p class="display font-bold leading-tight mt-3">Paris Basketball</p><p class="text-xs text-(--muted)">PBB</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#161719"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#161719"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">PAR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">1</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#161719"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">PAR</text></svg></div><p class="display font-bold leading-tight mt-3">Partizan Mozzart Bet Belgrade</p><p class="text-xs text-(--muted)">PAR</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#fbfbfc"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#fbfbfc"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1d2c52" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1d2c52" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1d2c52">RMB</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1d2c52">22</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#1d2c52"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">RMB</text></svg></div><p class="display font-bold leading-tight mt-3">Real Madrid</p><p class="text-xs text-(--muted)">RMB</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#ee6a1f"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#ee6a1f"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#1c1c1e" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#1c1c1e" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#1c1c1e">VBC</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#1c1c1e">0</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#ee6a1f"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#1c1c1e" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">VBC</text></svg></div><p class="display font-bold leading-tight mt-3">Valencia Basket</p><p class="text-xs text-(--muted)">VBC</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#1a1e29"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#1a1e29"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">VIR</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">2</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#1a1e29"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#8f95a3" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">VIR</text></svg></div><p class="display font-bold leading-tight mt-3">Virtus Bologna</p><p class="text-xs text-(--muted)">VIR</p></li><li class="club rounded-xl px-3 pt-4 pb-3 text-center"><div class="flex justify-center items-end gap-3"><svg class="jersey-big" viewBox="0 0 64 60" aria-hidden="true"><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#0f7a43"/><path d="M24.5 1C28 4.5 36 4.5 39.5 1L38 13H26Z" fill="#000" opacity=".45"/>
+<g clip-path="url(#jb)"><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="#0f7a43"/><path d="M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M24.5 1C25 9.5 27.5 14 32 14S39 9.5 39.5 1" fill="none" stroke="#ffffff" stroke-width="4.4"/><path d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="url(#jh)"/></g>
+<path class="edge" d="M17 2C18 12 16 20 8.5 25L8 60H56L55.5 25C48 20 46 12 47 2L39.5 1C39 9.5 36.5 14 32 14S25 9.5 24.5 1Z" fill="none"/><text x="32" y="27" font-size="12" text-anchor="middle" fill="#ffffff">ZAL</text><text x="32" y="51" font-size="25" text-anchor="middle" fill="#ffffff">17</text></svg><svg class="jersey-mid" viewBox="0 0 64 60" aria-hidden="true"><g clip-path="url(#js)"><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="#eef1f3"/><path d="M12 24L10.5 60M52 24L53.5 60" stroke="#c3cbd1" stroke-width="1.4"/><path d="M27 9h10l-2.6 6 4.6 34L32 58l-7-9 4.6-34z" fill="#0f7a43"/><path d="M27.2 33L38 26v4.4L26.7 37.6zM26 43l13-8.4v4.4l-13.5 8.6z" fill="#ffffff" opacity=".85"/><path d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="url(#jh)" opacity=".55"/></g>
+<path d="M24 4L20 9l8.5 9L32 9.5 35.5 18l8.5-9-4-5-8 5z" fill="#fff" stroke="#c3cbd1" stroke-width=".9" stroke-linejoin="round"/><path class="edge" d="M24 4L10 9.5C5.5 11.5 3.5 15 3 20L1 60H63L61 20C60.5 15 58.5 11.5 54 9.5L40 4Z" fill="none"/><text x="15.8" y="32" font-size="8.4" text-anchor="middle" fill="#2a3036">ZAL</text></svg></div><p class="display font-bold leading-tight mt-3">Zalgiris Kaunas</p><p class="text-xs text-(--muted)">ZAL</p></li></ul>
+</main><script>for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => { document.body.classList.toggle('photos', b.dataset.mode === 'photos'); for (const x of document.querySelectorAll('[data-mode]')) x.setAttribute('aria-pressed', String(x === b)); });
+if (location.hash === '#photos') document.querySelector('[data-mode=photos]').click();</script></body></html>
