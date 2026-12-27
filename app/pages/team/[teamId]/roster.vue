@@ -426,7 +426,7 @@ function moveFromCard(to: number) {
                         <span v-if="team.dirty.value" class="unsaved absolute bottom-full right-0 @3xl:right-1/2 @3xl:translate-x-1/2 pb-1 whitespace-nowrap text-sm leading-none font-semibold">Unsaved changes</span>
                         <button
                           type="button"
-                          class="btn btn-orange rounded-lg w-full"
+                          class="btn btn-save w-full"
                           :disabled="!team.dirty.value || team.saving.value || noRound || incomplete"
                           :aria-describedby="noRound || incomplete ? 'save-hint' : undefined"
                           @click="save"
