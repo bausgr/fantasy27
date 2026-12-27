@@ -70,6 +70,7 @@ describe('resetSeason, teams: empty', () => {
       expect(team.version).toBeGreaterThan(versions[i]!.version);
     }
     expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM players_performance`)).n).toBe(0);
+    expect((await one<{ n: number }>(c, `SELECT count(*)::int AS n FROM turns WHERE lineups_at IS NOT NULL`)).n).toBe(0);
     const player = await one<{ price: string; initial_value: string }>(c, `SELECT price, initial_value FROM players WHERE id = $1`, [star]);
     expect(num(player.price)).toBe(6);
     expect(num(player.initial_value)).toBe(6);

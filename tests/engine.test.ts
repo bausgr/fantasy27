@@ -284,14 +284,20 @@ describe('the tick', () => {
     );
     db.turnGame.findMany.mockResolvedValue([]);
     db.gameSettings.updateMany.mockResolvedValue({ count: 1 });
+    let portions = [{ last_id: 40, stored: 10 }, { last_id: 52, stored: 2 }];
     db.$queryRaw.mockImplementation(async (sql: TemplateStringsArray) => {
-      if (sql.join('?').includes('f27_lock_turn')) {
-        settings = { ...settings, status: 'GAME_LOCKED' };
-        return [{ n: 12 }];
+      const text = sql.join('?');
+      if (text.includes('f27_close_turn')) settings = { ...settings, status: 'GAME_LOCKED', currentTurn: closedTurn };
+      if (text.includes('f27_store_lineups')) {
+        const [next = { last_id: null, stored: 0 }, ...rest] = portions;
+        portions = rest;
+        return [next];
       }
       return [{ locked: true }];
     });
   });
+  const closedTurn = { id: 7, lockAt: minutes(1), status: 'LOCKED', lineupsAt: null };
+  const engineCalls = () => sqlCalls().flatMap((s) => /f27_\w+/.exec(s)?.[0] ?? []);
   const sqlCalls = () => db.$queryRaw.mock.calls.map((c) => (c[0] as TemplateStringsArray).join('?'));
 
   it('does nothing before the lock time', async () => {
@@ -300,18 +306,53 @@ describe('the tick', () => {
     expect(sqlCalls()).toEqual([]);
   });
 
-  it('locks the current Turn once its lock time has passed, then polls at once', async () => {
+  it('closes the current Turn once its lock time has passed, stores the lineups in portions, then polls at once', async () => {
     const result = await tickSteps(asDb(db), createFakeApi({}), minutes(1));
-    expect(sqlCalls()[0]).toContain('f27_lock_turn');
+    expect(engineCalls()).toEqual(['f27_close_turn', 'f27_store_lineups', 'f27_store_lineups', 'f27_store_lineups', 'f27_finish_lineups']);
     expect(db.$queryRaw.mock.calls[0]![1]).toBe(7);
-    expect(result.locked).toEqual({ turnId: 7, snapshots: 12 });
-    expect(result.live).toMatchObject({ games: 0 });
+    // Each portion starts after the last team of the one before.
+    expect(db.$queryRaw.mock.calls.slice(1, 4).map((c) => c[2])).toEqual([0, 40, 52]);
+    expect(result).toMatchObject({ locked: 7, lineups: 12, live: { games: 0 }, errors: [] });
+  });
+
+  it('only closes the Turn in the claims: the lineups wait until their transaction is over', async () => {
+    const claims = await tickClaims(asDb(db), minutes(1));
+    expect(claims).toMatchObject({ locked: 7, lineupsDue: 7 });
+    expect(engineCalls()).toEqual(['f27_close_turn']);
+  });
+
+  it('goes on with lineups an earlier tick left halfway, and not once they are all stored', async () => {
+    settings = { ...settings, status: 'GAME_LOCKED', lastLivePollAt: minutes(1), currentTurn: closedTurn };
+    const result = await tickSteps(asDb(db), createFakeApi({}), minutes(2));
+    expect(result.locked).toBeUndefined();
+    expect(result.lineups).toBe(12);
+
+    db.$queryRaw.mockClear();
+    settings = { ...settings, currentTurn: { ...closedTurn, lineupsAt: minutes(2) } };
+    expect((await tickSteps(asDb(db), createFakeApi({}), minutes(2))).lineups).toBeUndefined();
+    expect(engineCalls()).toEqual([]);
+  });
+
+  it('stores no lineups while teams can still change, even if the Turn was set to locked by hand', async () => {
+    settings = { ...settings, currentTurn: { ...closedTurn, lockAt: minutes(60) } };
+    expect((await tickSteps(asDb(db), createFakeApi({}), NOW)).lineups).toBeUndefined();
+    expect(engineCalls()).toEqual([]);
+  });
+
+  it('reports lineups that could not be stored, and still polls the games', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    settings = { ...settings, status: 'GAME_LOCKED', currentTurn: closedTurn };
+    db.$queryRaw.mockRejectedValue(new Error('connection lost'));
+    const result = await tickSteps(asDb(db), createFakeApi({}), minutes(2));
+    expect(result.errors).toEqual(['lineups: connection lost']);
+    expect(result.live).toBeDefined();
+    vi.mocked(console.error).mockRestore();
   });
 
   it('never locks again in a locked status', async () => {
     settings = { ...settings, status: 'GAME_LOCKED', lastLivePollAt: minutes(-1) };
     await tickSteps(asDb(db), createFakeApi({}), minutes(5));
-    expect(sqlCalls().some((s) => s.includes('f27_lock_turn'))).toBe(false);
+    expect(sqlCalls().some((s) => s.includes('f27_close_turn'))).toBe(false);
   });
 
   it('polls only every livePollMinutes, and not with the live switch off', async () => {
@@ -345,10 +386,10 @@ describe('the tick', () => {
 
   it('keeps going after a failing step and reports it', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    db.$queryRaw.mockRejectedValue(new Error('function f27_lock_turn failed\nDETAIL: x'));
+    db.$queryRaw.mockRejectedValue(new Error('function f27_close_turn failed\nDETAIL: x'));
     const result = await tickSteps(asDb(db), createFakeApi({}), minutes(2));
     expect(result.locked).toBeUndefined();
-    expect(result.errors).toEqual(['lock: function f27_lock_turn failed']);
+    expect(result.errors).toEqual(['lock: function f27_close_turn failed']);
     vi.mocked(console.error).mockRestore();
   });
 
@@ -372,7 +413,7 @@ describe('the tick', () => {
       if (sql.join('?').startsWith('ROLLBACK')) throw new Error('connection lost');
       return 0;
     });
-    db.$queryRaw.mockRejectedValue(new Error('function f27_lock_turn failed'));
+    db.$queryRaw.mockRejectedValue(new Error('function f27_close_turn failed'));
     await expect(tickSteps(asDb(db), createFakeApi({}), minutes(2))).rejects.toThrow('connection lost');
     expect(db.gameSettings.updateMany).not.toHaveBeenCalled();
     vi.mocked(console.error).mockRestore();
@@ -393,12 +434,12 @@ describe('the tick', () => {
       started(1).startedAt >= where.startedAt.gte ? started(1) : null,
     );
     expect(await runTick(asDb(db), createFakeApi({}), () => minutes(1))).toEqual({ skipped: 'simulation', errors: [] });
-    expect(sqlCalls().some((s) => s.includes('f27_lock_turn'))).toBe(false);
+    expect(sqlCalls().some((s) => s.includes('f27_close_turn'))).toBe(false);
     expect(db.job.findFirst.mock.calls[0]![0]).toMatchObject({ where: { type: 'season-sim', status: 'RUNNING' } });
 
     db.job.findFirst.mockResolvedValue(null); // a stale run no longer counts (its startedAt is before the window)
     const result = await runTick(asDb(db), createFakeApi({}), () => minutes(1));
-    expect(result.locked).toEqual({ turnId: 7, snapshots: 12 });
+    expect(result.locked).toBe(7);
   });
 
   it('skips while a simulation\'s scratch schema exists (a run going, or one stopped halfway)', async () => {
@@ -408,7 +449,7 @@ describe('the tick', () => {
       return [{ locked: true }];
     });
     expect(await runTick(asDb(db), createFakeApi({}), () => minutes(1))).toEqual({ skipped: 'simulation', errors: [] });
-    expect(sqlCalls().some((s) => s.includes('f27_lock_turn'))).toBe(false);
+    expect(sqlCalls().some((s) => s.includes('f27_close_turn'))).toBe(false);
   });
 
   it('claims no second poll while one claimed within the interval is still running', async () => {

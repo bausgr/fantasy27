@@ -30,7 +30,7 @@ afterEach(() => {
   resetGameState();
 });
 
-const LIST: UserteamList = { items: [], maxTeams: 2, newTeamBudget: 100, roundsPlayed: 0, joiningRound: null, budget: 100, lateJoinPerRound: 0.3, maxPerClub: 4 };
+const LIST: UserteamList = { items: [], maxTeams: 2, totalTeams: 155618, newTeamBudget: 100, roundsPlayed: 0, joiningRound: null, budget: 100, lateJoinPerRound: 0.3, maxPerClub: 4 };
 const overview = (over: Partial<TeamOverview> = {}): TeamOverview => ({
   team: { id: 7, name: 'Galis Fans', saved: true, favouriteTeamTag: 'PAO', crestUrl: null },
   round: { number: 19, points: 159.4, rank: 95507, live: false, final: true },

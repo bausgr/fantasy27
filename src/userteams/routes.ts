@@ -5,7 +5,7 @@ import { Router } from 'express';
 import { prisma } from '../db.js';
 import { requireAuth } from '../auth/middleware.js';
 import { isSeasonTeam } from '../auth/season.js';
-import { deleteDraft, draftsEnabled, draftTtl, getDraft, setDraft, windowKey } from '../game/drafts.js';
+import { deleteDraft, draftsEnabled, getDraft, windowKey } from '../game/drafts.js';
 import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { invalidate } from '../lib/cache.js';
@@ -15,9 +15,10 @@ import { effectiveStatus } from '../engine/status.js';
 import { evaluate, isLockedStatus, type Draft, type Evaluation } from '../shared/team-rules.js';
 import { createTeamSchema, deleteTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, type SaveResult, type TeamRound, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
 import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
-import { buildContext, creditsChange, draftPlayerIds, findOwnTeam, lateJoin, loadPlayers, playedRounds, squadPriceChange, teamSetup, type RoundBase, type UserteamRow } from './state.js';
+import { buildContext, creditsChange, findOwnTeam, lateJoin, isSaved, loadPlayers, playedRounds, roundInfo, seasonPlayers, squadPriceChange, teamSetup, type RoundBase, type UserteamRow } from './state.js';
+import { leagueTotal } from './leagues.js';
 import { LATEST_ROUND, latestWithLive, liveTurnTotals, loadOverview, roundWithLive, seasonWithLive } from './overview.js';
-import { closedFor, createTeam, deactivateTeam, LOCKED, RuleError, saveTeam } from './save.js';
+import { createTeam, deactivateTeam, LOCKED, saveTeam, storeDraft } from './save.js';
 
 export const userteamsRouter = Router();
 userteamsRouter.use(requireAuth);
@@ -36,18 +37,24 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
   const teams = await prisma.userteam.findMany({
     where: { ...ACTIVE_TEAM, userId, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode },
     include: {
-      slots: { select: { player: { select: { price: true } } } },
+      slots: { select: { playerId: true } },
       rounds: { ...LATEST_ROUND, take: 1 },
     },
     orderBy: { teamNumber: 'asc' },
   });
-  const live = await liveTurnTotals(
-    teams.filter((t) => t.firstSavedAt !== null).map((t) => t.id),
-    settings.currentTurnId ?? null,
-  );
+  // Live points exist only between a Turn's lock and its evaluation.
+  const [live, players] = await Promise.all([
+    isLockedStatus(effectiveStatus(settings))
+      ? liveTurnTotals(
+          teams.filter((t) => t.firstSavedAt !== null).map((t) => t.id),
+          settings.currentTurnId ?? null,
+        )
+      : new Map<number, number>(),
+    teams.some((t) => t.slots.length > 0) ? seasonPlayers(settings.seasonCode) : null,
+  ]);
   return teams.map((t) => {
     const bank = t.firstSavedAt === null && newBudget !== undefined ? newBudget : Number(t.bank);
-    const squad = t.slots.reduce((sum, s) => sum + Number(s.player.price ?? 0), 0);
+    const squad = t.slots.reduce((sum, s) => sum + (players?.rules.get(s.playerId)?.price ?? 0), 0);
     const latest = t.rounds?.[0];
     // The current Round's points and (provisional) rank, once a Turn of it is completed.
     const round = latest && latest.roundId === settings.currentRoundId ? latest : undefined;
@@ -73,10 +80,11 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
 userteamsRouter.get('/', async (req, res) => {
   const settings = await loadGameSettings();
   const { budget: newTeamBudget, roundsPlayed } = await lateJoin(settings);
-  const items = await summaries(req.user!.id, newTeamBudget);
+  const [items, totalTeams] = await Promise.all([summaries(req.user!.id, newTeamBudget), leagueTotal(settings.seasonCode, null)]);
   const round = settings.currentRound ? { number: settings.currentRound.number, name: settings.currentRound.name } : null;
   const list: UserteamList = {
     items,
+    totalTeams,
     maxTeams: MAX_TEAMS,
     newTeamBudget,
     roundsPlayed,
@@ -145,18 +153,20 @@ const baseDraft = (base: RoundBase | null, version: number): Draft | null =>
 
 /**
  * The builder's whole state for one of the user's teams (GET /:id, and the Save answer). Reads that don't depend on
- * each other run at the same time: each one may wait on a Redis or database round trip.
+ * each other run at the same time: each one may wait on a Redis or database round trip. Also opened by the season
+ * simulation's managers (src/sim/), so an open there costs what it costs in the app.
  */
-async function loadTeamState(userId: number, team: UserteamRow): Promise<UserteamState> {
+export async function loadTeamState(userId: number, team: UserteamRow): Promise<UserteamState> {
   const [setup, stored] = await Promise.all([teamSetup(team), getDraft(team.id)]);
   const key = windowKey(setup.settings);
   let draft = stored && stored.windowKey === key && stored.draft.baseVersion === team.version ? stored.draft : null;
   const [{ ctx, views }, list, joined, change, rounds] = await Promise.all([
     buildContext(team, setup, draft),
     summaries(userId, setup.budget),
-    team.joinedRoundId ? prisma.round.findUnique({ where: { id: team.joinedRoundId }, select: { number: true } }) : null,
-    creditsChange(team.id, setup),
-    playedRounds(team.id, team.seasonCode),
+    team.joinedRoundId ? roundInfo(team.joinedRoundId) : null,
+    // A team never saved has played no Round.
+    isSaved(team) ? creditsChange(team.id, setup) : null,
+    isSaved(team) ? playedRounds(team.id, team.seasonCode) : [],
   ]);
   let evaluation: Evaluation = evaluate(draft ?? setup.saved, ctx);
   // A stored draft that no longer passes (prices moved, a player deactivated) is dropped.
@@ -330,15 +340,7 @@ userteamsRouter.get('/:id/rounds/:number', async (req, res) => {
 userteamsRouter.put('/:id/draft', async (req, res) => {
   const team = await findOwnTeam(req.user!.id, teamId(req.params.id));
   const draft = parseOrThrow(draftSchema, req.body) as Draft;
-  const setup = await teamSetup(team);
-  const closed = closedFor(team, setup.status);
-  if (closed) throw new Conflict(closed);
-  if (draft.baseVersion !== team.version) throw new Conflict('Your team changed on another device.');
-  const { ctx, views } = await buildContext(team, setup, draft);
-  const evaluation = evaluate(draft, ctx);
-  if (evaluation.errors.length > 0) throw new RuleError(evaluation.errors);
-  await setDraft(team.id, { windowKey: windowKey(setup.settings), draft }, draftTtl(setup.settings.currentTurn?.lockAt));
-  res.json({ evaluation, players: views.filter((v) => draftPlayerIds(draft).includes(v.id)) });
+  res.json(await storeDraft(team, draft));
 });
 
 /** Discards the draft: "Reset substitutions" and "discard changes". */
@@ -348,7 +350,7 @@ userteamsRouter.delete('/:id/draft', async (req, res) => {
   res.status(204).end();
 });
 
-/** Saves a complete, valid team (save.ts checks it again and writes it in one transaction). */
+/** Saves a complete, valid team (save.ts checks it again and writes it in one statement). */
 userteamsRouter.post('/:id/save', async (req, res) => {
   const id = teamId(req.params.id);
   const draft = parseOrThrow(draftSchema, req.body) as Draft;

@@ -465,6 +465,20 @@ describe('randomFill', () => {
     expect(randomFill(emptyDraft(), ctx({ status: 'SUBS_OPEN' }), seq(1)).ok).toBe(false);
   });
 
+  it('always leaves enough for the rest: with the price of the cheapest squad it finds that squad', () => {
+    const cheapest = [3, 4, 5, 6, 13, 14, 15, 16, 23, 24, 32]; // 26 + 26 + 15 + 2 = 69
+    const ids = (d: Draft) => d.slots.map((s) => s.playerId!).sort((x, y) => x - y);
+    for (let seed = 1; seed <= 25; seed++) {
+      const d = ok(randomFill(emptyDraft(), ctx({ startBank: 69 }), seq(seed))).draft;
+      expect(ids(d)).toEqual(cheapest);
+      expect(randomFill(emptyDraft(), ctx({ startBank: 68.9 }), seq(seed))).toMatchObject({ ok: false, error: { code: 'BANK' } });
+    }
+    // One picked already, dearer than the cheapest guard he replaces (10 for 8): 2 credits more are needed.
+    const start = (startBank: number) => ok(applyBuy(emptyDraft(), 1, ctx({ startBank }))).draft;
+    expect(ids(ok(randomFill(start(71), ctx({ startBank: 71 }), seq(1))).draft)).toEqual([1, ...cheapest.slice(1)]);
+    expect(randomFill(start(70.9), ctx({ startBank: 70.9 }), seq(1)).ok).toBe(false);
+  });
+
   it('says so when the budget cannot fill the squad', () => {
     expect(randomFill(emptyDraft(), ctx({ startBank: 20 }), seq(1))).toMatchObject({ ok: false, error: { code: 'BANK' } });
   });

@@ -2,6 +2,17 @@
 export interface ConnectionConfig {
   connectionString: string;
   options?: string;
+  /** Connections this process may open at once. Left out: pg's own default, 10. */
+  max?: number;
+}
+
+/** DB_POOL_MAX, when set: a whole number from 1 to 200. */
+function poolSize(env: NodeJS.ProcessEnv): { max?: number } {
+  const raw = env['DB_POOL_MAX'];
+  if (!raw) return {};
+  const max = Number(raw);
+  if (!Number.isInteger(max) || max < 1 || max > 200) throw new Error('DB_POOL_MAX must be a whole number from 1 to 200.');
+  return { max };
 }
 
 /**
@@ -14,8 +25,8 @@ export interface ConnectionConfig {
  */
 export function connectionConfig(env: NodeJS.ProcessEnv = process.env): ConnectionConfig {
   const pooled = env['DATABASE_URL_POOLED'];
-  if (pooled) return { connectionString: pooled };
+  if (pooled) return { connectionString: pooled, ...poolSize(env) };
   const direct = env['DATABASE_URL'];
   if (!direct) throw new Error('DATABASE_URL is not set. Copy .env.example to .env and fill it in.');
-  return { connectionString: direct, options: '-c TimeZone=UTC' };
+  return { connectionString: direct, options: '-c TimeZone=UTC', ...poolSize(env) };
 }

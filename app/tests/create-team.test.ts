@@ -21,7 +21,7 @@ beforeEach(() => {
 const list = (items: unknown[]) => ({
   items,
   maxTeams: 2,
-  newTeamBudget: 101.2,
+  totalTeams: 155618, newTeamBudget: 101.2,
   roundsPlayed: 4, // the server's count; Round numbers can have gaps
   joiningRound: { number: 7, name: 'Round 5' },
   budget: 100,

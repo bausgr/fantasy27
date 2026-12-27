@@ -508,24 +508,29 @@ export function randomFill(draft: Draft, ctx: TeamContext, random: () => number 
   const slots = draft.slots.map((s) => ({ ...s }));
   const empty = slots.filter((s) => s.playerId === null).sort((x, y) => ROLE_ORDER[x.role] - ROLE_ORDER[y.role] || x.slot - y.slot);
 
+  // Per position, cheapest first: the reserve below only has to look at the front of a list.
+  const byPrice = new Map(
+    (['G', 'F', 'C', 'HC'] as const).map((pos) => [pos, market.filter((p) => p.position === pos).map((p) => ({ id: p.id, price: tenths(p.price!) })).sort((x, y) => x.price - y.price)]),
+  );
   /** The cheapest way to fill these slots with players not yet taken (club limit ignored: a lower bound). */
-  const reserve = (rest: Slot[], skip: number) => {
+  const reserve = (need: ReadonlyMap<Position, number>, skip: number) => {
     let sum = 0;
-    for (const pos of ['G', 'F', 'C', 'HC'] as const) {
-      const n = rest.filter((s) => s.position === pos).length;
-      if (n === 0) continue;
-      const prices = market
-        .filter((p) => p.position === pos && !taken.has(p.id) && p.id !== skip)
-        .map((p) => tenths(p.price!))
-        .sort((x, y) => x - y);
-      if (prices.length < n) return Infinity;
-      sum += prices.slice(0, n).reduce((a, b) => a + b, 0);
+    for (const [pos, n] of need) {
+      let left = n;
+      for (const p of byPrice.get(pos)!) {
+        if (left === 0) break;
+        if (p.id === skip || taken.has(p.id)) continue;
+        sum += p.price;
+        left -= 1;
+      }
+      if (left > 0) return Infinity;
     }
     return sum;
   };
 
   for (const [i, slot] of empty.entries()) {
-    const rest = empty.slice(i + 1);
+    const rest = new Map<Position, number>();
+    for (const s of empty.slice(i + 1)) rest.set(s.position, (rest.get(s.position) ?? 0) + 1);
     const options = market.filter(
       (p) =>
         p.position === slot.position &&

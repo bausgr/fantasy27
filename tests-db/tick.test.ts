@@ -25,9 +25,11 @@ const runInjuries = vi.fn(async () => ({ rows: 1, changed: 0 }) as never);
 const api = {} as EuroleagueApi;
 const tick = () => runTick(prisma, api, () => new Date(), { runInjuries });
 
+const failFunction = () => c.query(`CREATE FUNCTION test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test failure'; END $$`);
+
 /** Makes the statement that moves this game_settings column fail. */
 async function failOn(column: 'injury_last_run_at' | 'last_live_poll_at') {
-  await c.query(`CREATE FUNCTION test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test failure'; END $$`);
+  await failFunction();
   await c.query(`CREATE TRIGGER test_fail BEFORE UPDATE OF ${column} ON game_settings FOR EACH ROW EXECUTE FUNCTION test_fail()`);
 }
 
@@ -85,9 +87,30 @@ describe('one failing claim in a tick', () => {
     const turn = await game(-0.01);
     await failOn('last_live_poll_at');
     const result = await tick();
-    expect(result.locked).toEqual({ turnId: turn, snapshots: 1 });
+    expect(result).toMatchObject({ locked: turn, lineups: 1 });
     expect(result.errors).toEqual([expect.stringMatching(/^live: /)]);
     expect(await one(c, 'SELECT status::text FROM game_settings')).toEqual({ status: 'GAME_LOCKED' });
     expect(await rows(c, 'SELECT * FROM userteam_turns WHERE turn_id = $1', [turn])).toHaveLength(1);
+  });
+});
+
+describe('a lock whose lineups fail', () => {
+  it('stays closed, and the next tick stores them', async () => {
+    const turn = await game(-0.01);
+    await failFunction();
+    await c.query('CREATE TRIGGER test_fail BEFORE INSERT ON userteam_turns FOR EACH ROW EXECUTE FUNCTION test_fail()');
+    const first = await tick();
+    expect(first.locked).toBe(turn);
+    expect(first.lineups).toBeUndefined();
+    expect(first.errors).toEqual([expect.stringMatching(/^lineups: /)]);
+    const state = () => one(c, 'SELECT s.status::text, t.status::text AS turn, t.lineups_at IS NOT NULL AS stored FROM game_settings s JOIN turns t ON t.id = s.current_turn_id');
+    expect(await state()).toEqual({ status: 'GAME_LOCKED', turn: 'LOCKED', stored: false });
+
+    await c.query('DROP FUNCTION test_fail() CASCADE');
+    const second = await tick();
+    expect(second).toMatchObject({ lineups: 1, errors: [] });
+    expect(second.locked).toBeUndefined();
+    expect(await state()).toEqual({ status: 'GAME_LOCKED', turn: 'LOCKED', stored: true });
+    expect((await tick()).lineups).toBeUndefined();
   });
 });

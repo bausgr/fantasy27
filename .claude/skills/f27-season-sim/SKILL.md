@@ -69,6 +69,32 @@ then Run simulation, Continue, End simulation. On the command line: `npm run sim
 - Starting again from Round 1 over a paused run is its own choice (`--restart`, or the panel's red button).
 - Don't run the schedule sync or build Rounds while a run is paused: both would undo its moved times.
 
+### More users, to see how the app copes
+
+Chris gives a number each Round. While the run waits in Trades open, the panel's **New users** field (1 to 100,000) goes
+with Continue, which adds them first, or with **Only add users**: random users at `@load.example.com`, 1 or 2 teams each,
+written 500 users at a time. They play from that Round with the late-join budget and pick their 11 on that Continue. Back up
+before the first addition. Their emails and the password they share (one per addition) are in `f27-load-users.txt` in the OS
+temp folder (never print it). They stay for later runs, with the teams they have.
+
+The panel's **Time per step** table lists every step of the run: Lock and Evaluation are the app's own work, Teams' moves
+the simulation's decisions with the app's saves one after another (also shown per team), Checks the simulation's recount.
+Compare steps of the same kind. **Redis** counts the commands the whole server sent during the step, and those not
+answered within 2 seconds or failed: the app goes on without Redis then (waits of just over 2 seconds, and an unsaved
+change may not be kept). A dash means no Redis is set, or a step from before 2026-12-27.
+
+**Time for teams** (next to Continue, in the open modes; 1 to 30 minutes, 3 at first): the simulated teams decide first,
+then the period starts and each opens its team, stores its changes and saves at a time of its own, half of them in the last
+quarter. Chris can save his own teams meanwhile. When the time is up every simulated team must be complete, then all are
+locked; if the app can't keep up the lock waits, and the table says how long. An error "not locked" means some team could
+not be saved twice: Continue tries those again, no other team moves twice.
+
+**Teams saving at once** (the choice "At the same moment") makes that many teams save at the same moment, as managers do
+just before a lock: every team decides first, then the saves run in bursts of that size. Its Saves column shows the typical
+and slowest wait for one save and how many failed; a failed one is tried once more, alone. **Failed again** should be 0: those
+teams keep their old lineup, or have none if they are new. The error is in the report's warnings. The bursts call the save
+code inside the server, so sign-in, limits and the network are not part of the times.
+
 ## Reading the report
 
 One line per Round: Turns completed, teams saved, trades, swaps, refused moves (the rules said no to a manager's

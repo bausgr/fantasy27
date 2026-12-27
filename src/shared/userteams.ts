@@ -125,6 +125,8 @@ export interface UserteamSummary {
 
 export interface UserteamList {
   items: UserteamSummary[];
+  /** All teams of the season, as the Rankings page counts them: the Global rank is shown out of these. */
+  totalTeams: number;
   maxTeams: number;
   /** A new team's budget: the start budget plus the late-join credits. */
   newTeamBudget: number;

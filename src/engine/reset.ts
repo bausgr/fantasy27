@@ -64,7 +64,7 @@ export async function resetSeason(db: Db, options: { teams: TeamsMode }): Promis
         UPDATE turn_games SET final_at = NULL, stats_final_at = NULL
          WHERE turn_id IN (SELECT t.id FROM turns t JOIN rounds r ON r.id = t.round_id WHERE r.competition = ${DEFAULT_COMPETITION} AND r.season_code = ${season})`;
       await tx.$executeRaw`
-        UPDATE turns SET status = 'UPCOMING', completed_at = NULL
+        UPDATE turns SET status = 'UPCOMING', completed_at = NULL, lineups_at = NULL
          WHERE round_id IN (SELECT id FROM rounds WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season})`;
       await tx.$executeRaw`UPDATE rounds SET status = 'UPCOMING', completed_at = NULL WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season}`;
       const pricesReset = await tx.$executeRaw`

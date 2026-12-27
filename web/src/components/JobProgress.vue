@@ -16,6 +16,19 @@ let stopped = false;
 
 const done = computed(() => job.value?.status === 'SUCCEEDED' || job.value?.status === 'FAILED');
 
+// The running time counts on by itself every second, also while the server is too busy to answer.
+const now = ref(Date.now());
+const clock = setInterval(() => (now.value = Date.now()), 1000);
+const runningTime = computed(() => {
+  if (!job.value?.startedAt) return null;
+  const end = job.value.finishedAt ? Date.parse(job.value.finishedAt) : now.value;
+  const total = Math.max(0, Math.floor((end - Date.parse(job.value.startedAt)) / 1000));
+  const two = (n: number) => String(n).padStart(2, '0');
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(total % 60)}` : `${minutes}:${two(total % 60)}`;
+});
+
 async function poll(id: number) {
   try {
     job.value = await api<Job>(`/api/jobs/${id}`);
@@ -40,6 +53,7 @@ watch(
 onBeforeUnmount(() => {
   stopped = true;
   clearTimeout(timer);
+  clearInterval(clock);
 });
 </script>
 
@@ -47,7 +61,12 @@ onBeforeUnmount(() => {
   <div v-if="jobId !== null" class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <p class="font-medium text-slate-900">{{ label }}</p>
-      <ToneBadge v-if="job" :tone="JOB_STATUS_TONE[job.status]" :label="JOB_STATUS_LABEL[job.status]" />
+      <div v-if="job" class="flex items-center gap-3">
+        <p class="text-slate-700 tabular-nums">
+          <span class="font-semibold text-slate-900">{{ job.progress }}%</span><template v-if="runningTime"> · {{ runningTime }}{{ done ? '' : ' so far' }}</template>
+        </p>
+        <ToneBadge :tone="JOB_STATUS_TONE[job.status]" :label="JOB_STATUS_LABEL[job.status]" />
+      </div>
     </div>
     <div
       class="mt-2 h-2 rounded-full bg-slate-200"

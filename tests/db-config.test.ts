@@ -15,6 +15,13 @@ describe('connectionConfig', () => {
     });
   });
 
+  it('takes the number of connections from DB_POOL_MAX, else leaves pg\'s default', () => {
+    expect(connectionConfig({ DATABASE_URL: 'postgresql://direct', DB_POOL_MAX: '30' })).toMatchObject({ max: 30 });
+    expect(connectionConfig({ DATABASE_URL: 'postgresql://direct', DATABASE_URL_POOLED: 'postgresql://pooled', DB_POOL_MAX: '5' })).toEqual({ connectionString: 'postgresql://pooled', max: 5 });
+    expect(connectionConfig({ DATABASE_URL: 'postgresql://direct', DB_POOL_MAX: '' })).not.toHaveProperty('max');
+    for (const bad of ['0', '201', '2.5', 'many']) expect(() => connectionConfig({ DATABASE_URL: 'postgresql://direct', DB_POOL_MAX: bad })).toThrow(/DB_POOL_MAX/);
+  });
+
   it('fails clearly without a URL', () => {
     expect(() => connectionConfig({})).toThrow(/DATABASE_URL is not set/);
   });
