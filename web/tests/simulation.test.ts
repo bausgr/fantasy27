@@ -99,7 +99,7 @@ describe('Season simulation', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: 'Run simulation' }) as HTMLButtonElement).disabled).toBe(true));
   });
 
-  it('sends the teams the admin plays: all ticked at first, one unticked here', async () => {
+  it('leaves only Bausada1 to its owner, without asking', async () => {
     page();
     let body: unknown;
     server.use(
@@ -111,11 +111,8 @@ describe('Season simulation', () => {
     );
     const user = userEvent.setup();
     await renderApp('/simulation');
-    const group = await screen.findByRole('group', { name: 'Teams I play myself' });
-    const boxes = within(group).getAllByRole('checkbox') as HTMLInputElement[];
-    expect(boxes.map((b) => b.checked)).toEqual([true, true]);
-    await user.click(within(group).getByRole('checkbox', { name: 'Iron Owls' }));
-    await user.click(screen.getByRole('button', { name: 'Run simulation' }));
+    await user.click(await screen.findByRole('button', { name: 'Run simulation' }));
+    expect(screen.queryByText('Teams I play myself')).toBeNull();
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/You play Bausada1 yourself/)).toBeTruthy();
     await user.click(within(dialog).getByRole('button', { name: 'Run simulation' }));
@@ -213,7 +210,7 @@ describe('Season simulation', () => {
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText(/stops at every game mode until you continue/)).toBeTruthy();
       await user.click(within(dialog).getByRole('button', { name: 'Run simulation' }));
-      await waitFor(() => expect(body).toEqual({ manualTeamIds: [3, 4], pauses: true, restart: false }));
+      await waitFor(() => expect(body).toEqual({ manualTeamIds: [3], pauses: true, restart: false }));
     });
 
     it('shows where it waits, and Continue starts the next step', async () => {
