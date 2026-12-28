@@ -6,7 +6,7 @@ import AvailabilityBar from '~/components/AvailabilityBar.vue';
 import ClubJersey from '~/components/team/ClubJersey.vue';
 import HotBadge from '~/components/team/HotBadge.vue';
 import InjuryBadge from '~/components/team/InjuryBadge.vue';
-import { displayName, matchupLabel, shortName } from '~/utils/team';
+import { displayName, fullName, matchupLabel, shortName } from '~/utils/team';
 
 const props = defineProps<{ market: Market | null; error: string; inTeam: ReadonlySet<number>; canTrade: boolean; closedText: string; /** Credits left. */ bank: number }>();
 const emit = defineEmits<{ buy: [player: MarketPlayer]; sell: [player: TeamPlayerView]; open: [player: TeamPlayerView] }>();
@@ -125,7 +125,7 @@ defineExpose({ focusSearch });
           <span class="sr-only">{{ 'Open player card: ' }}</span>
           <ClubJersey :team-code="p.teamCode" :tag="p.teamTag" :number="p.jerseyNumber" :coach="p.position === 'HC'" size="md" />
           <span class="min-w-0 flex-1">
-            <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate text-sm font-normal uppercase"><span class="font-bold">{{ displayName(p.surname) }}</span> {{ displayName(p.firstName) }}</span><HotBadge v-if="p.hot" small /><InjuryBadge v-if="isHurt(p)" class="ml-auto shrink-0" :status="p.availabilityStatus" :label="p.availability" :note="p.availabilityNote" /></span>
+            <span class="flex items-center gap-1.5 font-semibold min-w-0"><span class="text-(--orange) display font-bold">{{ p.position }}</span> <span class="truncate text-sm font-normal uppercase"><span class="font-bold">{{ displayName(p.surname) }}</span> {{ displayName(p.firstName) }}</span><HotBadge v-if="p.hot" small :name="fullName(p)" :hurt="isHurt(p)" /><InjuryBadge v-if="isHurt(p)" class="ml-auto shrink-0" :status="p.availabilityStatus" :label="p.availability" :note="p.availabilityNote" /></span>
             <!-- A head coach is always available. Not Ready: the injury badge already says it. -->
             <AvailabilityBar line stretch :aria-hidden="isHurt(p) || undefined" :status="p.position === 'HC' ? 'READY' : p.availabilityStatus" :label="p.position === 'HC' ? 'Ready' : p.availability" />
             <span class="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-(--muted)">

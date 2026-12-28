@@ -918,7 +918,7 @@ describe('team builder, Phase 6', () => {
     show({ ...team, players: team.players.map((p) => (p.id === hot.id ? hot : p)) });
 
     const token = await courtToken(hot.id);
-    expect(within(token as HTMLElement).getByTitle('Hot: beat his price 3 Rounds in a row')).toBeTruthy();
+    expect(within(token as HTMLElement).getByText(/ is on fire right now!$/)).toBeTruthy();
     // His club (PAN) plays away at OLY in Turn 1 (the market's fixtures).
     expect(hot.teamCode).toBe('PAN');
     expect(await within(token as HTMLElement).findByText('away at')).toBeTruthy();

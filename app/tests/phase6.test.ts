@@ -277,7 +277,7 @@ describe('another team, read-only', () => {
     expect(points).toEqual(['Round points: 30.0FPT', 'Round points: 0FPT', 'Round points: 8.0FPT', 'Round points: 10.0FPT', 'Round points: 2.0FPT']);
     const milutinov = screen.getByRole('button', { name: 'Open Test Milutinov player card' }).closest('[data-slot]')!;
     expect(milutinov.textContent).toContain('10.0');
-    expect(screen.getByRole('button', { name: 'Open Test Walkup player card' }).closest('[data-slot]')!.querySelector('[title^="Hot"]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Test Walkup player card' }).closest('[data-slot]')!.textContent).toContain('Test Walkup is on fire right now!');
     expect(screen.getByLabelText('Captain')).toBeTruthy();
     // Only the player whose game is on has the dot.
     expect(screen.getAllByTestId('playing-now').map((d) => d.closest('[data-slot]')!.getAttribute('data-slot'))).toEqual(['1']);
