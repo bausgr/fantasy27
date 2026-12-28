@@ -544,6 +544,10 @@ describe('season stats store', () => {
 });
 
 describe('Stats page', () => {
+  beforeEach(() => {
+    server.use(http.get(url('/api/public/game-state'), () => HttpResponse.json({ status: 'TRADES_OPEN', round: { number: 3, name: 'Round 3', turnCount: 2 } })));
+  });
+
   it('lists players by FPT, sorts, filters by role and search, and opens the player card', async () => {
     serveStats();
     let cards = 0;
@@ -559,7 +563,7 @@ describe('Stats page', () => {
     // The name only (the photo fallback shows the position, hidden from screen readers).
     const names = () => within(table).getAllByRole('rowheader').map((th) => th.querySelector('.font-semibold')?.textContent);
     expect(names().slice(0, 3)).toEqual(['A. Coach', 'D. Šarić', 'A. Diallo']); // 15, 15, 14.3
-    expect(screen.getByRole('heading', { level: 1, name: 'Stats' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Statistics Centre' })).toBeTruthy();
     expect(screen.getByText('8 players')).toBeTruthy(); // active and priced, the coach too
 
     await user.click(within(table).getByRole('button', { name: /^PTS/ }));
@@ -649,6 +653,64 @@ describe('Stats page', () => {
     server.use(http.get(url('/api/public/stats/season'), () => HttpResponse.json({ error: 'Too many requests.' }, { status: 429 })));
     render(StatsPage, { global: { plugins: [createPinia()] } });
     expect((await screen.findByRole('alert')).textContent).toContain('Too many requests.');
+  });
+
+  it('shows the difficulty of the next Rounds per position', async () => {
+    serveStats();
+    route.hash = '#difficulty';
+    render(StatsPage, { global: { plugins: [createPinia()] } });
+    expect(await screen.findByRole('heading', { name: 'Fixture difficulty for guards' })).toBeTruthy();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Forwards' }));
+    const grid = screen.getByRole('table', { name: /allows per game to forwards/ });
+    const first = within(grid).getAllByRole('row')[1]!;
+    expect(within(first).getByRole('rowheader').textContent).toContain('Delta');
+    expect(first.textContent).toContain('@AAA');
+    expect(first.textContent).toContain('away, easy');
+    // The easiest runs, then the hardest (hardest first); with 4 clubs only one is left for the second list.
+    const runs = (name: string) => within(screen.getByRole('region', { name })).getAllByRole('listitem').map((li) => li.textContent);
+    expect(runs('Best upcoming games for forwards, Round 3')).toHaveLength(3);
+    expect(screen.getByText(/^Each cell is the opponent/).textContent).toMatch(/this season \(League Average: \d+\.\d\)\. More allowed/);
+    expect(runs('Toughest upcoming games for forwards, Round 3')).toEqual([expect.stringMatching(/^1CCC\s*Charlie.*allow 0\.0 FPT/)]);
+  });
+
+  it('shows the opponents without a difficulty before the first game', async () => {
+    serveStats(seasonAt([]));
+    route.hash = '#difficulty';
+    render(StatsPage, { global: { plugins: [createPinia()] } });
+    const grid = await screen.findByRole('table', { name: /allows per game to guards/ });
+    expect(within(grid).getByRole('columnheader', { name: 'R1' })).toBeTruthy();
+    expect(within(grid).getAllByRole('row')[1]!.textContent).toContain('BBB–, home, no games yet');
+    expect(grid.textContent).not.toMatch(/hard|easy|average,/);
+    expect(screen.queryByRole('heading', { name: /(Best|Toughest) upcoming games/ })).toBeNull();
+    expect(screen.queryByText(/league average/i)).toBeNull();
+  });
+
+  it('follows the game to the next Round without a reload', async () => {
+    let round = 2;
+    server.use(
+      http.get(url('/api/public/game-state'), () =>
+        HttpResponse.json({ status: 'TRADES_OPEN', statusChangedAt: null, round: { number: round, name: `Round ${round}`, turnCount: 1 }, turn: { number: 1, lockAt: null, confirmed: false }, liveGames: 0, firstGame: null, sponsor: null }),
+      ),
+      http.get(url('/api/public/stats/season'), () => HttpResponse.json(round === 2 ? seasonAt(['E_1', 'E_2']) : season(), { headers: { ETag: `"r${round}"` } })),
+    );
+    route.hash = '#difficulty';
+    render(StatsPage, { global: { plugins: [createPinia()] } });
+    expect(await screen.findByRole('columnheader', { name: 'R2' })).toBeTruthy();
+    // A change is only noticed against an earlier read: wait for the first one (one shared copy of the game state).
+    render(
+      defineComponent({
+        setup() {
+          const { state } = useGameState();
+          return () => h('i', { 'data-testid': 'game-round' }, String(state.value?.round?.number));
+        },
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId('game-round').textContent).toBe('2'));
+
+    round = 3;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(screen.queryByRole('columnheader', { name: 'R2' })).toBeNull());
+    expect(screen.getByRole('columnheader', { name: 'R3' })).toBeTruthy();
   });
 });
 
@@ -750,64 +812,12 @@ describe('Schedule page', () => {
     expect(within(screen.getByRole('list', { name: 'Alpha key players' })).getAllByText('avg FPT')).toHaveLength(3);
   });
 
-  it('shows the difficulty of the next Rounds per position', async () => {
+  it('opens the Statistics Centre for an old link to the difficulty', async () => {
     serveStats();
     server.use(http.get(url('/api/public/schedule'), () => HttpResponse.json(schedule())));
     route.hash = '#difficulty';
     render(SchedulePage, { global: { plugins: [createPinia()] } });
-    expect(await screen.findByRole('heading', { name: 'Fixture difficulty for guards' })).toBeTruthy();
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Forwards' }));
-    const grid = screen.getByRole('table', { name: /allows per game to forwards/ });
-    const first = within(grid).getAllByRole('row')[1]!;
-    expect(within(first).getByRole('rowheader').textContent).toContain('Delta');
-    expect(first.textContent).toContain('@AAA');
-    expect(first.textContent).toContain('away, easy');
-    // The easiest runs, then the hardest (hardest first); with 4 clubs only one is left for the second list.
-    const runs = (name: string) => within(screen.getByRole('region', { name })).getAllByRole('listitem').map((li) => li.textContent);
-    expect(runs('Easiest runs for forwards, Round 3')).toHaveLength(3);
-    expect(screen.getByText(/^Each cell is the opponent/).textContent).toMatch(/this season \(League Average: \d+\.\d\)\. More allowed/);
-    expect(runs('Hardest runs for forwards, Round 3')).toEqual([expect.stringMatching(/^1CCC\s*Charlie.*allow 0\.0 FPT/)]);
-  });
-
-  it('shows the opponents without a difficulty before the first game', async () => {
-    serveStats(seasonAt([]));
-    server.use(http.get(url('/api/public/schedule'), () => HttpResponse.json(schedule())));
-    route.hash = '#difficulty';
-    render(SchedulePage, { global: { plugins: [createPinia()] } });
-    const grid = await screen.findByRole('table', { name: /allows per game to guards/ });
-    expect(within(grid).getByRole('columnheader', { name: 'R1' })).toBeTruthy();
-    expect(within(grid).getAllByRole('row')[1]!.textContent).toContain('BBB–, home, no games yet');
-    expect(grid.textContent).not.toMatch(/hard|easy|average,/);
-    expect(screen.queryByRole('heading', { name: /(Easiest|Hardest) runs/ })).toBeNull();
-    expect(screen.queryByText(/league average/i)).toBeNull();
-  });
-
-  it('follows the game to the next Round without a reload', async () => {
-    let round = 2;
-    server.use(
-      http.get(url('/api/public/game-state'), () =>
-        HttpResponse.json({ status: 'TRADES_OPEN', statusChangedAt: null, round: { number: round, name: `Round ${round}`, turnCount: 1 }, turn: { number: 1, lockAt: null, confirmed: false }, liveGames: 0, firstGame: null, sponsor: null }),
-      ),
-      http.get(url('/api/public/stats/season'), () => HttpResponse.json(round === 2 ? seasonAt(['E_1', 'E_2']) : season(), { headers: { ETag: `"r${round}"` } })),
-      http.get(url('/api/public/schedule'), () => HttpResponse.json({ ...schedule(), currentRound: round })),
-    );
-    route.hash = '#difficulty';
-    render(SchedulePage, { global: { plugins: [createPinia()] } });
-    expect(await screen.findByRole('columnheader', { name: 'R2' })).toBeTruthy();
-    // A change is only noticed against an earlier read: wait for the first one (one shared copy of the game state).
-    render(
-      defineComponent({
-        setup() {
-          const { state } = useGameState();
-          return () => h('i', { 'data-testid': 'game-round' }, String(state.value?.round?.number));
-        },
-      }),
-    );
-    await waitFor(() => expect(screen.getByTestId('game-round').textContent).toBe('2'));
-
-    round = 3;
-    document.dispatchEvent(new Event('visibilitychange'));
-    await waitFor(() => expect(screen.queryByRole('columnheader', { name: 'R2' })).toBeNull());
-    expect(screen.getByRole('columnheader', { name: 'R3' })).toBeTruthy();
+    await waitFor(() => expect(navigate).toHaveBeenLastCalledWith({ path: '/stats', hash: '#difficulty' }, { replace: true }));
+    expect(screen.queryByRole('tab')).toBeNull();
   });
 });

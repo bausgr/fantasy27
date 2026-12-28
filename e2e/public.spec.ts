@@ -6,6 +6,7 @@ const PAGES = [
   ['/', 'home'],
   ['/stats', 'stats'],
   ['/lineups', 'lineups'],
+  ['/injuries', 'injuries'],
   ['/schedule', 'schedule'],
   ['/standings', 'standings'],
   ['/rankings', 'rankings'],

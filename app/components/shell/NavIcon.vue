@@ -8,6 +8,7 @@ const PATHS: Record<NavIcon | 'close' | 'signOut', string> = {
   home: 'M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z',
   stats: 'M5 20V11M11 20V5M17 20v-6M3 20h18',
   lineups: 'M4 4h7v16H4zM13 4h7v16h-7M7 8h1M7 12h1M16 8h1M16 12h1',
+  injuries: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
   news: 'M4 5h13v14H5a1 1 0 0 1-1-1zM17 9h3v9a1 1 0 0 1-2 0M7 9h7M7 13h7M7 16h4',
   schedule: 'M4 5h16v16H4zM4 10h16M9 3v4M15 3v4',
   standings: 'M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7',
