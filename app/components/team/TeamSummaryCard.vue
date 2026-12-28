@@ -3,6 +3,7 @@
 import { computed } from 'vue';
 import type { TeamOverview } from '@shared/userteams';
 import TeamCrest from '~/components/home/TeamCrest.vue';
+import RankChange from '~/components/team/RankChange.vue';
 import { useCountdown } from '~/composables/useCountdown';
 import type { GameState } from '~/types/api';
 import { formatRank, formatScore, isReadOnlyStatus, STATUS_LABEL, STATUS_TONE } from '~/utils/game';
@@ -44,6 +45,7 @@ const timeLeft = computed(() => (parts.value && parts.value.days >= 2 ? `${parts
         <dd class="num text-3xl sm:text-4xl leading-tight">
           <template v-if="overview.round?.rank != null">{{ formatRank(overview.round.rank) }}</template>
           <template v-else><span aria-hidden="true">–</span><span class="sr-only">{{ overview.round?.live ? 'after this Turn' : 'none yet' }}</span></template>
+          <RankChange class="justify-center" :rank="overview.round?.rank ?? null" :before="overview.round?.rankBefore" />
         </dd>
       </div>
       <div class="px-2 py-3 text-center min-w-0">

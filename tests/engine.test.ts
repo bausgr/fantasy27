@@ -68,7 +68,7 @@ describe('clearEngineCaches', () => {
       vi.resetModules();
     }
     expect(order.slice(0, 2)).toEqual(['settings: start', 'settings: end']);
-    expect(order.filter((o) => o.endsWith('end')).sort()).toEqual(['live: end', 'market: end', 'public: end', 'rank: end', 'settings: end']);
+    expect(order.filter((o) => o.endsWith('end')).sort()).toEqual(['live: end', 'market: end', 'public: end', 'rank-before: end', 'rank: end', 'settings: end']);
   });
 });
 

@@ -17,7 +17,7 @@ import { createTeamSchema, deleteTeamSchema, draftSchema, MAX_TEAMS, renameTeamS
 import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
 import { buildContext, creditsChange, findOwnTeam, lateJoin, isSaved, loadPlayers, playedRounds, roundInfo, seasonPlayers, squadPriceChange, teamSetup, type RoundBase, type UserteamRow } from './state.js';
 import { leagueTotal } from './leagues.js';
-import { LATEST_ROUND, latestWithLive, liveTurnTotals, loadOverview, roundWithLive, seasonWithLive } from './overview.js';
+import { globalRankBefore, LATEST_ROUND, latestWithLive, liveTurnTotals, loadOverview, roundWithLive, seasonWithLive } from './overview.js';
 import { createTeam, deactivateTeam, LOCKED, saveTeam, storeDraft } from './save.js';
 
 export const userteamsRouter = Router();
@@ -38,12 +38,12 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
     where: { ...ACTIVE_TEAM, userId, competition: DEFAULT_COMPETITION, seasonCode: settings.seasonCode },
     include: {
       slots: { select: { playerId: true } },
-      rounds: { ...LATEST_ROUND, take: 1 },
+      rounds: { ...LATEST_ROUND, take: 2 },
     },
     orderBy: { teamNumber: 'asc' },
   });
   // Live points exist only between a Turn's lock and its evaluation.
-  const [live, players] = await Promise.all([
+  const [live, players, before] = await Promise.all([
     isLockedStatus(effectiveStatus(settings))
       ? liveTurnTotals(
           teams.filter((t) => t.firstSavedAt !== null).map((t) => t.id),
@@ -51,8 +51,9 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
         )
       : new Map<number, number>(),
     teams.some((t) => t.slots.length > 0) ? seasonPlayers(settings.seasonCode) : null,
+    Promise.all(teams.map((t) => globalRankBefore(t, t.rounds ?? []))),
   ]);
-  return teams.map((t) => {
+  return teams.map((t, i) => {
     const bank = t.firstSavedAt === null && newBudget !== undefined ? newBudget : Number(t.bank);
     const squad = t.slots.reduce((sum, s) => sum + (players?.rules.get(s.playerId)?.price ?? 0), 0);
     const latest = t.rounds?.[0];
@@ -68,10 +69,11 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
       saved: t.firstSavedAt !== null,
       seasonScore: seasonWithLive(Number(t.seasonScore), live.get(t.id)),
       globalRank: t.globalRank,
+      globalRankBefore: before[i],
       // The stored Round score covers completed Turns; a live Turn adds its live points (as on the team page).
       roundScore: roundWithLive(round?.score === null || round?.score === undefined ? null : Number(round.score), live.get(t.id)),
       roundRank: round?.rank ?? null,
-      latestRound: latestWithLive(latest, live.get(t.id), settings),
+      latestRound: latestWithLive(t.rounds ?? [], live.get(t.id), settings),
     };
   });
 }

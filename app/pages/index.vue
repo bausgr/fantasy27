@@ -9,6 +9,7 @@ import GameChip from '~/components/home/GameChip.vue';
 import HeroScene from '~/components/home/HeroScene.vue';
 import LeadersTable from '~/components/home/LeadersTable.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
+import RankChange from '~/components/team/RankChange.vue';
 import { apiRequest } from '~/composables/useApi';
 import { useCountdown } from '~/composables/useCountdown';
 import { useGameMoved, useGameState } from '~/composables/useGameState';
@@ -132,19 +133,19 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
               :to="teamPath(t)"
               class="slab rounded-md team-box px-5 py-4 flex items-center justify-between gap-3"
             >
-              <span class="min-w-0">
+              <span class="min-w-0 flex-1">
                 <span class="block display font-bold text-2xl truncate">{{ t.name }}</span>
                 <span v-if="!t.saved" class="block text-sm text-(--muted)">Pick your players</span>
                 <span
                   v-else
-                  class="mt-2 gap-x-6 gap-y-2 text-xs uppercase tracking-wide text-(--muted)"
-                  :class="hasRoundRank(t) ? 'flex flex-wrap [&>span]:whitespace-nowrap' : 'grid grid-cols-[repeat(3,auto)] justify-start sm:gap-x-12'"
+                  class="mt-2 grid gap-x-4 gap-y-3 [&>span]:w-fit [&>span]:whitespace-nowrap text-xs uppercase tracking-wide text-(--muted)"
+                  :class="hasRoundRank(t) ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'"
                   data-testid="team-scores"
                 >
                   <span>{{ roundLabel(t) }}<span class="block num text-2xl text-(--orange)">{{ t.latestRound ? formatScore(t.latestRound.points) : '–' }}</span></span>
                   <span>Season total<span class="block num text-2xl text-(--text)">{{ formatScore(t.seasonScore) }}</span></span>
-                  <span>Global rank<span class="block num text-2xl text-(--text)">{{ t.globalRank === null ? '–' : formatRank(t.globalRank) }}<span v-if="t.globalRank !== null && userteams.list" class="text-sm text-(--muted)"> / {{ formatRank(userteams.list.totalTeams) }}</span></span></span>
-                  <span v-if="hasRoundRank(t)">{{ roundLabel(t) }} rank<span class="block num text-2xl text-(--text)">{{ formatRank(t.latestRound!.rank!) }}<span v-if="userteams.list" class="text-sm text-(--muted)"> / {{ formatRank(userteams.list.totalTeams) }}</span></span></span>
+                  <span class="text-right sm:min-w-[5.75rem]">Global rank<span class="block num text-2xl text-(--text)">{{ t.globalRank === null ? '–' : formatRank(t.globalRank) }}</span><RankChange class="justify-end" :rank="t.globalRank" :before="t.globalRankBefore" /></span>
+                  <span v-if="hasRoundRank(t)" class="text-right min-w-[5.75rem]">{{ roundLabel(t) }} rank<span class="block num text-2xl text-(--text)">{{ formatRank(t.latestRound!.rank!) }}</span><RankChange class="justify-end" :rank="t.latestRound!.rank" :before="t.latestRound!.rankBefore" /></span>
                 </span>
               </span>
               <span class="team-box-arrow num text-2xl text-(--orange)" aria-hidden="true">→</span>

@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Prisma } from '../src/generated/prisma/client.js';
 import { clearMemoryCache, kv } from '../src/lib/cache.js';
 import { emptyDraft, type Draft } from '../src/shared/team-rules.js';
-import { teamNameKey, type PlayerCard, type TeamOverview, type TeamRound } from '../src/shared/userteams.js';
+import { teamNameKey, type PlayerCard, type TeamOverview, type TeamRound, type UserteamList } from '../src/shared/userteams.js';
 import { stubFrontend } from './helpers.js';
 
 type Fn = ReturnType<typeof vi.fn>;
@@ -475,11 +475,14 @@ describe('GET /api/userteams/:id/overview', () => {
     savedTeam({ name: 'C', globalRank: 3, userId: OTHER.id, favouriteTeamCode: 'BBB' });
     savedTeam({ name: 'D', globalRank: 5, favouriteTeamCode: 'BBB' });
     savedTeam({ name: 'Gone', deactivatedAt: new Date() });
-    m('userteamRound').findFirst.mockResolvedValue({ roundId: 2, score: D(88.1), rank: 3, final: true, round: { number: 15 } });
+    m('userteamRound').findMany.mockResolvedValue([
+      { roundId: 2, score: D(88.1), rank: 3, final: true, round: { number: 15 } },
+      { roundId: 1, score: D(60), rank: 1200, final: true, round: { number: 14 } },
+    ]);
 
     expect(await overview(t.id)).toEqual({
       team: { id: t.id, name: 'Mine', saved: true, favouriteTeamTag: 'TVA', crestUrl: 'https://media-cdn.cortextech.io/AAA.png' },
-      round: { number: 15, points: 88.1, rank: 3, live: false, final: true },
+      round: { number: 15, points: 88.1, rank: 3, rankBefore: 1200, live: false, final: true },
       seasonScore: 312.4,
       leagues: [
         { kind: 'global', code: null, name: 'Global League', rank: 4, total: 5 },
@@ -487,12 +490,11 @@ describe('GET /api/userteams/:id/overview', () => {
         { kind: 'club', code: 'AAA', name: 'AAA Club', rank: 3, total: 3 },
       ],
     });
-    expect(m('userteamRound').findFirst.mock.calls[0]![0]).toMatchObject({ where: { userteamId: t.id, score: { not: null } }, orderBy: { round: { number: 'desc' } } });
+    expect(m('userteamRound').findMany.mock.calls[0]![0]).toMatchObject({ where: { userteamId: t.id, score: { not: null } }, orderBy: { round: { number: 'desc' } }, take: 2 });
   });
 
   it('has no Round, no ranks and no country league for a new team of a manager without a country', async () => {
     m('user').findUnique.mockResolvedValue({ ...ME, countryCode: null });
-    m('userteamRound').findFirst.mockResolvedValue(null);
     const body = await overview(newTeam().id);
     expect(body).toMatchObject({ team: { saved: false }, round: null, seasonScore: 0 });
     expect(body.leagues.map((l) => [l.kind, l.rank])).toEqual([['global', null], ['club', null]]);
@@ -1147,7 +1149,7 @@ describe('Phase 6: scores and ranks', () => {
     );
     const body = await json<{ items: Record<string, unknown>[] }>(await call('GET', '/api/userteams', undefined, 'me'));
     expect(body.items[0]).toMatchObject({ roundScore: null, roundRank: null, latestRound: { number: 15, points: 88.1, rank: 3, live: false, final: true } });
-    expect(m('userteam').findMany.mock.calls.at(-1)![0].include.rounds).toMatchObject({ where: { score: { not: null } }, orderBy: { round: { number: 'desc' } }, take: 1 });
+    expect(m('userteam').findMany.mock.calls.at(-1)![0].include.rounds).toMatchObject({ where: { score: { not: null } }, orderBy: { round: { number: 'desc' } }, take: 2 });
   });
 
   it('GET /:id/scores: completed Turn points per player, Round and season totals', async () => {
@@ -1349,15 +1351,37 @@ describe('Phase 6: scores and ranks', () => {
     expect(body.items[0]).toMatchObject({ seasonScore: 71.6, roundScore: 71.6, roundRank: 1, latestRound: { number: 16, points: 71.6, rank: null, live: true, final: false } });
   });
 
+  it('gives the ranks of the Round before, for the change shown with the ranks', async () => {
+    savedTeam({ seasonScore: D(312.4), globalRank: 7 });
+    const row = (roundId: number, number: number, score: number, rank: number) => ({ roundId, score: D(score), rank, final: true, round: { number } });
+    const first = async (rounds: unknown[]) => {
+      m('userteam').findMany.mockImplementationOnce(async () => [...teams.values()].map((t) => ({ ...t, slots: [], rounds })));
+      return (await json<UserteamList>(await call('GET', '/api/userteams', undefined, 'me'))).items[0]!;
+    };
+    // 312.4 less this Round's 88.1: the season total at the end of Round 15.
+    db.$queryRaw = vi.fn(async () => [{ total: 2250, rank: 1 }, { total: 2243, rank: 41 }]);
+    expect(await first([row(3, 16, 88.1, 3), row(2, 15, 60, 1200)])).toMatchObject({ globalRank: 7, globalRankBefore: 41, latestRound: { rank: 3, rankBefore: 1200 } });
+    // The same for every team until the ranks change: not asked again.
+    await first([row(3, 16, 88.1, 3), row(2, 15, 60, 1200)]);
+    expect(db.$queryRaw).toHaveBeenCalledTimes(1);
+
+    // Round 1, or no points in the Round just before: nothing to compare with.
+    for (const rounds of [[row(1, 1, 312.4, 3)], [row(3, 16, 88.1, 3), row(1, 14, 60, 1200)]]) {
+      const item = await first(rounds);
+      expect(item.globalRankBefore).toBeUndefined();
+      expect(item.latestRound!.rankBefore).toBeUndefined();
+    }
+  });
+
   it('GET /:id/overview adds the live Turn to the Round, without a rank, and to the season total', async () => {
     const t = savedTeam({ globalRank: 1, seasonScore: D(39.6) });
     liveTurnTwo();
     settings = settingsRow({ currentTurnId: 8, currentTurn: { id: 8, number: 2, lockAt: new Date(Date.now() - 60_000), roundId: 3 } });
-    m('userteamRound').findFirst.mockResolvedValue({ roundId: 3, score: D(39.6), rank: 9, final: false, round: { number: 16 } });
+    m('userteamRound').findMany.mockResolvedValue([{ roundId: 3, score: D(39.6), rank: 9, final: false, round: { number: 16 } }]);
     const round = async () => (await json<TeamOverview>(await call('GET', `/api/userteams/${t.id}/overview`, undefined, 'me'))).round;
     expect(await round()).toEqual({ number: 16, points: 71.6, rank: null, live: true, final: false });
     // In the Round's first Turn the stored row is the last Round's: its points don't count here.
-    m('userteamRound').findFirst.mockResolvedValue({ roundId: 2, score: D(88.1), rank: 3, final: true, round: { number: 15 } });
+    m('userteamRound').findMany.mockResolvedValue([{ roundId: 2, score: D(88.1), rank: 3, final: true, round: { number: 15 } }]);
     expect(await round()).toMatchObject({ number: 16, points: 32, live: true });
     expect((await json<TeamOverview>(await call('GET', `/api/userteams/${t.id}/overview`, undefined, 'me'))).seasonScore).toBe(71.6);
   });
