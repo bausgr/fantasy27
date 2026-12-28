@@ -1,6 +1,6 @@
 # Fantasy27 front end: dark mockups (plan and outcome)
 
-Approved plan from 2026-12-08, updated with what was built. Status: **Courtside chosen; Phase 1 of the Classic-mode plan built (2026-12-09), waiting for Chris's approval.** The overall plan is `Project_plan_by_claude_upd_09.12.26.md` in the project root.
+Approved plan from 2026-12-08, updated with what was built. Status: **Courtside chosen; Phase 1 of the Classic-mode plan built (2026-12-09), waiting for Chris's approval.** The overall plan is `docs/plans/Project_plan_by_claude_upd_09.12.26.md` (kept local).
 
 ## Team overview, approved by Chris 2026-12-24 and built
 

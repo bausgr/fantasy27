@@ -95,7 +95,7 @@ An address Brevo refuses is skipped for that Round, so it never holds up the use
 
 ## Background tasks
 
-One ticker runs all eight tasks (every 15 seconds; on Vercel one scheduled call of `GET /api/cron/tick` a minute). Details, switches, manual jobs and the go-live checklist: [docs/background-tasks.md](docs/background-tasks.md). Keep both lists the same.
+One ticker runs all eight tasks (every 15 seconds; on Vercel one scheduled call of `GET /api/cron/tick` a minute). Details, switches, manual jobs and the go-live checklist: `docs/background-tasks.md` (kept local, not on GitHub). Keep both lists the same.
 
 | # | Task | When |
 |---|---|---|
