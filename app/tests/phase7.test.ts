@@ -404,23 +404,28 @@ describe('player pop-up', () => {
     return userEvent.setup();
   }
 
-  it('stays closed until everything in it has loaded', async () => {
+  it('opens at once with what the page knows, and fills in his numbers when they arrive', async () => {
     let answer = () => {};
     const waiting = new Promise<void>((resolve) => (answer = resolve));
     server.use(http.get(url('/api/public/players/:code/card'), async () => {
       await waiting;
-      return HttpResponse.json(CARD);
+      return HttpResponse.json({ ...CARD, player: { ...VIEWED, jerseyNumber: '7' } });
     }));
     const { rerender } = render(PlayerCardDialog, { props: { player: null } });
     await rerender({ player: VIEWED });
-    expect(screen.getByText('Loading the player card…')).toBeTruthy();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const dialog = await screen.findByRole('dialog', { name: /Šarić/i });
+    expect(within(dialog).getByText('Credits').parentElement!.textContent).toContain('9.7');
+    expect(within(dialog).getByText('Popularity').parentElement!.textContent).toContain('–');
+    expect(within(dialog).getByRole('status').textContent).toBe('Loading his numbers…');
+    // His club's jersey, never a photo; the number comes with the card when the page didn't know it.
+    expect(dialog.querySelector('img')).toBeNull();
+    expect([...dialog.querySelectorAll('svg text')].map((t) => t.textContent)).toEqual(['AAA']);
 
     answer();
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByRole('table', { name: /Round by Round/ })).toBeTruthy();
+    expect(await within(dialog).findByRole('table', { name: /Round by Round/ })).toBeTruthy();
     expect(within(dialog).getByText('38%')).toBeTruthy();
-    expect(screen.queryByText('Loading the player card…')).toBeNull();
+    expect(within(dialog).getByRole('status').textContent).toBe('');
+    expect([...dialog.querySelectorAll('.pc-head svg text')].map((t) => t.textContent)).toEqual(['AAA', '7']);
   });
 
   it('shows the numbers, next games, averages and every Round with its price', async () => {
@@ -563,7 +568,7 @@ describe('Stats page', () => {
     // The name only (the photo fallback shows the position, hidden from screen readers).
     const names = () => within(table).getAllByRole('rowheader').map((th) => th.querySelector('.font-semibold')?.textContent);
     expect(names().slice(0, 3)).toEqual(['A. Coach', 'D. Šarić', 'A. Diallo']); // 15, 15, 14.3
-    expect(screen.getByRole('heading', { level: 1, name: 'Statistics Centre' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Stats centre' })).toBeTruthy();
     expect(screen.getByText('8 players')).toBeTruthy(); // active and priced, the coach too
 
     await user.click(within(table).getByRole('button', { name: /^PTS/ }));
@@ -812,7 +817,7 @@ describe('Schedule page', () => {
     expect(within(screen.getByRole('list', { name: 'Alpha key players' })).getAllByText('avg FPT')).toHaveLength(3);
   });
 
-  it('opens the Statistics Centre for an old link to the difficulty', async () => {
+  it('opens the Stats centre for an old link to the difficulty', async () => {
     serveStats();
     server.use(http.get(url('/api/public/schedule'), () => HttpResponse.json(schedule())));
     route.hash = '#difficulty';

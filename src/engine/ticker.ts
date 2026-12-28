@@ -6,7 +6,8 @@ import { createEuroleagueApi, EUROLEAGUE_BASE_URL, type EuroleagueApi } from '..
 import { createHttpClient } from '../euroleague/http.js';
 import { loadConfig } from '../config.js';
 import { cleanupIfDue, describeCleanup } from './cleanup.js';
-import { describeTick, runTick } from './tick.js';
+import { tryRefreshPopularity } from '../game/popularity.js';
+import { describeTick, runTick, type TickResult } from './tick.js';
 
 export const TICK_INTERVAL_MS = 15_000;
 
@@ -22,12 +23,18 @@ export function tickerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.ENGINE_TICKER !== 'off' && !env.VERCEL && !env.VITEST && env.NODE_ENV !== 'test';
 }
 
-/** One tick from the ticker, logged only when it did something; then the hourly clean-up when it is due. */
+/** One tick from the ticker, logged only when it did something; then the hourly tasks that are due. */
 export async function tickOnce(): Promise<void> {
   const result = await runTick(prisma, engineApi());
   const line = describeTick(result);
   if (line) console.log(line);
+  await hourlyAfterTick(result);
+}
+
+/** What a tick does besides the Turn engine: the clean-up, and the players' popularity (at once after a lock). */
+export async function hourlyAfterTick(result: TickResult): Promise<void> {
   await cleanupAfterTick();
+  await tryRefreshPopularity(prisma, { force: result.lineups !== undefined });
 }
 
 /** The hourly clean-up (cleanup.ts) after a tick; a failure is logged and never fails the tick. */

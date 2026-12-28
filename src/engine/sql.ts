@@ -54,5 +54,5 @@ export async function completeTurn(db: Db, turnId: number): Promise<CompletionRe
  */
 export async function clearEngineCaches(): Promise<void> {
   await invalidate('settings:');
-  await Promise.all(['public:', 'market:', 'rank:', 'live:'].map((prefix) => invalidate(prefix)));
+  await Promise.all(['public:', 'market:', 'rank:', 'rank-before:', 'live:'].map((prefix) => invalidate(prefix)));
 }

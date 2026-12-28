@@ -37,8 +37,9 @@ const data = ref<SimulationState | null>(null);
 const loadError = ref<string | null>(null);
 const runningJobId = ref<number | null>(null);
 const confirmOpen = ref(false);
-/** Own teams the simulation leaves alone: all of them until the admin unticks one. */
-const manualIds = ref<number[]>([]);
+/** The one team Chris plays by hand in every run; the simulation plays all their other teams. */
+const OWN_TEAM = 'Bausada1';
+const ownTeams = computed(() => (data.value?.myTeams ?? []).filter((t) => t.name === OWN_TEAM));
 /** Stop at every game mode: off unless the admin wants to play along. */
 const pauses = ref(false);
 const endOpen = ref(false);
@@ -59,7 +60,6 @@ async function load() {
   try {
     const first = data.value === null;
     data.value = await api<SimulationState>('/api/simulation');
-    if (first) manualIds.value = data.value.myTeams.map((t) => t.id);
     if (first && data.value.paused) minutes.value = data.value.paused.minutes;
     loadError.value = null;
     const last = data.value.lastJob;
@@ -164,14 +164,12 @@ const pausedText = computed(() => {
 const busy = computed(() => running.value || start.saving.value || proceed.saving.value || end.saving.value || adding.saving.value);
 const runLabel = computed(() => (paused.value ? 'Start again from Round 1' : 'Run simulation'));
 
-const manualNames = computed(() => (data.value?.myTeams ?? []).filter((t) => manualIds.value.includes(t.id)).map((t) => t.name));
-
 const confirmText = computed(
   () =>
     (paused.value ? `This throws away the simulation paused at ${pausedAt.value}. ` : '') +
     `This resets the season to Round 1, empties every team (${data.value?.state.teams ?? 0} now), and ` +
     (pauses.value ? 'stops at every game mode until you continue. ' : 'plays every Turn up to where the real game stands. ') +
-    (manualNames.value.length ? `You play ${manualNames.value.join(' and ')} yourself: emptied too, then left alone. ` : '') +
+    (ownTeams.value.length ? `You play ${OWN_TEAM} yourself: emptied too, then left alone. ` : '') +
     "It takes a few minutes and takes no backup: to keep today's data, back it up first.",
 );
 const endText = computed(
@@ -186,7 +184,7 @@ function askRun() {
   confirmOpen.value = true;
 }
 async function confirmRun() {
-  const result = await start.run(() => api<Job>('/api/simulation/run', { method: 'POST', body: { manualTeamIds: manualIds.value, pauses: pauses.value, restart: paused.value !== null } }));
+  const result = await start.run(() => api<Job>('/api/simulation/run', { method: 'POST', body: { manualTeamIds: ownTeams.value.map((t) => t.id), pauses: pauses.value, restart: paused.value !== null } }));
   if (!result.ok) return;
   confirmOpen.value = false;
   runningJobId.value = result.value.id;
@@ -316,13 +314,6 @@ async function finished() {
             </div>
           </form>
         </div>
-        <fieldset v-if="data.myTeams.length" class="mt-4" :disabled="running" aria-describedby="sim-mine-hint">
-          <legend class="text-sm font-medium text-slate-900">Teams I play myself</legend>
-          <p id="sim-mine-hint" class="mt-1 text-sm text-slate-600">The reset empties them too; after that the simulation never touches them.</p>
-          <label v-for="t in data.myTeams" :key="t.id" class="mt-2 flex items-center gap-2 text-sm text-slate-900">
-            <input v-model="manualIds" type="checkbox" :value="t.id" class="h-4 w-4 rounded border-slate-400 accent-brand-700" /> {{ t.name }}
-          </label>
-        </fieldset>
         <label class="mt-4 flex items-start gap-2 text-sm text-slate-900">
           <input v-model="pauses" type="checkbox" :disabled="running" class="mt-0.5 h-4 w-4 rounded border-slate-400 accent-brand-700" />
           Stop at every game mode, so I can play along

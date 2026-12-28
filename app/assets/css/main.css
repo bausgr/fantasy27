@@ -58,9 +58,9 @@ body {
 /* Home's team boxes: dark on light while pointed at or focused. The variables carry the colours to everything inside;
    the darker blue keeps its contrast on the light box, the focus ring stays bright on the court. Touch screens have no hover. */
 .team-box { transition: background-color 150ms ease-out, border-color 150ms ease-out; }
-.team-box:focus-visible { --text: var(--ink); --muted: var(--muted-on-light); --orange: #006787; background: #e3e8eb; border-color: #e3e8eb; color: var(--ink); outline-color: #4cc9f0; }
+.team-box:focus-visible { --text: var(--ink); --muted: var(--muted-on-light); --orange: #006787; --good: #1b6b33; --bad: #b3261e; background: #e3e8eb; border-color: #e3e8eb; color: var(--ink); outline-color: #4cc9f0; }
 @media (hover: hover) {
-  .team-box:hover { --text: var(--ink); --muted: var(--muted-on-light); --orange: #006787; background: #e3e8eb; border-color: #e3e8eb; color: var(--ink); }
+  .team-box:hover { --text: var(--ink); --muted: var(--muted-on-light); --orange: #006787; --good: #1b6b33; --bad: #b3261e; background: #e3e8eb; border-color: #e3e8eb; color: var(--ink); }
 }
 
 /* Parquet court. */
@@ -289,9 +289,12 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 /* A small × in a 24px button, so it stays easy to hit (WCAG 2.5.8). */
 .sell-x-mark { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
 .sell-x:hover .sell-x-mark { background: #c9eefa; }
-.hot { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; color: orangered; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.6)); }
-/* Orange-red on --ink: about 5.4:1. On the light court it is lower: the soft shadow helps, and the pop-up says it in words. */
-.hot.sm { width: 18px; height: 18px; filter: none; }
+/* On the court a soft shadow lifts the flame off the wood; the pop-up says it in words. */
+.hot { display: inline-grid; place-items: center; width: 17px; height: 17px; flex: none; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.6)); }
+.hot.sm { filter: none; }
+.hot svg { display: block; width: 100%; height: 100%; }
+.hot-flame { fill: #ff5a1f; }
+.hot-core { fill: #ffd24a; }
 .venue { display: inline-flex; align-items: center; gap: 0.2rem; }
 /* The player's own teams: a blue-grey lighter than the other rows, with lighter muted text to match. */
 .rank-me { --muted: #ccd3d8; background: #2c4450; box-shadow: inset 3px 0 0 var(--orange); }
@@ -332,7 +335,10 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 .pc-tab { flex: 1; min-height: 48px; font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; color: var(--muted); box-shadow: inset 0 -1px 0 var(--line); cursor: pointer; }
 .pc-tab[aria-selected='true'] { color: var(--text); box-shadow: inset 0 -3px 0 var(--orange); }
 .pc-tab:focus-visible, .pc-scroll:focus-visible { outline-offset: -3px; }
+.pc-body { width: 680px; max-width: 100%; }
 .pc-panel { background: var(--ink); overflow-y: auto; min-height: 0; }
+/* As tall as the screen allows while his numbers load: a full card has that height too, so nothing jumps. */
+.pc-panel.pc-loading { flex-basis: 100dvh; }
 .pc-act { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 84px; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
 .pc-act-icon { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; }
 /* A light plate, so dark crests (ASVEL) stay visible. */

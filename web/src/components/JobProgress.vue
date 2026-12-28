@@ -16,6 +16,12 @@ let stopped = false;
 
 const done = computed(() => job.value?.status === 'SUCCEEDED' || job.value?.status === 'FAILED');
 
+/** A finished job whose last text still says what it was doing ("Fetching…") shows none: the label says Done. A closing text stays. */
+const message = computed(() => {
+  const text = job.value?.message;
+  return job.value?.status === 'SUCCEEDED' && (!text || text.endsWith('…')) ? null : (text ?? 'Starting…');
+});
+
 // The running time counts on by itself every second, also while the server is too busy to answer.
 const now = ref(Date.now());
 const clock = setInterval(() => (now.value = Date.now()), 1000);
@@ -78,9 +84,9 @@ onBeforeUnmount(() => {
     >
       <div class="h-2 rounded-full transition-[width] motion-reduce:transition-none" :class="job?.status === 'FAILED' ? 'bg-rose-700' : 'bg-brand-600'" :style="{ width: `${job?.progress ?? 0}%` }"></div>
     </div>
-    <p class="mt-2 text-xs text-slate-700" aria-live="polite">
+    <p v-if="job?.status === 'FAILED' || message" class="mt-2 text-xs text-slate-700" aria-live="polite">
       <template v-if="job?.status === 'FAILED'"><span class="font-medium text-rose-800">{{ job.error }}</span></template>
-      <template v-else>{{ job?.message ?? 'Starting…' }}</template>
+      <template v-else>{{ message }}</template>
     </p>
     <p v-if="pollError" class="mt-1 text-xs text-rose-800" role="alert">{{ pollError }}</p>
   </div>

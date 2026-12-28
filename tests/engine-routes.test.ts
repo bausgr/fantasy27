@@ -545,6 +545,20 @@ describe('GET /api/cron/tick', () => {
     }
   });
 
+  it('counts the popularity again at once after a lock, else only when an hour has passed', async () => {
+    const { hourlyAfterTick } = await import('../src/engine/ticker.js');
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      settings = { ...settings!, popularityAt: new Date() } as never;
+      await hourlyAfterTick({ errors: [] });
+      expect(db.$transaction).not.toHaveBeenCalled();
+      await hourlyAfterTick({ errors: [], lineups: 3 });
+      expect(db.$transaction).toHaveBeenCalledTimes(1);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('is not a POST route (Vercel Cron calls GET)', async () => {
     process.env.CRON_SECRET = SECRET;
     expect((await call('POST', '/api/cron/tick', undefined, undefined, { authorization: `Bearer ${SECRET}` })).status).toBe(404);

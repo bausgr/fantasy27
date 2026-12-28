@@ -2,7 +2,7 @@
 // Home: the countdown to the next lock (or "Games on"), Classic fantasy, Leaders, the Round's games and news.
 // The frame and headings render on the server; the data loads in the browser.
 import { computed, ref, watch } from 'vue';
-import type { PlayerCard, TeamPlayerView, UserteamSummary } from '@shared/userteams';
+import type { PlayerCard, TeamPlayerView } from '@shared/userteams';
 import CreateTeamLink from '~/components/CreateTeamLink.vue';
 import NewsCardLink from '~/components/NewsCardLink.vue';
 import GameChip from '~/components/home/GameChip.vue';
@@ -12,12 +12,11 @@ import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
 import { apiRequest } from '~/composables/useApi';
 import { useCountdown } from '~/composables/useCountdown';
 import { useGameMoved, useGameState } from '~/composables/useGameState';
-import { useLiveReload } from '~/composables/useLiveReload';
 import { usePublicContent } from '~/composables/usePublicContent';
 import { useSessionStore } from '~/stores/session';
 import { useUserteamsStore } from '~/stores/userteams';
 import type { HomeData, Leader, LeaderLists } from '~/types/api';
-import { formatDay, formatRank, formatScore, formatTime, isHttpUrl, isReadOnlyStatus } from '~/utils/game';
+import { formatDay, formatTime, isHttpUrl, isReadOnlyStatus } from '~/utils/game';
 import { teamPath } from '~/utils/team';
 
 definePageMeta({ layout: 'app' });
@@ -59,8 +58,6 @@ async function openLeader(leader: Leader) {
 
 const locked = computed(() => isReadOnlyStatus(state.value?.status));
 const checking = computed(() => state.value?.status === 'CHECK_LIVE_SCORES');
-// The team cards show live points while the games are on.
-useLiveReload(() => userteams.load(true), () => locked.value && session.user !== null);
 const current = computed(() => (state.value?.round && state.value.turn ? { round: state.value.round, turn: state.value.turn } : null));
 const confirmed = computed(() => !!current.value?.turn.confirmed && !!current.value.turn.lockAt);
 const { parts } = useCountdown(() => (current.value && !locked.value && confirmed.value ? current.value.turn.lockAt : null), refresh);
@@ -70,13 +67,6 @@ const lockAtText = computed(() => {
   return at ? `${formatDay(at, { weekday: 'long', day: 'numeric', month: 'long' })} at ${formatTime(at)}` : '';
 });
 const firstGame = computed(() => state.value?.firstGame ?? null);
-/** The Round the points are from ("R19"), else the current one. */
-const roundLabel = (t: UserteamSummary) => {
-  const number = t.latestRound?.number ?? state.value?.round?.number;
-  return number === undefined ? 'Round' : `R${number}`;
-};
-/** The Round rank exists once a Turn of it is completed, and not while games are live. */
-const hasRoundRank = (t: UserteamSummary) => (t.latestRound?.rank ?? null) !== null;
 const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric' };
 </script>
 
@@ -132,20 +122,9 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
               :to="teamPath(t)"
               class="slab rounded-md team-box px-5 py-4 flex items-center justify-between gap-3"
             >
-              <span class="min-w-0">
+              <span class="min-w-0 flex-1">
                 <span class="block display font-bold text-2xl truncate">{{ t.name }}</span>
                 <span v-if="!t.saved" class="block text-sm text-(--muted)">Pick your players</span>
-                <span
-                  v-else
-                  class="mt-2 gap-x-6 gap-y-2 text-xs uppercase tracking-wide text-(--muted)"
-                  :class="hasRoundRank(t) ? 'flex flex-wrap [&>span]:whitespace-nowrap' : 'grid grid-cols-[repeat(3,auto)] justify-start sm:gap-x-12'"
-                  data-testid="team-scores"
-                >
-                  <span>{{ roundLabel(t) }}<span class="block num text-2xl text-(--orange)">{{ t.latestRound ? formatScore(t.latestRound.points) : '–' }}</span></span>
-                  <span>Season total<span class="block num text-2xl text-(--text)">{{ formatScore(t.seasonScore) }}</span></span>
-                  <span>Global rank<span class="block num text-2xl text-(--text)">{{ t.globalRank === null ? '–' : formatRank(t.globalRank) }}<span v-if="t.globalRank !== null && userteams.list" class="text-sm text-(--muted)"> / {{ formatRank(userteams.list.totalTeams) }}</span></span></span>
-                  <span v-if="hasRoundRank(t)">{{ roundLabel(t) }} rank<span class="block num text-2xl text-(--text)">{{ formatRank(t.latestRound!.rank!) }}<span v-if="userteams.list" class="text-sm text-(--muted)"> / {{ formatRank(userteams.list.totalTeams) }}</span></span></span>
-                </span>
               </span>
               <span class="team-box-arrow num text-2xl text-(--orange)" aria-hidden="true">→</span>
             </NuxtLink>

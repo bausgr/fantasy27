@@ -100,6 +100,8 @@ export interface LatestRound {
   number: number;
   points: number;
   rank: number | null;
+  /** The rank in the Round before, for the change shown with the rank; missing without either rank. */
+  rankBefore?: number;
   live: boolean;
   final: boolean;
 }
@@ -116,6 +118,8 @@ export interface UserteamSummary {
   /** Phase 6: points so far this season (a live Turn's too), and the Global League rank (null until the first completed Turn). */
   seasonScore: number;
   globalRank: number | null;
+  /** The Global League rank at the end of the Round before the latest one: worked out, so a few places off among equal points. */
+  globalRankBefore?: number;
   /** The current Round's points and rank (provisional until the Round is completed). */
   roundScore: number | null;
   roundRank: number | null;

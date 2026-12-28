@@ -78,6 +78,7 @@ describe('team overview', () => {
     expect(screen.getByRole('link', { name: 'Manage team' }).getAttribute('href')).toBe('/team/7/roster');
   });
 
+
   it('links each main league to its rankings, and says what comes later', async () => {
     show();
     await heading();

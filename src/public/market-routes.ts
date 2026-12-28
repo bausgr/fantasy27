@@ -1,11 +1,12 @@
 // The market and the player card for the team builder (/api/public). Public sports data, no account data.
-// Market: f27:market:E:{season}, 60 s. Player card: f27:market:card:v2:{season}:{code}, 10 min. Both are cleared
-// (prefix market:) by admin writes to the game settings, game players, Rounds and Turns and by the builds.
+// Market: f27:market:E:{season}, 60 s. Player card: f27:market:card:v3:{season}:{code}, 10 min. Both are cleared
+// (prefix market:) by admin writes to the game settings, game players, Rounds and Turns, by the builds and when the
+// popularity (players.picked_pct, src/game/popularity.ts) changes.
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { num } from '../game/fields.js';
-import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
+import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { baseScore, coachScore, pirFromStats, round1, sideWon } from '../game/scoring.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { asUpcoming, loadSimView, notHidden, type SimView } from '../game/sim-view.js';
@@ -93,19 +94,13 @@ export async function loadMarket(): Promise<Market> {
   return cached(`market:${DEFAULT_COMPETITION}:${season}`, MARKET_TTL, async () => {
     const roundId = settings.currentRound?.id ?? null;
     const sim = await loadSimView(season);
-    const [rows, averages, coaches, picks, completeTeams, roundGames, hot] = await Promise.all([
+    const [rows, averages, coaches, roundGames, hot] = await Promise.all([
       prisma.player.findMany({
         where: { competition: DEFAULT_COMPETITION, seasonCode: season, active: true, price: { not: null } },
-        select: playerSelect(season),
+        select: { ...playerSelect(season), pickedPct: true },
       }),
       seasonAverages(season, sim),
       coachAverages(season, sim),
-      prisma.userteamSlot.groupBy({
-        by: ['playerId'],
-        where: { userteam: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null }, ...ACTIVE_TEAM } },
-        _count: { _all: true },
-      }),
-      prisma.userteam.count({ where: { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null }, ...ACTIVE_TEAM } }),
       roundId
         ? prisma.turnGame.findMany({
             where: { turn: { roundId } },
@@ -116,7 +111,6 @@ export async function loadMarket(): Promise<Market> {
     ]);
 
     const totals = new Map(averages.map((a) => [a.player_code, a]));
-    const picked = new Map(picks.map((p) => [p.playerId, p._count._all]));
 
     const fixtures: Record<string, MarketFixture[]> = {};
     for (const g of roundGames) {
@@ -134,7 +128,7 @@ export async function loadMarket(): Promise<Market> {
         hot: hot.has(row.id),
         avgScore: t && t.games > 0 ? t.avg : null,
         games: t?.games ?? 0,
-        pickedPct: completeTeams > 0 ? Math.round(((picked.get(row.id) ?? 0) / completeTeams) * 100) : 0,
+        pickedPct: row.pickedPct,
       };
     });
     players.sort((a, b) => (b.avgScore ?? -999) - (a.avgScore ?? -999) || a.surname.localeCompare(b.surname));
@@ -186,13 +180,10 @@ function averageScore(games: readonly CardGame[], count?: number): number | null
   return scores.length ? round1(scores.reduce((sum, g) => sum + g.score, 0) / scores.length) : null;
 }
 
-/** The card without the picked %, which is cached apart (pickedPct below). */
-type CardBody = Omit<PlayerCard, 'pickedPct'>;
-
-export async function buildCard(season: string, code: string): Promise<CardBody | null> {
+export async function buildCard(season: string, code: string): Promise<PlayerCard | null> {
   const player = await prisma.player.findFirst({
     where: { competition: DEFAULT_COMPETITION, seasonCode: season, playerCode: code },
-    select: { ...playerSelect(season), initialValue: true },
+    select: { ...playerSelect(season), initialValue: true, pickedPct: true },
   });
   if (!player) return null;
   const coach = player.position === 'HC';
@@ -291,6 +282,7 @@ export async function buildCard(season: string, code: string): Promise<CardBody 
   const initialValue = num(player.initialValue);
   return {
     player: { ...view, hot: hot.has(player.id) },
+    pickedPct: player.pickedPct,
     gain: view.price !== null && initialValue !== null ? round1(view.price - initialValue) : null,
     averages: { games: games.filter((g) => !g.dnp).length, season: averageScore(games), last5: averageScore(games, 5), last10: averageScore(games, 10) },
     games,
@@ -308,29 +300,17 @@ export async function buildCard(season: string, code: string): Promise<CardBody 
   };
 }
 
-/** Share of saved teams holding him, as the players list counts it. Cached apart from the card, for 60 s. */
-function pickedPct(season: string, playerId: number): Promise<number> {
-  return cached(`market:picked:${season}:${playerId}`, MARKET_TTL, async () => {
-    const saved = { competition: DEFAULT_COMPETITION, seasonCode: season, firstSavedAt: { not: null }, ...ACTIVE_TEAM };
-    const [holding, all] = await Promise.all([
-      prisma.userteamSlot.count({ where: { playerId, userteam: saved } }),
-      prisma.userteam.count({ where: saved }),
-    ]);
-    return all > 0 ? Math.round((holding / all) * 100) : 0;
-  });
-}
-
 marketRouter.get('/players/:code/card', async (req, res) => {
   const code = codeParam.safeParse(req.params.code);
   if (!code.success) throw new NotFound('Player not found.');
   const { seasonCode: season } = await loadGameSettings();
-  // v2: the shape changed, so a deploy never serves a copy of the old one.
-  const card = await cached<CardBody | null>(
-    `market:card:v2:${season}:${code.data}`,
+  // v3: the shape changed, so a deploy never serves a copy of the old one.
+  const card = await cached<PlayerCard | null>(
+    `market:card:v3:${season}:${code.data}`,
     CARD_TTL,
     () => buildCard(season, code.data),
     (value) => (value !== null ? true : CARD_MISS_TTL),
   );
   if (!card) throw new NotFound('Player not found.');
-  res.json({ ...card, pickedPct: await pickedPct(season, card.player.id) } satisfies PlayerCard);
+  res.json(card);
 });

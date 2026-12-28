@@ -93,6 +93,21 @@ The game moves from Turn to Turn by itself, except completion, which the admin s
 A long-running server (`npm run dev`, `npm start`) ticks every 15 seconds. A tick first makes its database-only claims (the lock, a live poll, a reminder batch, an injury run) in a short transaction under a Postgres advisory lock, so only one server claims at a time; the live poll, Check results, the emails and the injury run follow with no transaction open. Set `ENGINE_TICKER=off` to keep a second server out. Where nothing runs in the background (Vercel), a cron calls `GET /api/cron/tick` with `Authorization: Bearer <CRON_SECRET>`. Round reminders (opt-in on the account page) go out 24 hours before a Round's first lock, once per Round and user: the tick claims a batch, then sends it after its lock is released, within 20 seconds; a failed send pauses reminders for 5 minutes and that user is tried again later.
 An address Brevo refuses is skipped for that Round, so it never holds up the users after it; if no email in the batch went out, they are all tried again after the pause.
 
+## Background tasks
+
+One ticker runs all eight tasks (every 15 seconds; on Vercel one scheduled call of `GET /api/cron/tick` a minute). Details, switches, manual jobs and the go-live checklist: [docs/background-tasks.md](docs/background-tasks.md). Keep both lists the same.
+
+| # | Task | When |
+|---|---|---|
+| T1 | Lock the Turn | At the Turn's lock time |
+| T2 | Store every team's lineup | Right after the lock |
+| T3 | Live scores and final stats | Every 5 minutes while the game is locked (setting) |
+| T4 | Switch to Check results | When every game of the Turn is final |
+| T5 | Round reminder emails (opt-in) | From 24 hours before a Round's first lock |
+| T6 | Injury report | Every 60 minutes while trades or substitutions are open (setting, can be off) |
+| T7 | Clean-up of expired sessions, old email links and unverified sign-ups | Every hour |
+| T8 | Players' popularity | Every hour and after each lock |
+
 ## Injury report
 
 Game players' availability (the bar in the market, lineups and stats) comes from the basketnews EuroLeague injury report (`src/injuries/`). A run fetches the page (one request, timeout, generic user agent), parses it (club rows and Pos, Player, Status, Round, Comments; the 7 statuses are ours), matches each row to a game player of that club (full name, first initial + surname, unique surname, `injury_aliases`, Sasha/Iffe-style first names), then in one transaction replaces `injury_reports` and sets every game player the scraper looks after: listed players get the report's status, everyone else Ready. A page with fewer than 15 clubs or no rows changes nothing. A status set by hand on Game players sticks (`availability_source = ADMIN`) until **Hand back** on the Injuries page. The tick runs it when the scraper is on, the game is open (trades or substitutions) and the interval has passed; **Run now** starts one as a job. The Injuries page lists the report, lets the admin match an unmatched row to a player (stored as an alias), and lists the players set by hand.

@@ -9,7 +9,7 @@ export interface NavItem {
 
 export const MAIN_NAV: readonly NavItem[] = [
   { to: '/', label: 'Home', icon: 'home' },
-  { to: '/stats', label: 'Statistics Centre', icon: 'stats' },
+  { to: '/stats', label: 'Stats centre', icon: 'stats' },
   { to: '/lineups', label: 'Lineups', icon: 'lineups' },
   { to: '/injuries', label: 'Injuries', icon: 'injuries' },
   { to: '/news', label: 'News', icon: 'news' },

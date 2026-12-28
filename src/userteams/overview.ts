@@ -3,6 +3,8 @@
 import { prisma } from '../db.js';
 import { lineupScores, turnScores, type Lineup } from '../engine/live-scores.js';
 import { loadGameSettings } from '../game/settings-routes.js';
+import { cached, shared } from '../lib/cache.js';
+import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { isAllowedImageUrl } from '../shared/images.js';
 import { teamTag, type LatestRound, type OverviewLeague, type TeamOverview } from '../shared/userteams.js';
 import { leagueInfo, leagueRank, leagueTotal, type LeagueKey } from './leagues.js';
@@ -34,7 +36,7 @@ export async function liveTurnTotals(teamIds: number[], turnId: number | null): 
   return totals;
 }
 
-/** Reads a team's latest Round with a stored score; for `latestWithLive`. */
+/** Reads a team's latest Rounds with a stored score, newest first: `take: 2` for `latestWithLive` (the second for the rank change). */
 export const LATEST_ROUND = {
   where: { score: { not: null } },
   orderBy: { round: { number: 'desc' } },
@@ -43,27 +45,66 @@ export const LATEST_ROUND = {
 
 type StoredRound = { roundId: number; score: unknown; rank: number | null; final: boolean; round: { number: number } };
 
+/** The Round just before the team's latest one, if the team has points in it. */
+const roundBefore = ([latest, before]: StoredRound[]) => (latest && before?.round.number === latest.round.number - 1 ? before : undefined);
+
 /** The latest Round with points: the current one from its first points, until then the last one played. */
 export function latestWithLive(
-  stored: StoredRound | null | undefined,
+  rounds: StoredRound[],
   live: number | undefined,
   settings: { currentRoundId: number | null; currentRound?: { number: number } | null },
 ): LatestRound | null {
+  const stored = rounds[0];
   const score = stored?.score == null ? null : Number(stored.score);
   if (live !== undefined && settings.currentRound) {
     const earlierTurns = stored?.roundId === settings.currentRoundId ? score : null;
     return { number: settings.currentRound.number, points: roundWithLive(earlierTurns, live)!, rank: null, live: true, final: false };
   }
-  return stored && score !== null ? { number: stored.round.number, points: score, rank: stored.rank, live: false, final: stored.final } : null;
+  if (!stored || score === null) return null;
+  const rankBefore = stored.rank === null ? null : roundBefore(rounds)?.rank;
+  return { number: stored.round.number, points: score, rank: stored.rank, ...(rankBefore != null && { rankBefore }), live: false, final: stored.final };
+}
+
+/**
+ * The Global League rank for each season total (in tenths) at the end of the Round before `round`. That rank
+ * isn't stored, only the season total is: today's total less this Round's points. Teams with equal totals get the
+ * middle rank of their group here (the tie-breaks of that time are gone), so a rank can be a few places off. The totals before a Round
+ * don't change while it is played: one query over all teams, kept for an hour (cleared by the engine, e.g. a Reset).
+ */
+function ranksBefore(seasonCode: string, round: { id: number; number: number }): Promise<Map<number, number>> {
+  const key = `rank-before:${seasonCode}:${round.id}`;
+  return shared(key, async () => {
+    const pairs = await cached(key, 3600, async () => {
+      const rows = await prisma.$queryRaw<{ total: number; rank: number }[]>`
+        SELECT (total * 10)::int AS total, (sum(count(*)) OVER (ORDER BY total DESC) - count(*) / 2)::int AS rank
+          FROM (SELECT u.season_score - coalesce(ur.score, 0) AS total
+                  FROM userteams u
+                  JOIN rounds j ON j.id = u.joined_round_id AND j.number < ${round.number}
+                  LEFT JOIN userteam_rounds ur ON ur.round_id = ${round.id} AND ur.userteam_id = u.id
+                 WHERE u.competition = ${DEFAULT_COMPETITION} AND u.season_code = ${seasonCode}
+                   AND u.deactivated_at IS NULL AND u.first_saved_at IS NOT NULL) before
+         GROUP BY total`;
+      return rows.map((r): [number, number] => [r.total, r.rank]);
+    });
+    return new Map(pairs);
+  });
+}
+
+/** The team's Global League rank before its latest Round; nothing in Round 1 or without points in the Round before. */
+export async function globalRankBefore(team: { seasonCode: string; seasonScore: unknown; globalRank: number | null }, rounds: StoredRound[]): Promise<number | undefined> {
+  const latest = rounds[0];
+  if (!latest || team.globalRank === null || !roundBefore(rounds)) return undefined;
+  const ranks = await ranksBefore(team.seasonCode, { id: latest.roundId, number: latest.round.number });
+  return ranks.get(Math.round((Number(team.seasonScore) - Number(latest.score)) * 10));
 }
 
 async function latestPoints(team: UserteamRow): Promise<{ round: LatestRound | null; seasonScore: number }> {
   const settings = await loadGameSettings();
-  const [live, latest] = await Promise.all([
+  const [live, rounds] = await Promise.all([
     liveTurnTotals([team.id], settings.currentTurnId ?? null),
-    prisma.userteamRound.findFirst({ ...LATEST_ROUND, where: { ...LATEST_ROUND.where, userteamId: team.id } }),
+    prisma.userteamRound.findMany({ ...LATEST_ROUND, where: { ...LATEST_ROUND.where, userteamId: team.id }, take: 2 }),
   ]);
-  return { round: latestWithLive(latest, live.get(team.id), settings), seasonScore: seasonWithLive(Number(team.seasonScore), live.get(team.id)) };
+  return { round: latestWithLive(rounds, live.get(team.id), settings), seasonScore: seasonWithLive(Number(team.seasonScore), live.get(team.id)) };
 }
 
 async function mainLeagues(userId: number, team: UserteamRow): Promise<OverviewLeague[]> {

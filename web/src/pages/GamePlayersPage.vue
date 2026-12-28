@@ -12,6 +12,7 @@ import LoadState from '@/components/LoadState.vue';
 import LockBadge from '@/components/LockBadge.vue';
 import ModalDialog from '@/components/ModalDialog.vue';
 import PaginationBar from '@/components/PaginationBar.vue';
+import PopularityRefresh from '@/components/PopularityRefresh.vue';
 import SimulationNote from '@/components/SimulationNote.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useDebounced } from '@/composables/useDebounced';
@@ -162,6 +163,7 @@ const positionLabel = computed(() => Object.fromEntries(POSITIONS.map((p) => [p.
         <button type="button" class="btn-primary" :disabled="build.saving.value || Boolean(data?.simulation)" @click="startBuild"><i class="fa-solid fa-hammer" aria-hidden="true"></i>Build game players</button>
       </div>
     </div>
+    <PopularityRefresh />
     <JobProgress :job-id="jobId" label="Build game players" @finished="buildFinished" />
     <div v-if="missing.length" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 ring-inset" role="status">
       <p class="font-medium">{{ missing.length }} players have no position in their roster stint and were not added. Fix the position on the Raw rosters page, then build again:</p>

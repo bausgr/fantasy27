@@ -3,7 +3,6 @@
 // leagues, and the pencil (rename, delete). Ranks change when a Turn is completed; points also while games are on.
 import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 import type { TeamOverview } from '@shared/userteams';
-import CourtLines from '~/components/CourtLines.vue';
 import FormAlert from '~/components/FormAlert.vue';
 import EditTeamDialog from '~/components/team/EditTeamDialog.vue';
 import LeagueRow from '~/components/team/LeagueRow.vue';
@@ -63,9 +62,8 @@ const onDeleted = () => navigateTo('/', { replace: true });
       <p v-else class="text-(--muted)" role="status">Loading your team…</p>
     </div>
     <template v-else>
-      <section class="court court-warm relative overflow-hidden border-b border-(--line)" aria-labelledby="overview-title">
-        <CourtLines />
-        <div class="relative mx-auto max-w-[512px] px-4 py-8 md:py-12">
+      <section class="border-b border-(--line) bg-linear-to-r from-[#0f4a63] via-[#1a1d20] to-[#0f4a63]" aria-labelledby="overview-title">
+        <div class="relative mx-auto max-w-[452px] px-4 py-8 md:py-12">
           <TeamSummaryCard :overview="overview" :game="game" @edit="editDialog?.open()" @expired="refresh" />
         </div>
       </section>

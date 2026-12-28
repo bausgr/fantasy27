@@ -34,7 +34,7 @@ function gameState(over: Partial<GameState> = {}): GameState {
 
 const USER = { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER' as const };
 const LIST: UserteamList = {
-  items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 103.4, saved: true, seasonScore: 1284.5, globalRank: 61594, roundScore: 96.4, roundRank: 4212, latestRound: { number: 16, points: 96.4, rank: 4212, live: false, final: false } }],
+  items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 103.4, saved: true, seasonScore: 1284.5, globalRank: 61594, globalRankBefore: 54781, roundScore: 96.4, roundRank: 4212, latestRound: { number: 16, points: 96.4, rank: 4212, rankBefore: 72430, live: false, final: false } }],
   maxTeams: 2,
   totalTeams: 155618, newTeamBudget: 100,
   roundsPlayed: 0,
@@ -277,7 +277,7 @@ describe('another team, read-only', () => {
     expect(points).toEqual(['Round points: 30.0FPT', 'Round points: 0FPT', 'Round points: 8.0FPT', 'Round points: 10.0FPT', 'Round points: 2.0FPT']);
     const milutinov = screen.getByRole('button', { name: 'Open Test Milutinov player card' }).closest('[data-slot]')!;
     expect(milutinov.textContent).toContain('10.0');
-    expect(screen.getByRole('button', { name: 'Open Test Walkup player card' }).closest('[data-slot]')!.querySelector('[title^="Hot"]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Test Walkup player card' }).closest('[data-slot]')!.textContent).toContain('Test Walkup is on fire right now!');
     expect(screen.getByLabelText('Captain')).toBeTruthy();
     // Only the player whose game is on has the dot.
     expect(screen.getAllByTestId('playing-now').map((d) => d.closest('[data-slot]')!.getAttribute('data-slot'))).toEqual(['1']);
@@ -298,7 +298,7 @@ describe('another team, read-only', () => {
 });
 
 describe('home while the final scores are checked', () => {
-  it('shows the check hero and the team scores in the Classic card', async () => {
+  it('shows the check hero, and only names in the Classic card', async () => {
     server.use(
       http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'CHECK_LIVE_SCORES' }))),
       http.get(url('/api/public/home'), () => HttpResponse.json({ round: null, leaders: { night: null, round: null }, news: [] })),
@@ -310,11 +310,9 @@ describe('home while the final scores are checked', () => {
     expect(await screen.findByText('being checked')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Round 16, Turn 1 of 2' }).className).toBe('sr-only');
     expect(screen.queryByText(/then points and rankings are updated/)).toBeNull();
-    const scores = await screen.findByTestId('team-scores');
-    expect(scores.textContent).toMatch(/^R16(?! so far)/);
-    expect(scores.textContent).toContain('96.4');
-    expect(scores.textContent).toContain('1,284.5');
-    expect(scores.textContent).toContain('61,594 / 155,618');
+    // The points and ranks are on the team's own page.
+    const team = await screen.findByRole('link', { name: LIST.items[0]!.name });
+    expect(team.textContent).not.toMatch(/96\.4|1,284\.5|rank/i);
     // Team creation waits for trades to open.
     await user.click(screen.getByRole('button', { name: /Create team/ }));
     expect(screen.getByRole('dialog', { name: 'Team creation is closed' })).toBeTruthy();
@@ -345,38 +343,7 @@ describe('a page left open while a Turn is completed', () => {
     document.dispatchEvent(new Event('visibilitychange'));
   }
 
-  it('moves the Round and the season total together on the Home card while the games are on', async () => {
-    const live = (points: number, seasonScore: number): UserteamList => ({ ...LIST, items: [{ ...LIST.items[0]!, seasonScore, latestRound: { number: 16, points, rank: null, live: true, final: false } }] });
-    list = live(9.1, 309.1);
-    state = gameState({ status: 'GAME_LOCKED', turn: { number: 2, lockAt: null, confirmed: false } });
-    server.use(http.get(url('/api/public/home'), () => HttpResponse.json({ round: null, leaders: { night: null, round: null }, news: [] })));
-    render(HomePage, { global: { plugins: [signedIn()] } });
-    expect(await screen.findByText('309.1')).toBeTruthy();
-    expect(screen.getByText('9.1')).toBeTruthy();
-    expect(screen.getByTestId('team-scores').textContent).not.toContain('R16 rank'); // no Round rank during live games
-
-    list = live(5.5, 305.5);
-    await waitFor(() => {
-      document.dispatchEvent(new Event('visibilitychange'));
-      expect(screen.getByText('305.5')).toBeTruthy();
-    });
-    expect(screen.getByText('5.5')).toBeTruthy();
-  });
-
-  it('keeps the last Round played on the Home card once the next one opens', async () => {
-    list = { ...LIST, items: [{ ...LIST.items[0]!, roundScore: null, roundRank: null, latestRound: { number: 16, points: 88.1, rank: 3, live: false, final: true } }] };
-    state = gameState({ round: { number: 17, name: 'Round 17', turnCount: 2 } });
-    server.use(http.get(url('/api/public/home'), () => HttpResponse.json({ round: null, leaders: { night: null, round: null }, news: [] })));
-    render(HomePage, { global: { plugins: [signedIn()] } });
-
-    const card = await screen.findByTestId('team-scores');
-    expect(card.textContent).toMatch(/(?<!Round )R1688\.1/);
-    expect(card.textContent).toContain('R16 rank3');
-    expect(card.textContent).not.toContain('so far');
-    expect(screen.queryByText(/Team value/)).toBeNull();
-  });
-
-  it('shows the new season total, rank and Leaders on Home without a reload', async () => {
+  it('shows the new Leaders on Home without a reload', async () => {
     let night = 'DORSEY';
     server.use(
       http.get(url('/api/public/home'), () =>
@@ -389,14 +356,10 @@ describe('a page left open while a Turn is completed', () => {
     );
     render(AppLayout, { slots: { default: HomePage }, global: { plugins: [signedIn()] } });
 
-    const card = await screen.findByTestId('team-scores');
-    expect(card.textContent).toContain('42.9');
     expect(await screen.findByText(/DORSEY/i)).toBeTruthy();
 
     night = 'BROOKS';
     complete();
-    await waitFor(() => expect(screen.getByTestId('team-scores').textContent).toContain('80.2'));
-    expect(screen.getByTestId('team-scores').textContent).not.toContain('42.9');
     expect(await screen.findByText(/BROOKS/i)).toBeTruthy();
   });
 
