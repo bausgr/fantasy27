@@ -2,17 +2,17 @@
   The player pop-up (mockup: design/mockups/player-popup): his numbers and what I can do with him on top, then two
   tabs. Info: next games, trend, Round by Round. Game: one game and how the points add up. Opened from the court, the
   bench, the players list, Stats, Lineups and other teams; only the team builder passes `moves` and `actions`. It
-  shows only once its numbers and pictures are there, so nothing moves or fills in afterwards.
+  opens at once with what the page knows of him; his numbers fill in when they arrive, in places kept for them.
 -->
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import type { PlayerCard, TeamPlayerView } from '@shared/userteams';
 import AvailabilityBar from '~/components/AvailabilityBar.vue';
 import TeamCrest from '~/components/home/TeamCrest.vue';
+import ClubJersey from '~/components/team/ClubJersey.vue';
 import HotBadge from '~/components/team/HotBadge.vue';
 import PlayerGameTab from '~/components/team/PlayerGameTab.vue';
 import PlayerHistoryTable from '~/components/team/PlayerHistoryTable.vue';
-import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import PlayerTrend from '~/components/team/PlayerTrend.vue';
 import { apiRequest } from '~/composables/useApi';
 import { formatDay, formatTime } from '~/utils/game';
@@ -41,35 +41,21 @@ const panel = ref<HTMLElement | null>(null);
 const tabs = ref<HTMLElement | null>(null);
 const card = ref<PlayerCard | null>(null);
 const error = ref('');
+const loading = computed(() => !card.value && !error.value);
 const tab = ref<Tab>('info');
 const moving = ref(false);
 /** The game shown in the Game tab. */
 const gameCode = ref('');
 
 const coach = computed(() => props.player?.position === 'HC');
+/** Stats and Lineups don't know the number on his jersey: it comes with the card. */
+const jerseyNumber = computed(() => props.player?.jerseyNumber ?? card.value?.player.jerseyNumber);
 const headStats = computed(() => [
   { label: 'Credits', value: fixed(props.player?.price) },
   { label: 'Avg FPT', value: fixed(card.value?.averages.season) },
   { label: 'Gain', value: signed(card.value?.gain) },
   { label: 'Popularity', value: card.value ? `${card.value.pickedPct}%` : '–' },
 ]);
-
-/** The longest wait for pictures: a slow or dead image host never keeps the pop-up closed. */
-const IMAGES_MS = 1500;
-/** Loads the pictures the pop-up opens with (and the Game tab's) into the browser's cache. */
-async function loadImages(player: TeamPlayerView, next: PlayerCard) {
-  const game = next.games.find((g) => g.gameCode === gameCode.value);
-  const urls = [player.position === 'HC' ? player.crestUrl : null, player.headshotUrl, ...next.next.map((g) => g.opponent.crestUrl), game?.team.crestUrl, game?.opponent.crestUrl];
-  const loads = [...new Set(urls.filter((u): u is string => !!u))].map((url) => {
-    const img = new Image();
-    img.src = url;
-    // A picture that fails has its own fallback in the pop-up.
-    return typeof img.decode === 'function' ? img.decode().catch(() => undefined) : undefined;
-  });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([Promise.all(loads), new Promise((resolve) => (timer = setTimeout(resolve, IMAGES_MS)))]);
-  clearTimeout(timer);
-}
 
 watch(
   () => props.player,
@@ -82,20 +68,18 @@ watch(
     error.value = '';
     tab.value = 'info';
     moving.value = false;
+    await nextTick();
+    if (props.player === player && !dialog.value?.open) dialog.value?.showModal();
     try {
       const next = await apiRequest<PlayerCard>(`/api/public/players/${encodeURIComponent(player.code)}/card`);
       if (props.player !== player) return;
       // Open on the last game he played (the newest one when he hasn't played at all).
       gameCode.value = (next.games.find((g) => !g.dnp) ?? next.games[0])?.gameCode ?? '';
-      await loadImages(player, next);
-      if (props.player !== player) return;
       card.value = next;
     } catch (err) {
       if (props.player !== player) return;
       error.value = err instanceof Error ? err.message : 'The player card could not be loaded.';
     }
-    await nextTick();
-    if (props.player === player && !dialog.value?.open) dialog.value?.showModal();
   },
 );
 
@@ -119,12 +103,11 @@ function openGame(code: string) {
 </script>
 
 <template>
-  <p class="sr-only" role="status">{{ player && !card && !error ? 'Loading the player card…' : '' }}</p>
   <dialog ref="dialog" class="player-card" :aria-labelledby="`${uid}-title`" @close="emit('close')" @click.self="dialog?.close()">
-    <div v-if="player && (card || error)" ref="body" class="pc-body slab">
+    <div v-if="player" ref="body" class="pc-body slab">
       <header ref="head" class="pc-head p-4 sm:p-5 grid gap-3">
         <div class="flex items-start gap-4 uppercase">
-          <PlayerPhoto :url="player.headshotUrl" :crest="player.position === 'HC' ? player.crestUrl : null" :label="player.position" size="lg" />
+          <ClubJersey :team-code="player.teamCode" :tag="player.teamTag" :number="jerseyNumber" :coach="coach" size="lg" />
           <div class="min-w-0 flex-1">
             <h2 :id="`${uid}-title`" class="display font-bold text-3xl leading-none"><span class="block font-(family-name:--font-body) text-sm font-normal text-(--muted) leading-tight">{{ displayName(player.firstName) }}</span>{{ ' ' }}{{ shortName(player) }}</h2>
             <p class="text-sm mt-1"><strong class="text-(--orange)">{{ player.position }}</strong> · {{ player.teamName }}</p>
@@ -182,7 +165,8 @@ function openGame(code: string) {
         </button>
       </div>
 
-      <div :id="`${uid}-panel`" ref="panel" role="tabpanel" :aria-labelledby="`${uid}-tab-${tab}`" class="pc-panel p-4 sm:p-5">
+      <div :id="`${uid}-panel`" ref="panel" role="tabpanel" :aria-labelledby="`${uid}-tab-${tab}`" class="pc-panel p-4 sm:p-5" :class="{ 'pc-loading': loading }">
+        <p class="text-sm text-(--muted)" role="status">{{ loading ? 'Loading his numbers…' : '' }}</p>
         <p v-if="error" role="alert" class="text-sm text-(--bad) font-semibold">{{ error }}</p>
         <div v-else-if="card && tab === 'info'" class="grid gap-5 [&>*]:min-w-0">
           <section :aria-labelledby="`${uid}-next`">
@@ -217,7 +201,7 @@ function openGame(code: string) {
           </template>
         </div>
         <PlayerGameTab v-else-if="card?.games.length" v-model="gameCode" :games="card.games" :coach="coach" />
-        <p v-else class="text-sm text-(--muted)">No games played yet.</p>
+        <p v-else-if="card" class="text-sm text-(--muted)">No games played yet.</p>
       </div>
     </div>
   </dialog>

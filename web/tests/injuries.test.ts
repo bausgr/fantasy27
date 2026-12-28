@@ -300,6 +300,26 @@ describe('Injuries page', () => {
   });
 });
 
+describe('Game players: popularity', () => {
+  it('says when it was last counted, and Refresh now counts it', async () => {
+    signedIn();
+    let posts = 0;
+    server.use(
+      http.get(url('/api/game-players'), () => HttpResponse.json(page([]))),
+      http.get(url('/api/game-players/popularity'), () => HttpResponse.json({ updatedAt: null })),
+      http.post(url('/api/game-players/popularity'), () => (++posts === 1 ? HttpResponse.json({ updatedAt: '2026-12-28T21:15:00.000Z', changed: 12 }) : HttpResponse.json({ error: 'The popularity is being counted right now.' }, { status: 409 }))),
+    );
+    await renderApp('/game-players');
+    expect(await screen.findByText(/not counted yet/)).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Refresh now' });
+    await userEvent.click(button);
+    expect(await screen.findByText('Popularity refreshed: 12 players changed.')).toBeTruthy();
+    expect(screen.getByText(/updated .*2026/)).toBeTruthy();
+    await userEvent.click(button);
+    expect(await screen.findByText('The popularity is being counted right now.')).toBeTruthy();
+  });
+});
+
 describe('Game players: availability source', () => {
   it('tags a status set by hand', async () => {
     signedIn();

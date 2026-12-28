@@ -24,6 +24,7 @@ import {
   playerCode,
   teamCode,
 } from './fields.js';
+import { refreshPopularity } from './popularity.js';
 import { AVAILABILITY_LABEL, AVAILABILITY_VALUE, DEFAULT_COMPETITION } from './rules.js';
 import { loadGameSettings } from './settings-routes.js';
 import { assertNoSimulation, inSimulation, loadAdminSim } from './sim-view.js';
@@ -102,6 +103,19 @@ gamePlayersRouter.get('/', async (req, res) => {
     }),
   ]);
   res.json({ items: rows.map(toDto), ...pageInfo(total, q.page, q.pageSize), simulation: sim.point });
+});
+
+/** When the players' popularity was last counted (every hour and after each lock); null: never. */
+gamePlayersRouter.get('/popularity', async (_req, res) => {
+  const settings = await prisma.gameSettings.findUnique({ where: { competition: DEFAULT_COMPETITION }, select: { popularityAt: true } });
+  res.json({ updatedAt: settings?.popularityAt?.toISOString() ?? null });
+});
+
+/** Refresh now: counts it at once and answers when it's done (under a second). */
+gamePlayersRouter.post('/popularity', async (_req, res) => {
+  const done = await refreshPopularity(prisma, { force: true });
+  if (!done) throw new Conflict('The popularity is being counted right now. Try again in a moment.');
+  res.json({ updatedAt: done.at.toISOString(), changed: done.changed });
 });
 
 /** The Round the simulation stands at (the Missing prices page follows it); null when there is no simulation. */

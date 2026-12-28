@@ -813,16 +813,14 @@ describe('POST /api/userteams/:id/save', () => {
 describe('market and player card', () => {
   beforeEach(() => {
     m('elgPlayerGameStat').findMany.mockResolvedValue([]);
-    m('userteamSlot').groupBy.mockResolvedValue([{ playerId: 1, _count: { _all: 1 } }]);
-    m('userteamSlot').count.mockResolvedValue(0);
     m('elgSeasonRoster').findMany.mockResolvedValue([]);
     m('playerStatistic').findMany.mockResolvedValue([]);
     m('turnGame').findMany.mockResolvedValue([{ turn: { number: 2 }, game: { homeCode: 'AAA', awayCode: 'BBB', home: { code: 'AAA', tvCode: 'TVA' }, away: { code: 'BBB', tvCode: null } } }]);
   });
 
-  it('lists priced active players with picked % and the Round\'s fixtures, without a session', async () => {
-    savedTeam();
-    savedTeam({ userId: OTHER.id, nameKey: 'x' });
+  it('lists priced active players with the stored popularity and the Round\'s fixtures, without a session', async () => {
+    const find = m('player').findMany.getMockImplementation()!;
+    m('player').findMany.mockImplementation(async (args: never) => ((await find(args)) as { id: number }[]).map((p) => ({ ...p, pickedPct: p.id === 1 ? 50 : 0 })));
     const res = await call('GET', '/api/public/market');
     expect(res.status).toBe(200);
     const body = await json<{ players: { id: number; pickedPct: number; avgScore: null }[]; fixtures: Record<string, unknown[]> }>(res);
@@ -830,6 +828,9 @@ describe('market and player card', () => {
     expect(body.players.find((p) => p.id === 2)).toMatchObject({ teamTag: 'BBB' }); // no TV code: the club's code
     expect(body.fixtures.AAA).toEqual([{ turn: 2, opponentTag: 'BBB', home: true }]);
     expect(body.fixtures.BBB).toEqual([{ turn: 2, opponentTag: 'TVA', home: false }]);
+    // Never counted per request: at 150,000 teams that is what made the pop-up slow.
+    expect(m('userteamSlot').groupBy).not.toHaveBeenCalled();
+    expect(m('userteam').count).not.toHaveBeenCalled();
   });
 
   it('takes the average base score and games from the database', async () => {
@@ -952,7 +953,7 @@ describe('market and player card', () => {
     });
     const show = async (code = 'P1') => json<PlayerCard>(await call('GET', `/api/public/players/${code}/card`));
     beforeEach(() => {
-      m('player').findFirst.mockResolvedValue({ ...playerRow(GAME_PLAYERS[0]!), initialValue: D(8.5) });
+      m('player').findFirst.mockResolvedValue({ ...playerRow(GAME_PLAYERS[0]!), initialValue: D(8.5), pickedPct: 38 });
       m('elgSeasonRoster').findMany.mockResolvedValue([{ teamCode: 'AAA', startDate: new Date('2026-08-01'), endDate: new Date('2027-06-30') }]);
       m('playerStatistic').findMany.mockResolvedValue([{ priceBefore: D(9.8), priceChange: D(0.2), round: { number: 1 } }]);
     });
@@ -960,8 +961,6 @@ describe('market and player card', () => {
     it('returns every game newest first with score, prices, gain and picked %', async () => {
       m('elgGame').findMany.mockResolvedValue([game(1, 'AAA', 'BBB'), game(2, 'CCC', 'AAA'), game(3, 'AAA', 'DDD', { played: false, confirmedTime: false })]);
       m('elgPlayerGameStat').findMany.mockResolvedValue([line(1)]);
-      m('userteamSlot').count.mockResolvedValue(3);
-      m('userteam').count.mockResolvedValue(8);
       const card = await show();
       expect(card.games.map((g) => [g.round, g.dnp])).toEqual([[2, true], [1, false]]);
       // PIR 16 − 2 missed twos − 1 missed three − 1 missed free throw = 12, +10% on the win.
@@ -1002,10 +1001,8 @@ describe('market and player card', () => {
     });
 
     it('scores a head coach on his club\'s results, with picked %', async () => {
-      m('player').findFirst.mockResolvedValue({ ...playerRow(GAME_PLAYERS.find((p) => p[0] === 31)!), initialValue: null });
+      m('player').findFirst.mockResolvedValue({ ...playerRow(GAME_PLAYERS.find((p) => p[0] === 31)!), initialValue: null, pickedPct: 13 });
       m('elgGame').findMany.mockResolvedValue([game(1, 'AAA', 'BBB', { homeScore: 95 }), game(2, 'CCC', 'AAA')]);
-      m('userteamSlot').count.mockResolvedValue(1);
-      m('userteam').count.mockResolvedValue(8);
       const card = await show('P31');
       expect(card.games.map((g) => [g.round, g.score, g.dnp, g.pir])).toEqual([[2, -5, false, null], [1, 25, false, null]]);
       expect(card).toMatchObject({ gain: null, pickedPct: 13, averages: { games: 2, season: 10 } });
@@ -1454,7 +1451,6 @@ describe('Phase 6: viewing another team', () => {
 describe('Phase 6: hot badge', () => {
   beforeEach(() => {
     m('elgPlayerGameStat').findMany.mockResolvedValue([]);
-    m('userteamSlot').groupBy.mockResolvedValue([]);
   });
 
   it('marks players the hot query returns, in the market and the builder', async () => {

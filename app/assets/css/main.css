@@ -335,7 +335,10 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 .pc-tab { flex: 1; min-height: 48px; font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; color: var(--muted); box-shadow: inset 0 -1px 0 var(--line); cursor: pointer; }
 .pc-tab[aria-selected='true'] { color: var(--text); box-shadow: inset 0 -3px 0 var(--orange); }
 .pc-tab:focus-visible, .pc-scroll:focus-visible { outline-offset: -3px; }
+.pc-body { width: 680px; max-width: 100%; }
 .pc-panel { background: var(--ink); overflow-y: auto; min-height: 0; }
+/* As tall as the screen allows while his numbers load: a full card has that height too, so nothing jumps. */
+.pc-panel.pc-loading { flex-basis: 100dvh; }
 .pc-act { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 84px; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
 .pc-act-icon { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; }
 /* A light plate, so dark crests (ASVEL) stay visible. */

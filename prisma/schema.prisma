@@ -484,6 +484,8 @@ model GameSettings {
   lastLivePollAt        DateTime?  @map("last_live_poll_at") @db.Timestamptz(6)
   /// The last live fetch's error, cleared by the next good fetch.
   liveError             String?    @map("live_error")
+  /// The last count of the players' popularity (players.picked_pct).
+  popularityAt          DateTime?  @map("popularity_at") @db.Timestamptz(6)
   /// User id of the admin who saved last.
   updatedBy             Int?       @map("updated_by")
   createdAt             DateTime   @default(now()) @map("created_at")
@@ -590,6 +592,8 @@ model Player {
   /// Current price (credits); null until set.
   price                 Decimal?           @db.Decimal(4, 1)
   active                Boolean            @default(true)
+  /// The share of saved teams that hold him, 0-100 (src/game/popularity.ts, every hour and after each lock).
+  pickedPct             Int                @default(0) @map("picked_pct") @db.SmallInt
   availabilityStatus    AvailabilityStatus @default(READY) @map("availability_status")
   availabilityUpdatedAt DateTime?          @map("availability_updated_at")
   /// SCRAPER: the injury run sets the status. ADMIN: set in the panel, the run leaves it alone.

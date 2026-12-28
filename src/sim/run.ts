@@ -12,6 +12,7 @@ import { seasonClubs } from '../engine/sync-routes.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
 import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { tryRefreshPopularity } from '../game/popularity.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import type { JobReport, JobRun } from '../jobs/runner.js';
 import { redisCounts, redisSince, type RedisCounts } from '../lib/redis.js';
@@ -707,6 +708,7 @@ async function toLiveGames(play: Play, index: number, step: JobReport, moved: bo
   await showLiveGames(play.db, turn.id);
   await timed(play, 'lock', () => lockTurn(play.db, turn.id));
   await clearEngineCaches();
+  await tryRefreshPopularity(play.db, { force: true });
 }
 
 /** A paused run's move to Check results: the games are over. */

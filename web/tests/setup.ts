@@ -11,7 +11,7 @@ window.scrollTo = () => {};
  * Most pages read the clubs for their abbreviations: none by default, so codes show as they are.
  */
 // No season simulation and no squad changes unless a test says so (the Missing prices page asks).
-export const server = setupServer(http.get('*/api/game-players/squad-changes', () => HttpResponse.json({ round: null, latest: null, changes: null })), http.get('*/api/game-players/simulated-round', () => HttpResponse.json({ round: null })), http.get('*/api/teams', () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 100, pages: 1 })));
+export const server = setupServer(http.get('*/api/game-players/popularity', () => HttpResponse.json({ updatedAt: null })), http.get('*/api/game-players/squad-changes', () => HttpResponse.json({ round: null, latest: null, changes: null })), http.get('*/api/game-players/simulated-round', () => HttpResponse.json({ round: null })), http.get('*/api/teams', () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 100, pages: 1 })));
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => {
