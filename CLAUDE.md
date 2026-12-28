@@ -48,6 +48,8 @@ Stack exceptions to the global defaults: none (the admin panel stays a Vue 3 + V
 
 `docs/background-tasks.md` is the log of everything that runs by itself or in the background (the ticker's tasks, jobs, browser polling), with the go-live checklist: update it in the same change whenever you add, change or remove one (Chris, 2026-12-28).
 
+`docs/` is kept on this PC only, not on GitHub (Chris, 2026-12-28): never commit it. A fresh clone or worktree has no copy; read it in the main project folder.
+
 Read `docs/architecture.md` before changing routes, auth, security middleware or the front end (layout, auth details, UI conventions).
 
 - Every data route has `requireAuth` and `requireAdmin`; `/api/account` has `requireAuth` only and keys every query by `req.user.id`; `/api/public` (including `POST /contact`, 5 per hour) and the sign-up/verify/reset/Google routes are public and rate-limited, and never reveal whether an email has an account. Only Zod-parsed fields reach Prisma; sign-up and account schemas are shared with Nuxt from `src/shared/` (`@shared`). New routes throw typed errors (`src/lib/errors.ts`) and parse with `parseOrThrow`. Sign-in also has a per-account limit (20 wrong passwords an hour, keyed by the email's hash). Express listens on 127.0.0.1 (`API_HOST` overrides). Team names are unique by `teamNameKey` (look-alike letters folded). The tick runs an hourly clean-up (`src/engine/cleanup.ts`: expired refresh tokens, old email links, sign-ups unverified after 7 days).
