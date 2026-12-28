@@ -24,6 +24,14 @@ export const STATUS_TONE: Record<GameStatus, string> = {
   SUBS_OPEN: 'bg-[#f2d13c] text-[#2a1c00]',
 };
 
+/** The status as coloured text on a dark panel. */
+export const STATUS_TEXT: Record<GameStatus, string> = {
+  TRADES_OPEN: 'text-[#7fd88f]',
+  GAME_LOCKED: 'text-[#ff8a80]',
+  CHECK_LIVE_SCORES: 'text-[#ffe3a3]',
+  SUBS_OPEN: 'text-[#f2d13c]',
+};
+
 /** Live games and Check results: no team changes of any kind. */
 export const isReadOnlyStatus = (status: GameStatus | null | undefined): boolean => status === 'GAME_LOCKED' || status === 'CHECK_LIVE_SCORES';
 

@@ -1,4 +1,4 @@
-<!-- Statistics Centre › Difficulty: each club's next 5 Rounds, every opponent with the FPT it allows per game to guards,
+<!-- Stats centre › Difficulty: each club's next 5 Rounds, every opponent with the FPT it allows per game to guards,
      forwards or centers, in five bands (Chris, 2026-12-24: dark red = very hard, light red, light grey = average, light
      green, dark green = very easy). The number and an sr-only band name are in every cell, so colour is never the only
      cue; text at least 5.3:1 on every band. An opponent that hasn't played yet has no number and no band. -->

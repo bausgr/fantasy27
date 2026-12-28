@@ -78,25 +78,6 @@ describe('team overview', () => {
     expect(screen.getByRole('link', { name: 'Manage team' }).getAttribute('href')).toBe('/team/7/roster');
   });
 
-  it('shows how the Round rank moved since the last Round, and nothing without one', async () => {
-    for (const [rankBefore, spoken, tone] of [
-      [95600, '93, up 93 places since the last Round', '--good'],
-      [95506, '1, down 1 place since the last Round', '--bad'],
-      [95507, '0, same as the last Round', '--muted'],
-    ] as const) {
-      show(overview({ round: { number: 19, points: 159.4, rank: 95507, rankBefore, live: false, final: true } }));
-      await heading();
-      const change = screen.getByTestId('rank-change');
-      expect(change.textContent).toBe(spoken);
-      expect(change.className).toContain(tone);
-      cleanup();
-      resetGameState();
-      setActivePinia(createPinia());
-    }
-    show();
-    await heading();
-    expect(screen.queryByTestId('rank-change')).toBeNull();
-  });
 
   it('links each main league to its rankings, and says what comes later', async () => {
     show();

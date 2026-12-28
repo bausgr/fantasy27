@@ -136,7 +136,7 @@ describe('navigation', () => {
     };
     render(MainNav, { props: { current: '/rankings' } });
 
-    expect(screen.getAllByRole('link').map((l) => l.textContent?.trim())).toEqual(['Home', 'Statistics Centre', 'Lineups', 'Injuries', 'News', 'Schedule', 'Standings', 'Rankings', 'Rules', 'Prizes', 'Contact us']);
+    expect(screen.getAllByRole('link').map((l) => l.textContent?.trim())).toEqual(['Home', 'Stats centre', 'Lineups', 'Injuries', 'News', 'Schedule', 'Standings', 'Rankings', 'Rules', 'Prizes', 'Contact us']);
     expect(screen.getByRole('link', { name: 'Rankings' }).getAttribute('aria-current')).toBe('page');
     expect(screen.queryByText('Classic fantasy')).toBeNull();
   });

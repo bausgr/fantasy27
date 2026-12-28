@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Statistics Centre: Players (the official stats columns plus ours), Teams (club ratings as charts) and Difficulty
+// Stats centre: Players (the official stats columns plus ours), Teams (club ratings as charts) and Difficulty
 // (what each club's next opponents allow to guards, forwards and centers), all from the season stats payload, loaded
 // in the browser and aggregated there. The Teams tab is #teams in the address, Difficulty is #difficulty.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
@@ -14,7 +14,7 @@ import { useSeasonStatsStore } from '~/stores/seasonStats';
 import { cardPlayer } from '~/utils/stats';
 
 definePageMeta({ layout: 'app' });
-useHead({ title: 'Statistics Centre' });
+useHead({ title: 'Stats centre' });
 
 type Tab = 'players' | 'teams' | 'difficulty';
 const TABS: { key: Tab; label: string }[] = [
@@ -64,8 +64,8 @@ function open(p: StatsPlayer) {
 <template>
   <div class="mx-auto max-w-[1400px] px-4 md:px-6 py-8">
     <!-- For screen readers only: the menu already shows where you are. -->
-    <h1 class="sr-only">Statistics Centre</h1>
-    <div role="tablist" aria-label="Statistics Centre views" class="flex gap-1 mb-5" @keydown="onTabKey">
+    <h1 class="sr-only">Stats centre</h1>
+    <div role="tablist" aria-label="Stats centre views" class="flex gap-1 mb-5" @keydown="onTabKey">
       <button
         v-for="t in TABS"
         :id="`tab-${t.key}`"

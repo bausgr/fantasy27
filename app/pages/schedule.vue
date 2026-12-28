@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Schedule: every Round, its Turns and games, with key players. Rounds and games from /api/public/schedule; key players
-// from the season stats payload. Difficulty is a tab of the Statistics Centre (Chris, 2026-12-28).
+// from the season stats payload. Difficulty is a tab of the Stats centre (Chris, 2026-12-28).
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { ScheduleResponse } from '@shared/stats';
 import ScheduleGameRow from '~/components/stats/ScheduleGameRow.vue';

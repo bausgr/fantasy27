@@ -199,39 +199,39 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
         <div class="flex flex-wrap gap-3 items-end">
           <div class="grid gap-1">
             <label for="st-from" class="text-xs font-bold uppercase tracking-wider text-(--muted)">From</label>
-            <select id="st-from" class="field !w-auto" :value="range.from" @change="setFrom">
+            <select id="st-from" class="field rounded-lg !w-auto" :value="range.from" @change="setFrom">
               <option v-for="r in rounds" :key="r" :value="r">Round {{ r }}</option>
             </select>
           </div>
           <div class="grid gap-1">
             <label for="st-to" class="text-xs font-bold uppercase tracking-wider text-(--muted)">To</label>
-            <select id="st-to" class="field !w-auto" :value="range.to" @change="setTo">
+            <select id="st-to" class="field rounded-lg !w-auto" :value="range.to" @change="setTo">
               <option v-for="r in rounds" :key="r" :value="r">Round {{ r }}</option>
             </select>
           </div>
           <div class="grid gap-1">
             <span id="st-mode-l" class="text-xs font-bold uppercase tracking-wider text-(--muted)">Stats type</span>
             <div class="flex gap-1" role="group" aria-labelledby="st-mode-l">
-              <button type="button" class="chip tag px-4" :aria-pressed="mode === 'AVG'" title="Per game" @click="mode = 'AVG'">AVG</button>
-              <button type="button" class="chip tag px-4" :aria-pressed="mode === 'TOT'" title="Totals" @click="mode = 'TOT'">TOT</button>
+              <button type="button" class="chip rounded-lg px-4" :aria-pressed="mode === 'AVG'" title="Per game" @click="mode = 'AVG'">AVG</button>
+              <button type="button" class="chip rounded-lg px-4" :aria-pressed="mode === 'TOT'" title="Totals" @click="mode = 'TOT'">TOT</button>
             </div>
           </div>
           <div class="grid gap-1">
             <span id="st-role-l" class="text-xs font-bold uppercase tracking-wider text-(--muted)">Role</span>
             <div class="flex gap-1" role="group" aria-labelledby="st-role-l">
-              <button v-for="r in ROLES" :key="r" type="button" class="chip tag px-3" :aria-pressed="filters.role === r" @click="setRole(r)">{{ r === 'ALL' ? 'All' : r }}</button>
+              <button v-for="r in ROLES" :key="r" type="button" class="chip rounded-lg px-3" :aria-pressed="filters.role === r" @click="setRole(r)">{{ r === 'ALL' ? 'All' : r }}</button>
             </div>
           </div>
           <div class="grid gap-1">
             <label for="st-club" class="text-xs font-bold uppercase tracking-wider text-(--muted)">Club</label>
-            <select id="st-club" v-model="filters.club" class="field !w-auto" @change="page = 1">
+            <select id="st-club" v-model="filters.club" class="field rounded-lg !w-auto" @change="page = 1">
               <option value="">All clubs</option>
               <option v-for="c in clubs" :key="c.code" :value="c.code">{{ c.shortName }}</option>
             </select>
           </div>
           <div class="grid gap-1">
             <label for="st-avail" class="text-xs font-bold uppercase tracking-wider text-(--muted)">Availability</label>
-            <select id="st-avail" v-model="filters.availability" class="field !w-auto" @change="page = 1">
+            <select id="st-avail" v-model="filters.availability" class="field rounded-lg !w-auto" @change="page = 1">
               <option value="">All statuses</option>
               <option v-for="[value, label] in AVAILABILITY" :key="value" :value="value">{{ label }}</option>
             </select>
@@ -239,7 +239,7 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
         </div>
         <div class="flex flex-wrap gap-3 items-center">
           <label class="sr-only" for="st-q">Search players</label>
-          <input id="st-q" v-model="filters.search" class="field md:!w-64" type="search" placeholder="Search by name" autocomplete="off" maxlength="40" @input="page = 1" />
+          <input id="st-q" v-model="filters.search" class="field rounded-lg md:!w-64" type="search" placeholder="Search by name" autocomplete="off" maxlength="40" @input="page = 1" />
           <label class="flex items-center gap-2 text-sm text-(--muted)">
             Max credits
             <input v-model.number="filters.maxPrice" type="range" min="4" max="30" step="0.5" class="w-28 accent-(--orange)" @input="page = 1" />
@@ -247,7 +247,7 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
           </label>
           <label class="flex items-center gap-2 text-sm text-(--muted)">
             Min games
-            <select v-model.number="filters.minGames" class="field !w-auto !min-h-10 text-(--text)" @change="page = 1">
+            <select v-model.number="filters.minGames" class="field rounded-lg !w-auto !min-h-10 text-(--text)" @change="page = 1">
               <option v-for="n in [0, 1, 3, 5, 10]" :key="n" :value="n">{{ n || 'Any' }}</option>
             </select>
           </label>
