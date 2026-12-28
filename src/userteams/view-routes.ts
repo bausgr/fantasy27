@@ -82,7 +82,7 @@ teamViewRouter.get('/:id', async (req, res) => {
     turn: { roundNumber: snapshot.turn.round.number, roundName: snapshot.turn.round.name, number: snapshot.turn.number, live: !completed },
     slots: scored.slots.map((s) => {
       const before = earlier.get(s.playerId);
-      return { slot: s.slot, position: s.position, role: s.role, player: byId.get(s.playerId) ?? null, base: s.base, points: s.points, dnp: s.dnp, earlier: before ?? null, ...roundPointsOf(s, before) };
+      return { slot: s.slot, position: s.position, role: s.role, player: byId.get(s.playerId) ?? null, base: s.base, points: s.points, dnp: s.dnp, playing: s.playing, earlier: before ?? null, ...roundPointsOf(s, before) };
     }),
     captainPlayerId: lineup.captainPlayerId,
     formation: lineup.formation ?? null,

@@ -1,6 +1,6 @@
 <!--
   A player's slot, on the court and (builder) in the 6th man, coach and bench area: his jersey (ClubJersey; a coach: shirt and tie), standing on the name plate, with the injury and hot badges (top left, only when they apply), the captain mark
-  (beside it, right) and × sell (top right). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once his
+  (beside it, right), × sell (top right) and, while his game is on, a pulsing red dot in the same place (never both: no sales during games). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once his
   game has tipped off (0 until he has some), otherwise the price and the Turn with home/away and opponent. Empty: a slot to fill.
 -->
 <script setup lang="ts">
@@ -30,7 +30,7 @@ defineProps<{
   canTrade: boolean;
   fixtures: MarketFixture[] | undefined;
   /** His Round points so far (null: none yet, the price shows instead); undefined: no points shown. */
-  score?: { points: number | null; dnp: boolean };
+  score?: { points: number | null; dnp: boolean; playing?: boolean };
   /** Smaller jersey and name plate, for the builder's low court. */
   compact?: boolean;
 }>();
@@ -62,11 +62,12 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       >
         <ClubJersey :team-code="player.teamCode" :tag="player.teamTag" :number="player.jerseyNumber" :coach="place.position === 'HC'" :size="compact ? 'court' : 'lg'" class="drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
       </button>
-      <span v-if="captain" class="absolute left-full ml-1 bottom-1 bg-(--orange) text-(--on-orange) font-extrabold grid place-items-center rounded-full ring-2 ring-(--ink)" :class="compact ? 'w-[18px] h-[18px] text-[11px]' : 'w-5 h-5 text-xs'" aria-label="Captain">C</span>
+      <span v-if="captain" class="absolute left-full ml-1 bottom-1 bg-(--orange) text-(--on-orange) font-extrabold grid place-items-center rounded-full" :class="compact ? 'w-[18px] h-[18px] text-[11px]' : 'w-5 h-5 text-xs'" aria-label="Captain">C</span>
       <span v-if="(player.availabilityStatus !== 'READY' && place.position !== 'HC') || player.hot" class="absolute top-0 -left-3 flex flex-col gap-0.5">
         <InjuryBadge v-if="player.availabilityStatus !== 'READY' && place.position !== 'HC'" :status="player.availabilityStatus" :label="player.availability" :note="player.availabilityNote" />
-        <HotBadge v-if="player.hot" />
+        <HotBadge v-if="player.hot" :class="place.position === 'HC' ? '-translate-x-0.5' : 'translate-x-1'" />
       </span>
+      <span v-if="score?.playing" class="absolute top-0.5 left-full ml-1 grid" data-testid="playing-now" title="Playing now"><span class="live-dot lg pulse playing-dot" aria-hidden="true"></span><span class="sr-only">Playing now</span></span>
       <button
         v-if="canTrade"
         type="button"

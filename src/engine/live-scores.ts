@@ -17,6 +17,8 @@ export interface PlayerTurnScore {
   dnp: boolean;
   /** PLAYED, POSTPONED or CANCELLED. */
   outcome: string;
+  /** His game is on now: tipped off and not final yet (left out otherwise). */
+  playing?: boolean;
 }
 
 export interface TurnScores {
@@ -109,17 +111,18 @@ async function liveScores(turnId: number, seasonCode: string): Promise<TurnScore
   /** One player in one game that has tipped off: his base so far, or DNP once that game is final. */
   const inGame = (p: (typeof gamePlayers)[number], club: { gameCode: string; isHome: boolean }): PlayerTurnScore | null => {
     const h = head.get(club.gameCode) ?? { home_score: null, away_score: null, overtimes: 0 };
+    const playing = !finalGames.has(club.gameCode);
     if (p.position === 'HC') {
       const own = club.isHome ? h.home_score : h.away_score;
       const opp = club.isHome ? h.away_score : h.home_score;
-      return { base: coachScore(own, opp, h.overtimes), dnp: false, outcome: 'PLAYED' };
+      return { base: coachScore(own, opp, h.overtimes), dnp: false, outcome: 'PLAYED', playing };
     }
     const line = lineOf.get(`${club.gameCode}:${p.playerCode}`);
     if (!line && !p.active) return null;
     if (!line || line.time_played <= 0) {
-      return { base: 0, dnp: finalGames.has(club.gameCode), outcome: 'PLAYED' };
+      return { base: 0, dnp: !playing, outcome: 'PLAYED', playing };
     }
-    return { base: liveBase(line, h), dnp: false, outcome: 'PLAYED' };
+    return { base: liveBase(line, h), dnp: false, outcome: 'PLAYED', playing };
   };
 
   for (const p of gamePlayers) {
@@ -134,14 +137,14 @@ async function liveScores(turnId: number, seasonCode: string): Promise<TurnScore
     const p = byCode.get(line.player_code);
     if (!p || players[p.id] || p.position === 'HC' || line.time_played <= 0) continue;
     const h = head.get(line.game_code);
-    if (h) players[p.id] = { base: liveBase(line, h), dnp: false, outcome: 'PLAYED' };
+    if (h) players[p.id] = { base: liveBase(line, h), dnp: false, outcome: 'PLAYED', playing: !finalGames.has(line.game_code) };
   }
   return { turnId, final: false, players };
 }
 
-/** Two games of one Turn: the bases add up; DNP only when DNP in both. */
+/** Two games of one Turn: the bases add up; DNP only when DNP in both; playing while either is on. */
 function addGames(a: PlayerTurnScore, b: PlayerTurnScore): PlayerTurnScore {
-  return { base: round1(a.base + b.base), dnp: a.dnp && b.dnp, outcome: 'PLAYED' };
+  return { base: round1(a.base + b.base), dnp: a.dnp && b.dnp, outcome: 'PLAYED', playing: a.playing || b.playing };
 }
 
 function liveBase(line: LiveLine, h: { home_score: number | null; away_score: number | null }): number {
@@ -190,14 +193,14 @@ export interface Lineup {
 }
 
 /** Each slot's points for a lineup snapshot, and the team total (null until a player of the team has a score). */
-export function lineupScores(lineup: Lineup, scores: TurnScores): { slots: (LineupSlot & { base: number | null; points: number | null; dnp: boolean })[]; total: number | null } {
+export function lineupScores(lineup: Lineup, scores: TurnScores): { slots: (LineupSlot & { base: number | null; points: number | null; dnp: boolean; playing: boolean })[]; total: number | null } {
   let total: number | null = null;
   const slots = lineup.slots.map((s) => {
     const score = scores.players[String(s.playerId)];
-    if (!score) return { ...s, base: null, points: null, dnp: false };
+    if (!score) return { ...s, base: null, points: null, dnp: false, playing: false };
     const points = lineupPoints(score.base, s.role, s.playerId === lineup.captainPlayerId, score.outcome);
     total = round1((total ?? 0) + points);
-    return { ...s, base: score.base, points, dnp: score.dnp };
+    return { ...s, base: score.base, points, dnp: score.dnp, playing: score.playing === true };
   });
   return { slots, total };
 }

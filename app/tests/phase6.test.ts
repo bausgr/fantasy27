@@ -241,7 +241,7 @@ describe('another team, read-only', () => {
     team: { id: 42, name: 'Downtown Kings', ownerName: 'Maria Georgiou', favouriteTeamTag: 'OLY', crestUrl: null, seasonScore: 2048.6, globalRank: 1 },
     turn: { roundNumber: 16, roundName: 'Round 16', number: 1, live: true },
     slots: [
-      { slot: 1, position: 'G', role: 'STARTER', player: p(1, 'G', 'WALKUP', { hot: true }), base: 15, points: 30, dnp: false, earlier: null, roundPoints: 30, roundDnp: false },
+      { slot: 1, position: 'G', role: 'STARTER', player: p(1, 'G', 'WALKUP', { hot: true }), base: 15, points: 30, dnp: false, playing: true, earlier: null, roundPoints: 30, roundDnp: false },
       { slot: 5, position: 'F', role: 'STARTER', player: p(5, 'F', 'VEZENKOV'), base: null, points: 0, dnp: true, earlier: null, roundPoints: 0, roundDnp: true },
       { slot: 9, position: 'C', role: 'STARTER', player: p(9, 'C', 'MILUTINOV', { teamCode: 'PAN', teamTag: 'PAO' }), base: null, points: null, dnp: false, earlier: null, roundPoints: null, roundDnp: false },
       { slot: 3, position: 'G', role: 'SIXTH', player: p(3, 'G', 'DORSEY'), base: 8, points: 8, dnp: false, earlier: null, roundPoints: 8, roundDnp: false },
@@ -279,6 +279,8 @@ describe('another team, read-only', () => {
     expect(milutinov.textContent).toContain('10.0');
     expect(screen.getByRole('button', { name: 'Open Test Walkup player card' }).closest('[data-slot]')!.querySelector('[title^="Hot"]')).toBeTruthy();
     expect(screen.getByLabelText('Captain')).toBeTruthy();
+    // Only the player whose game is on has the dot.
+    expect(screen.getAllByTestId('playing-now').map((d) => d.closest('[data-slot]')!.getAttribute('data-slot'))).toEqual(['1']);
     expect(await screen.findAllByText('home against')).toBeTruthy();
     // Nothing to change: no sell, swap or captain buttons.
     expect(screen.queryByRole('button', { name: /^Sell |^Swap / })).toBeNull();
@@ -351,6 +353,7 @@ describe('a page left open while a Turn is completed', () => {
     render(HomePage, { global: { plugins: [signedIn()] } });
     expect(await screen.findByText('309.1')).toBeTruthy();
     expect(screen.getByText('9.1')).toBeTruthy();
+    expect(screen.getByTestId('team-scores').textContent).not.toContain('R16 rank'); // no Round rank during live games
 
     list = live(5.5, 305.5);
     await waitFor(() => {
@@ -368,6 +371,7 @@ describe('a page left open while a Turn is completed', () => {
 
     const card = await screen.findByTestId('team-scores');
     expect(card.textContent).toMatch(/(?<!Round )R1688\.1/);
+    expect(card.textContent).toContain('R16 rank3');
     expect(card.textContent).not.toContain('so far');
     expect(screen.queryByText(/Team value/)).toBeNull();
   });

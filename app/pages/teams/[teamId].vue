@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Another player's team, read-only, always as it was at the latest lock (changes made since stay hidden until the next
-// Turn locks), with each player's points in that Turn. Opened from the rankings; signed-in players only.
+// Turn locks), with each player's points in that Turn, re-read every 60 s while games are on. Opened from the rankings; signed-in players only.
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import type { Market, MarketFixture, TeamPlayerView, TeamView } from '@shared/userteams';
 import FormAlert from '~/components/FormAlert.vue';
@@ -8,8 +8,9 @@ import TeamCrest from '~/components/home/TeamCrest.vue';
 import LockedLineup from '~/components/team/LockedLineup.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
 import { apiRequest } from '~/composables/useApi';
-import { useGameState } from '~/composables/useGameState';
-import { formatRank, formatScore, STATUS_LABEL, STATUS_TONE } from '~/utils/game';
+import { useGameMoved, useGameState } from '~/composables/useGameState';
+import { useLiveReload } from '~/composables/useLiveReload';
+import { formatRank, formatScore, isReadOnlyStatus, STATUS_LABEL, STATUS_TONE } from '~/utils/game';
 
 definePageMeta({ layout: 'app', middleware: 'signed-in', key: (route) => route.fullPath });
 
@@ -39,6 +40,18 @@ onMounted(async () => {
     .then((m) => (fixtures.value = m.fixtures))
     .catch(() => undefined);
 });
+
+/** Reads the points again; a failed read keeps what is on the page. */
+async function reload() {
+  if (!view.value) return;
+  try {
+    view.value = await apiRequest<TeamView>(`/api/userteam-views/${teamId}`);
+  } catch {
+    // The next read comes in 60 s.
+  }
+}
+useGameMoved(() => void reload());
+useLiveReload(reload, () => view.value?.turn?.live === true || isReadOnlyStatus(game.value?.status));
 
 const cards = computed(() => {
   const v = view.value;
