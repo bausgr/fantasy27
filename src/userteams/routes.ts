@@ -260,7 +260,7 @@ userteamsRouter.get('/:id/scores', async (req, res) => {
       captainPlayerId: lineup.captainPlayerId,
       slots: scored.slots.map((s) => {
         const before = earlier.get(s.playerId);
-        return { slot: s.slot, position: s.position, role: s.role, player: byId.get(s.playerId) ?? null, base: s.base, points: s.points, dnp: s.dnp, earlier: before ?? null, ...roundPointsOf(s, before) };
+        return { slot: s.slot, position: s.position, role: s.role, player: byId.get(s.playerId) ?? null, base: s.base, points: s.points, dnp: s.dnp, playing: s.playing, earlier: before ?? null, ...roundPointsOf(s, before) };
       }),
     };
   }
@@ -328,7 +328,7 @@ userteamsRouter.get('/:id/rounds/:number', async (req, res) => {
     creditsChange: change,
     slots: lineupScores(lineup, scores).slots.map((s) => {
       const before = earlier.get(s.playerId);
-      return { slot: s.slot, position: s.position, role: s.role, player: byId.get(s.playerId) ?? null, base: s.base, points: s.points, dnp: s.dnp, earlier: before ?? null, ...roundPointsOf(s, before) };
+      return { slot: s.slot, position: s.position, role: s.role, player: byId.get(s.playerId) ?? null, base: s.base, points: s.points, dnp: s.dnp, playing: s.playing, earlier: before ?? null, ...roundPointsOf(s, before) };
     }),
     captainPlayerId: lineup.captainPlayerId,
     playedRounds: rounds,

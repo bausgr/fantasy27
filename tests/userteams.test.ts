@@ -1273,6 +1273,8 @@ describe('Phase 6: scores and ranks', () => {
     expect(bySlot.get(3)).toMatchObject({ points: 0, dnp: true, roundPoints: 0, roundDnp: true });
     // The coach of AAA, up 10: +10.
     expect(bySlot.get(11)).toMatchObject({ points: 10 });
+    // Playing now: AAA–BBB is on, CCC's game is final.
+    expect([1, 2, 3, 11].map((n) => bySlot.get(n)!.playing)).toEqual([true, true, false, true]);
     expect(body.current.total).toBe(32);
     expect(body.roundScore).toBe(71.6);
     // The mock team has 0 stored season points: the total moves by the live Turn's 32.
@@ -1294,6 +1296,8 @@ describe('Phase 6: scores and ranks', () => {
     expect(bySlot.get(2)).toMatchObject({ points: 0, dnp: false, roundPoints: 0, roundDnp: false });
     expect(bySlot.get(11)).toMatchObject({ points: 0 }); // the AAA coach: no score yet
     expect(bySlot.get(3)).toMatchObject({ points: null, roundPoints: null });
+    // Playing now from the tip-off, before the first live snapshot.
+    expect([2, 3, 11].map((n) => bySlot.get(n)!.playing)).toEqual([true, false, true]);
     expect(body.current.total).toBe(0);
   });
 

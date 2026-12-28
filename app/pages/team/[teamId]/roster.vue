@@ -119,7 +119,7 @@ const scoreOf = (s: Slot) => {
   if (!current || s.playerId === null) return undefined;
   if (!readOnly.value && !(status.value === 'SUBS_OPEN' && (isPlayed(s) || s.role === 'COACH'))) return undefined;
   const scored = current.slots.find((x) => x.player?.id === s.playerId);
-  return scored ? { points: roundPointsInRole(scored, s.role, lostCaptaincy(s.playerId)), dnp: scored.roundDnp } : undefined;
+  return scored ? { points: roundPointsInRole(scored, s.role, lostCaptaincy(s.playerId)), dnp: scored.roundDnp, playing: readOnly.value && scored.playing } : undefined;
 };
 /** The team's Round points as the team stands now: a player benched after he played already counts half here, a former captain once. */
 const roundScore = computed(() => {

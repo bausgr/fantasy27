@@ -283,14 +283,15 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 .banner-live .live-dot { background: #fff; }
 .banner-check { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a2a0e; color: #ffe3a3; }
 .live-dot.lg { width: 11px; height: 11px; }
+/* "Playing now" on a player card: a stronger red with a dark edge, so it shows on the court. */
+.playing-dot { background: #ff2d2d; outline: 1.5px solid var(--ink); }
 .dot-amber { width: 10px; height: 10px; border-radius: 999px; background: #f2b53c; box-shadow: 0 0 0 3px rgba(242, 181, 60, 0.22); flex: none; }
 /* A small × in a 24px button, so it stays easy to hit (WCAG 2.5.8). */
 .sell-x-mark { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
 .sell-x:hover .sell-x-mark { background: #c9eefa; }
-.hot { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; flex: none;
-  background: radial-gradient(circle at 35% 30%, #ffe08a, #e6a623 70%); box-shadow: 0 0 0 2px var(--ink); color: #8a1308; }
-/* Fire icon #8a1308 on the gold #e6a623: about 4.5:1 (WCAG 1.4.11 needs 3:1 for a meaningful graphic). */
-.hot.sm { width: 18px; height: 18px; box-shadow: none; }
+.hot { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; color: orangered; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.6)); }
+/* Orange-red on --ink: about 5.4:1. On the light court it is lower: the soft shadow helps, and the pop-up says it in words. */
+.hot.sm { width: 18px; height: 18px; filter: none; }
 .venue { display: inline-flex; align-items: center; gap: 0.2rem; }
 /* The player's own teams: a blue-grey lighter than the other rows, with lighter muted text to match. */
 .rank-me { --muted: #ccd3d8; background: #2c4450; box-shadow: inset 3px 0 0 var(--orange); }

@@ -298,6 +298,8 @@ export interface ScoredSlot {
   /** Turn points: captain ×2, bench ×0.5. */
   points: number | null;
   dnp: boolean;
+  /** Live Turn: his game is on now (tipped off, not final). Not whether he is on the court: the API doesn't say. */
+  playing?: boolean;
   /** His points in the Round's earlier Turns (a Turn 1 player during Turn 2); null when he had none. */
   earlier: { turns: number[]; base: number; points: number; dnp: boolean } | null;
   /** The Round so far: earlier Turns plus this one; null while he has no points yet. */

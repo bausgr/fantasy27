@@ -1,11 +1,23 @@
 <script setup lang="ts">
-// How long each step of a season simulation took, newest first, split into the app's work and the simulation's.
-import { computed } from 'vue';
+// How long each step of a season simulation took, newest first, 10 on a page, split into the app's work and the simulation's.
+import { computed, ref, watch } from 'vue';
 import type { SimStep, SimWaits } from '@/api/types';
+import PaginationBar from '@/components/PaginationBar.vue';
 
 const props = defineProps<{ steps: SimStep[] }>();
 
-const newestFirst = computed(() => [...props.steps].reverse());
+const PAGE_SIZE = 10;
+const page = ref(1);
+const pages = computed(() => Math.max(1, Math.ceil(props.steps.length / PAGE_SIZE)));
+// A new run starts with fewer steps: never stay on a page that is gone.
+watch(pages, (n) => (page.value = Math.min(page.value, n)));
+/** The page's steps, each with its place in the run as the row's key. */
+const shown = computed(() =>
+  props.steps
+    .map((step, at) => ({ step, at }))
+    .reverse()
+    .slice((page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE),
+);
 
 const KIND_LABEL: Record<Exclude<SimStep['kind'], 'USERS'>, string> = { LIVE: 'to Live games', CHECK: 'to Check results', EVALUATE: 'evaluated', OPEN: 'opened' };
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -47,10 +59,10 @@ function movesNote(step: SimStep): string | null {
         during the step; without an answer in 2 seconds the app goes on without Redis, and an unsaved change may not be kept.
       </p>
     </div>
-    <div class="max-h-96 overflow-auto" tabindex="0" role="region" aria-labelledby="sim-times">
+    <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="sim-times">
       <table class="w-full text-sm">
         <caption class="sr-only">Time per step, newest first</caption>
-        <thead class="sticky top-0 bg-slate-50">
+        <thead class="bg-slate-50">
           <tr>
             <th scope="col" class="th">Step</th>
             <th scope="col" class="th">Teams</th>
@@ -64,7 +76,7 @@ function movesNote(step: SimStep): string | null {
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100">
-          <tr v-for="(s, i) in newestFirst" :key="steps.length - i">
+          <tr v-for="{ step: s, at } in shown" :key="at">
             <th scope="row" class="td text-left font-normal">Round {{ s.round }} Turn {{ s.turn }}, {{ what(s) }}</th>
             <td class="td tabular-nums">{{ s.teams }}</td>
             <td class="td font-semibold tabular-nums">{{ seconds(s.total) }}</td>
@@ -106,5 +118,6 @@ function movesNote(step: SimStep): string | null {
         </tbody>
       </table>
     </div>
+    <PaginationBar v-if="pages > 1" v-model="page" :pages="pages" :total="steps.length" label="steps" />
   </section>
 </template>

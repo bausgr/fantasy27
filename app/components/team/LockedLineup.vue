@@ -25,7 +25,7 @@ const ofRole = (role: Role) => props.slots.filter((s) => s.role === role);
 const shown = (s: ScoredSlot): TeamPlayerView | undefined =>
   s.player && props.past ? { ...s.player, availabilityStatus: 'READY', availability: 'Ready', hot: false } : (s.player ?? undefined);
 /** His Round points so far (a Turn 1 player keeps his during Turn 2). */
-const scoreOf = (s: ScoredSlot) => (props.past ? { points: s.roundPoints ?? 0, dnp: s.roundDnp } : { points: s.roundPoints, dnp: s.roundDnp });
+const scoreOf = (s: ScoredSlot) => (props.past ? { points: s.roundPoints ?? 0, dnp: s.roundDnp } : { points: s.roundPoints, dnp: s.roundDnp, playing: s.playing });
 const fixturesOf = (s: ScoredSlot) => (s.player ? props.fixtures?.[s.player.teamCode] : undefined);
 const courtSpots = computed(() => courtSpotsOf(ofRole('STARTER')));
 /** The pop-up gets the player as he is today, not as the token shows him. */

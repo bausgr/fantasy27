@@ -216,13 +216,19 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
     </div>
 
     <div class="flex flex-wrap items-center justify-end gap-3 mt-4">
-      <nav v-if="data && data.pages > 1" aria-label="Pages" class="flex items-center gap-2">
-        <button type="button" class="btn btn-ghost !min-h-11" :disabled="data.page <= 1" aria-label="Previous 50 teams" @click="page--">
+      <nav v-if="data && data.pages > 1" aria-label="Pages" class="flex items-center gap-1 sm:gap-2">
+        <button type="button" class="btn btn-ghost !min-h-11 !px-3 sm:!px-4" :disabled="data.page <= 1" aria-label="First 50 teams" @click="page = 1">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 6l-6 6 6 6M7 6v12" /></svg>
+        </button>
+        <button type="button" class="btn btn-ghost !min-h-11 !px-3 sm:!px-4" :disabled="data.page <= 1" aria-label="Previous 50 teams" @click="page--">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
         </button>
-        <span class="text-sm tabular-nums min-w-40 text-center" aria-live="polite">{{ pageText }}</span>
-        <button type="button" class="btn btn-ghost !min-h-11" :disabled="data.page >= data.pages" aria-label="Next 50 teams" @click="page++">
+        <span class="text-sm tabular-nums min-w-28 sm:min-w-40 text-center" aria-live="polite">{{ pageText }}</span>
+        <button type="button" class="btn btn-ghost !min-h-11 !px-3 sm:!px-4" :disabled="data.page >= data.pages" aria-label="Next 50 teams" @click="page++">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+        </button>
+        <button type="button" class="btn btn-ghost !min-h-11 !px-3 sm:!px-4" :disabled="data.page >= data.pages" aria-label="Last teams" @click="page = data.pages">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l6 6-6 6M17 6v12" /></svg>
         </button>
       </nav>
     </div>

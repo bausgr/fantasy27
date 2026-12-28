@@ -1,5 +1,5 @@
 // The app shell's navigation (the mockup's order; Rankings moved up from Classic fantasy, Chris 2026-12-25).
-export type NavIcon = 'home' | 'stats' | 'lineups' | 'news' | 'schedule' | 'standings' | 'rules' | 'prizes' | 'contact' | 'team' | 'more' | 'plus' | 'rankings';
+export type NavIcon = 'home' | 'stats' | 'lineups' | 'injuries' | 'news' | 'schedule' | 'standings' | 'rules' | 'prizes' | 'contact' | 'team' | 'more' | 'plus' | 'rankings';
 
 export interface NavItem {
   to: string;
@@ -9,8 +9,9 @@ export interface NavItem {
 
 export const MAIN_NAV: readonly NavItem[] = [
   { to: '/', label: 'Home', icon: 'home' },
-  { to: '/stats', label: 'Stats', icon: 'stats' },
+  { to: '/stats', label: 'Statistics Centre', icon: 'stats' },
   { to: '/lineups', label: 'Lineups', icon: 'lineups' },
+  { to: '/injuries', label: 'Injuries', icon: 'injuries' },
   { to: '/news', label: 'News', icon: 'news' },
   { to: '/schedule', label: 'Schedule', icon: 'schedule' },
   { to: '/standings', label: 'Standings', icon: 'standings' },
@@ -20,7 +21,7 @@ export const MAIN_NAV: readonly NavItem[] = [
   { to: '/contact', label: 'Contact us', icon: 'contact' },
 ];
 
-/** The phone's bottom bar (More opens the drawer with the rest). */
+/** The phone's bottom bar (More opens the drawer with the rest); short names, the buttons are small. */
 export const PHONE_NAV: readonly NavItem[] = [
   { to: '/', label: 'Home', icon: 'home' },
   { to: '/team', label: 'My team', icon: 'team' },

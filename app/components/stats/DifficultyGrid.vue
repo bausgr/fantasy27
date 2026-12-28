@@ -1,4 +1,4 @@
-<!-- Schedule › Difficulty: each club's next 5 Rounds, every opponent with the FPT it allows per game to guards,
+<!-- Statistics Centre › Difficulty: each club's next 5 Rounds, every opponent with the FPT it allows per game to guards,
      forwards or centers, in five bands (Chris, 2026-12-24: dark red = very hard, light red, light grey = average, light
      green, dark green = very easy). The number and an sr-only band name are in every cell, so colour is never the only
      cue; text at least 5.3:1 on every band. An opponent that hasn't played yet has no number and no band. -->
@@ -30,8 +30,8 @@ const view = computed(() => difficulty(props.stats, pos.value));
 const runs = computed(() => {
   const rated = view.value.rows.filter((r) => r.run !== null);
   return [
-    { key: 'easy', title: 'Easiest', rows: rated.slice(0, 3), edge: 'border-[#8fdc9b]', number: 'text-[#8fdc9b]' },
-    { key: 'hard', title: 'Hardest', rows: rated.slice(3).slice(-3).reverse(), edge: 'border-[#e5383b]', number: 'text-[#e5383b]' },
+    { key: 'easy', title: 'Best', rows: rated.slice(0, 3), edge: 'border-[#8fdc9b]', number: 'text-[#8fdc9b]' },
+    { key: 'hard', title: 'Toughest', rows: rated.slice(3).slice(-3).reverse(), edge: 'border-[#e5383b]', number: 'text-[#e5383b]' },
   ].filter((g) => g.rows.length);
 });
 const roundsText = computed(() => {
@@ -59,14 +59,14 @@ const crest = (code: string) => props.stats.clubs.get(code)?.crestUrl ?? null;
     <p v-if="!view.rounds.length" class="slab rounded-[10px] p-6 text-(--muted)">No games to come this season.</p>
     <template v-else>
       <section v-for="g in runs" :key="g.key" :aria-labelledby="`${g.key}-h`" class="mb-8">
-        <h2 :id="`${g.key}-h`" class="display font-bold text-2xl mb-3">{{ g.title }} runs for {{ posName }}, {{ roundsText }}</h2>
+        <h2 :id="`${g.key}-h`" class="display font-bold text-2xl mb-3">{{ g.title }} upcoming games for {{ posName }}, {{ roundsText }}</h2>
         <ol class="grid gap-2 md:grid-cols-3">
           <li v-for="(r, i) in g.rows" :key="r.club" class="flex items-center gap-3 bg-(--panel) rounded-[10px] border-l-4 px-3 py-2.5" :class="g.edge">
             <span class="display font-normal text-3xl w-6" :class="g.number" aria-hidden="true">{{ i + 1 }}</span>
             <TeamCrest :code="clubTag(stats.clubs, r.club)" :url="crest(r.club)" />
             <span class="min-w-0 flex-1">
               <span class="block display font-normal text-xl truncate">{{ name(r.club) }}</span>
-              <span class="block text-sm text-(--muted)">Opponents allow <strong class="font-bold">{{ fixed(r.run) }}</strong> FPT per game to {{ posName }}</span>
+              <span class="block text-sm text-(--muted)">Next opponents allow <strong class="font-bold">{{ fixed(r.run) }}</strong> FPT per game to {{ posName }}</span>
             </span>
           </li>
         </ol>

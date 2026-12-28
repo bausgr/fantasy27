@@ -75,6 +75,8 @@ const roundLabel = (t: UserteamSummary) => {
   const number = t.latestRound?.number ?? state.value?.round?.number;
   return number === undefined ? 'Round' : `R${number}`;
 };
+/** The Round rank exists once a Turn of it is completed, and not while games are live. */
+const hasRoundRank = (t: UserteamSummary) => (t.latestRound?.rank ?? null) !== null;
 const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digit', year: 'numeric' };
 </script>
 
@@ -133,10 +135,16 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
               <span class="min-w-0">
                 <span class="block display font-bold text-2xl truncate">{{ t.name }}</span>
                 <span v-if="!t.saved" class="block text-sm text-(--muted)">Pick your players</span>
-                <span v-else class="mt-2 grid grid-cols-[repeat(3,auto)] justify-start gap-x-6 sm:gap-x-12 text-xs uppercase tracking-wide text-(--muted)" data-testid="team-scores">
+                <span
+                  v-else
+                  class="mt-2 gap-x-6 gap-y-2 text-xs uppercase tracking-wide text-(--muted)"
+                  :class="hasRoundRank(t) ? 'flex flex-wrap [&>span]:whitespace-nowrap' : 'grid grid-cols-[repeat(3,auto)] justify-start sm:gap-x-12'"
+                  data-testid="team-scores"
+                >
                   <span>{{ roundLabel(t) }}<span class="block num text-2xl text-(--orange)">{{ t.latestRound ? formatScore(t.latestRound.points) : '–' }}</span></span>
                   <span>Season total<span class="block num text-2xl text-(--text)">{{ formatScore(t.seasonScore) }}</span></span>
                   <span>Global rank<span class="block num text-2xl text-(--text)">{{ t.globalRank === null ? '–' : formatRank(t.globalRank) }}<span v-if="t.globalRank !== null && userteams.list" class="text-sm text-(--muted)"> / {{ formatRank(userteams.list.totalTeams) }}</span></span></span>
+                  <span v-if="hasRoundRank(t)">{{ roundLabel(t) }} rank<span class="block num text-2xl text-(--text)">{{ formatRank(t.latestRound!.rank!) }}<span v-if="userteams.list" class="text-sm text-(--muted)"> / {{ formatRank(userteams.list.totalTeams) }}</span></span></span>
                 </span>
               </span>
               <span class="team-box-arrow num text-2xl text-(--orange)" aria-hidden="true">→</span>
