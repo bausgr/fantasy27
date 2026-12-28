@@ -38,11 +38,19 @@ const job = (over: Partial<Job> = {}): Job => ({
 
 const state = (lastJob: Job | null = null, paused: SimulationState['paused'] = null): SimulationState => ({ paused, state: { round: 18, turn: 2, status: 'SUBS_OPEN', teams: 24 }, myTeams: [{ id: 3, name: 'Bausada1' }, { id: 4, name: 'Iron Owls' }], lastJob });
 
+/** Opens a tab of the page (the first one is open at the start). */
+const openTab = async (name: RegExp) => userEvent.click(await screen.findByRole('tab', { name }));
+async function stepTable() {
+  await openTab(/Time per step/);
+  return screen.findByRole('table', { name: /Time per step/ });
+}
+
 function page(opts: { allowed?: boolean; lastJob?: Job | null; paused?: SimulationState['paused'] } = {}) {
   signedIn();
   server.use(
     http.get(url('/api/simulation/allowed'), () => HttpResponse.json({ allowed: opts.allowed ?? true })),
     http.get(url('/api/simulation'), () => HttpResponse.json(state(opts.lastJob ?? null, opts.paused ?? null))),
+    http.get(url('/api/rounds'), () => HttpResponse.json({ season: 'E2026', items: [], unassigned: [] })),
   );
 }
 
@@ -114,9 +122,29 @@ describe('Season simulation', () => {
     await waitFor(() => expect(body).toEqual({ manualTeamIds: [3], pauses: false, restart: false }));
   });
 
+  it('has three tabs, the simulation first; the arrow keys move between them and typed values stay', async () => {
+    page({ lastJob: job() });
+    const user = userEvent.setup();
+    await renderApp('/simulation');
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+    expect(tabs.map((t) => t.textContent?.trim().split(',')[0])).toEqual(['Season simulation', 'Time per step', 'The run so far']);
+    expect(screen.queryByRole('table', { name: /Last run/ })).toBeNull();
+    await user.click(screen.getByRole('checkbox', { name: /Stop at every game mode/ }));
+    await user.click(tabs[0]!);
+    await user.keyboard('{ArrowLeft}');
+    expect(document.activeElement).toBe(tabs[2]);
+    expect(screen.getByRole('table', { name: /Last run/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Run simulation' })).toBeNull();
+    await user.keyboard('{ArrowRight}');
+    expect((screen.getByRole('checkbox', { name: /Stop at every game mode/ }) as HTMLInputElement).checked).toBe(true);
+  });
+
   it('shows the last run: the report table, the sign-in line, warnings and players without a price', async () => {
     page({ lastJob: job() });
     await renderApp('/simulation');
+    // The report has warnings: its tab says so while another one is open.
+    await openTab(/The run so far, something to look at/);
     const table = await screen.findByRole('table', { name: /Last run/ });
     const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent?.trim());
     expect(headers).toEqual(['Round', 'Turns', 'Trades', 'Swaps', 'Refused', 'Checks', 'Leader']);
@@ -200,7 +228,9 @@ describe('Season simulation', () => {
       expect(await screen.findByRole('heading', { name: 'Paused at Round 1 Turn 2 · Substitutions open' })).toBeTruthy();
       expect(screen.getByText(/Save Bausada1 in the app, then continue/)).toBeTruthy();
       expect(screen.getByText(/every other team make its (trades and )?swaps, then locks all teams/)).toBeTruthy();
+      await openTab(/The run so far/);
       expect(screen.getByRole('table', { name: /The run so far/ })).toBeTruthy();
+      await openTab(/Season simulation/);
       await user.click(screen.getByRole('button', { name: 'Continue' }));
       expect(await screen.findByText('Round 1 Turn 2: locking the teams…')).toBeTruthy();
       expect(posted).toBe(1);
@@ -290,7 +320,7 @@ describe('Season simulation', () => {
       const row = async (over: Partial<typeof period> = {}) => {
         page({ paused: { ...paused, steps: [{ kind: 'LIVE', round: 6, turn: 1, teams: 3346, total: 240000, moves: 239000, decisions: 59000, period: { ...period, ...over }, movedTeams: 3344, lock: 400 }] } });
         await renderApp('/simulation');
-        return within(within(await screen.findByRole('table', { name: /Time per step/ })).getAllByRole('row')[1]!);
+        return within(within(await stepTable()).getAllByRole('row')[1]!);
       };
 
       it('lists the waits of a step, done in time', async () => {
@@ -318,7 +348,7 @@ describe('Season simulation', () => {
       const row = async (redis?: { commands: number; timedOut: number; failed: number }) => {
         page({ paused: { ...paused, steps: [{ kind: 'CHECK', round: 7, turn: 1, teams: 3346, total: 130, redis }] } });
         await renderApp('/simulation');
-        return within(within(await screen.findByRole('table', { name: /Time per step/ })).getAllByRole('row')[1]!);
+        return within(within(await stepTable()).getAllByRole('row')[1]!);
       };
 
       it('says how many commands were sent, and that all were answered', async () => {
@@ -384,7 +414,7 @@ describe('Season simulation', () => {
         const saves = { atOnce: 200, count: 1800, total: 24000, typical: 1200, slowest: 2900, failed: 12, failedAgain: 0 };
         page({ paused: { ...paused, steps: [{ kind: 'LIVE', round: 6, turn: 1, teams: 1845, total: 95000, moves: 94000, decisions: 70000, saves, movedTeams: 1843, lock: 170 }] } });
         await renderApp('/simulation');
-        const [, row] = within(await screen.findByRole('table', { name: /Time per step/ })).getAllByRole('row');
+        const [, row] = within(await stepTable()).getAllByRole('row');
         for (const text of ['70.0 s deciding', '1800 saves, 200 at once', 'one save: typically 1.2 s, slowest 2.9 s', '12 failed at first, 0 again on the second try']) {
           expect(within(row!).getByText(text)).toBeTruthy();
         }
@@ -489,6 +519,70 @@ describe('Season simulation', () => {
       });
     });
 
+    describe("the Round's progress", () => {
+      const turn = (number: number, games: number) => ({ id: number, number, games: Array.from({ length: games }, () => ({})) });
+      const step = (kind: SimStep['kind'], n: number, total: number): SimStep => ({ kind, round: 11, turn: n, teams: 24, total });
+      const turn1 = [step('LIVE', 1, 1_680_646), step('CHECK', 1, 541), step('EVALUATE', 1, 42_828)];
+      const at = (over: Partial<typeof paused>) => ({ ...paused, round: 11, turn: 2, ...over });
+      const withRounds = () =>
+        server.use(
+          http.get(url('/api/rounds'), () =>
+            HttpResponse.json({ season: 'E2026', items: [{ id: 1, number: 10, turns: [turn(1, 9)] }, { id: 2, number: 11, turns: [turn(1, 2), turn(2, 5), turn(3, 1)] }], unassigned: [] }),
+          ),
+        );
+      const table = async () => {
+        const rows = within(await screen.findByRole('table', { name: 'Progress of Round 11, per Turn' })).getAllByRole('row').slice(1);
+        return rows.map((r) => [...r.children].map((c) => c.textContent?.replace(/\s+/g, ' ').trim()));
+      };
+      const NEXT = '–Not started';
+
+      it.each([
+        ['SUBS_OPEN', [], ['Waiting for you', NEXT, NEXT, NEXT]],
+        ['GAME_LOCKED', [step('LIVE', 2, 545_233)], ['Done 9 min', 'Waiting for you', NEXT, NEXT]],
+        ['CHECK_LIVE_SCORES', [step('LIVE', 2, 545_233), step('CHECK', 2, 595)], ['Done 9 min', 'Done', 'Waiting for you', NEXT]],
+      ] as const)('shows where the run waits in %s', async (status, steps, second) => {
+        page({ paused: at({ status, steps: [...turn1, ...steps] }), lastJob: job() });
+        withRounds();
+        await renderApp('/simulation');
+        expect(await table()).toEqual([
+          ['Turn 1 (2 games)', 'Done 28 min', 'Done', 'Done', 'Done 43 s'],
+          ['Turn 2 (5 games)', ...second],
+          ['Turn 3 (1 game)', NEXT, NEXT, NEXT, NEXT],
+        ]);
+      });
+
+      it('shows the evaluation running, though the game is already at the next Turn', async () => {
+        page({ paused: at({ status: null, steps: [...turn1, step('LIVE', 2, 545_233), step('CHECK', 2, 595)] }), lastJob: running });
+        withRounds();
+        server.use(http.get(url('/api/jobs/77'), () => HttpResponse.json(running)));
+        await renderApp('/simulation');
+        expect((await table())[1]).toEqual(['Turn 2 (5 games)', 'Done 9 min', 'Done', 'Done', 'Running']);
+      });
+
+      it('says which part did not finish after a step that failed', async () => {
+        page({ paused: at({ status: 'SUBS_OPEN', steps: turn1 }), lastJob: job({ status: 'FAILED', result: null, error: 'Stopped.' }) });
+        withRounds();
+        await renderApp('/simulation');
+        expect((await table())[1]).toEqual(['Turn 2 (5 games)', 'Not finished', NEXT, NEXT, NEXT]);
+      });
+
+      it('is not there without a run with pauses, and says so when it cannot be loaded', async () => {
+        page({ lastJob: job() });
+        withRounds();
+        const first = await renderApp('/simulation');
+        await openTab(/The run so far/);
+        await screen.findByRole('table', { name: /Last run/ });
+        await openTab(/Season simulation/);
+        expect(screen.queryByRole('table', { name: /Progress of Round/ })).toBeNull();
+        first.unmount();
+
+        page({ paused: at({ steps: turn1 }) });
+        server.use(http.get(url('/api/rounds'), () => HttpResponse.json({ error: 'No.' }, { status: 500 })));
+        await renderApp('/simulation');
+        expect(await screen.findByText(/progress could not be loaded/)).toBeTruthy();
+      });
+    });
+
     it('lists how long each step took, newest first, also after a step that failed', async () => {
       const steps: SimStep[] = [
         { kind: 'USERS', round: 4, turn: 1, teams: 326, total: 14200, users: 200, newTeams: 300 },
@@ -496,16 +590,31 @@ describe('Season simulation', () => {
       ];
       page({ paused: { ...paused, steps }, lastJob: job({ status: 'FAILED', result: null, error: 'Stopped.' }) });
       await renderApp('/simulation');
-      const rows = within(await screen.findByRole('table', { name: /Time per step/ })).getAllByRole('row').slice(1);
+      const rows = within(await stepTable()).getAllByRole('row').slice(1);
       expect(within(rows[0]!).getByRole('rowheader').textContent).toBe('Round 4 Turn 1, to Live games');
       expect(within(rows[0]!).getAllByRole('cell').map((cell) => cell.textContent?.trim())).toEqual(['326', '26.1 s', '25.9 s80 ms per team', '—', '0.09 s', '—', '—', '—']);
       expect(within(rows[1]!).getByRole('rowheader').textContent).toBe('Round 4 Turn 1, added 200 users, 300 teams');
     });
 
+    it('shows the steps 10 to a page, the newest on the first', async () => {
+      const steps: SimStep[] = Array.from({ length: 12 }, (_, i) => ({ kind: 'CHECK', round: i + 1, turn: 1, teams: 24, total: 500 }));
+      page({ paused: { ...paused, steps }, lastJob: job({ status: 'FAILED', result: null, error: 'Stopped.' }) });
+      const user = userEvent.setup();
+      await renderApp('/simulation');
+      const names = async () => within(await screen.findByRole('table', { name: /Time per step/ })).getAllByRole('rowheader').map((h) => h.textContent);
+      await stepTable();
+      expect(await names()).toHaveLength(10);
+      expect((await names())[0]).toBe('Round 12 Turn 1, to Check results');
+      expect(screen.getByText('12 steps · page 1 of 2')).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      expect(await names()).toEqual(['Round 2 Turn 1, to Check results', 'Round 1 Turn 1, to Check results']);
+    });
+
     it('shows no times for a report from before they were kept', async () => {
       page({ lastJob: job() });
       await renderApp('/simulation');
-      await screen.findByRole('table', { name: /Last run/ });
+      await openTab(/Time per step/);
+      expect(screen.getByText('No step times yet.')).toBeTruthy();
       expect(screen.queryByRole('table', { name: /Time per step/ })).toBeNull();
     });
 
