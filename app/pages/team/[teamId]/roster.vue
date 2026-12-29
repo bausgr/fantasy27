@@ -137,7 +137,8 @@ const ofRole = (role: Role) => draft.value?.slots.filter((s) => s.role === role)
 
 /**
  * The order the bench is shown in (slot numbers): a slot that joins the bench takes the place of the one that left, so
- * a swap with the 6th man never moves the other bench players. Kept in this browser, so a reload shows the same order.
+ * a swap with the 6th man never moves the other bench players. Two bench players of any position can trade places
+ * (Chris, 2026-12-29): only this order changes, never the team. Kept in this browser, so a reload shows the same order.
  */
 const BENCH_ORDER_KEY = `f27-bench-order-${teamId}`;
 const benchOrder = ref<number[]>([]);
@@ -149,6 +150,14 @@ function storedBenchOrder(): number[] {
     return [];
   }
 }
+function setBenchOrder(order: number[]) {
+  benchOrder.value = order;
+  try {
+    localStorage.setItem(BENCH_ORDER_KEY, JSON.stringify(order));
+  } catch {
+    // No storage: the order lasts until the page is left.
+  }
+}
 watch(
   () => ofRole('BENCH').map((s) => s.slot).join(),
   (key) => {
@@ -157,12 +166,7 @@ watch(
     const before = benchOrder.value.length ? benchOrder.value : storedBenchOrder();
     const joined = now.filter((n) => !before.includes(n));
     const kept = before.map((n) => (now.includes(n) ? n : joined.shift())).filter((n) => n !== undefined);
-    benchOrder.value = [...new Set([...kept, ...joined])];
-    try {
-      localStorage.setItem(BENCH_ORDER_KEY, JSON.stringify(benchOrder.value));
-    } catch {
-      // No storage: the order lasts until the page is left.
-    }
+    setBenchOrder([...new Set([...kept, ...joined])]);
   },
   { immediate: true },
 );
@@ -282,10 +286,20 @@ async function saveTeam(done: string, title: string) {
 const slotOf = (no: number) => draft.value?.slots.find((s) => s.slot === no);
 /**
  * The slots a player can swap with. One who has played this Round only makes room for a player who hasn't (or takes
- * his place back): two of the same role trading places would change nothing for him.
+ * his place back): two of the same role trading places would change nothing for him. On the bench anyone can: it only
+ * changes the order they are shown in.
  */
+const bothOnBench = (a: Slot | undefined, b: Slot | undefined) => a?.role === 'BENCH' && b?.role === 'BENCH';
 const targetsOf = (from: Slot) =>
-  (draft.value?.slots ?? []).filter((s) => s.slot !== from.slot && !(s.role === from.role && (isPlayed(s) || isPlayed(from))) && team.canSwap(from.slot, s.slot));
+  (draft.value?.slots ?? []).filter(
+    (s) => s.slot !== from.slot && (bothOnBench(from, s) || (!(s.role === from.role && (isPlayed(s) || isPlayed(from))) && team.canSwap(from.slot, s.slot))),
+  );
+function swapSlots(from: number, to: number) {
+  if (bothOnBench(slotOf(from), slotOf(to))) {
+    setBenchOrder(benchOrder.value.map((n) => (n === from ? to : n === to ? from : n)));
+    tell(null, 'Players swapped.');
+  } else tell(team.swap(from, to), 'Players swapped.');
+}
 /** A player who can be moved: on my team, not the coach, while I can edit; once he has played, only with somewhere to go. */
 const movable = (s: Slot | undefined) =>
   !!s && s.playerId !== null && s.role !== 'COACH' && team.canEdit.value && (!isPlayed(s) || targetsOf(s).length > 0);
@@ -293,7 +307,7 @@ const drag = useDragSlots(
   (from, to) => {
     // A drop anywhere but a lit-up slot does nothing.
     if (!validTargets.value.has(to)) return;
-    tell(team.swap(from, to), 'Players swapped.');
+    swapSlots(from, to);
   },
   (slot) => movable(slotOf(slot)),
 );
@@ -339,7 +353,7 @@ function moveFromCard(to: number) {
   const player = cardPlayer.value;
   const from = player && draft.value?.slots.find((s) => s.playerId === player.id);
   if (!from) return;
-  tell(team.swap(from.slot, to), 'Players swapped.');
+  swapSlots(from.slot, to);
   cardPlayer.value = null;
 }
 </script>

@@ -376,6 +376,31 @@ describe('team builder', () => {
     expect(within(bench).getAllByRole('button', { name: /^Sell / })).toHaveLength(4);
   });
 
+  it('lets two bench players of different positions trade places: only the order shown changes, kept in this browser', async () => {
+    localStorage.removeItem('f27-bench-order-7');
+    const user = userEvent.setup();
+    const order = () => [...screen.getByRole('heading', { name: /^Bench/ }).parentElement!.querySelectorAll('[data-slot]')].map((x) => Number(x.getAttribute('data-slot')));
+    try {
+      // The guard has played this Round: that doesn't matter for the order.
+      const { drafts } = show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [G[3]!.id] }));
+      const guard = await courtToken(G[3]!.id);
+      expect(order()).toEqual([4, 7, 8, 10]);
+      await user.click(within(guard).getByRole('button', { name: /player card$/ }));
+      await user.click(await screen.findByRole('button', { name: 'Substitute' }));
+      await user.click(screen.getByRole('button', { name: `Bench C: swap with Player${C[1]!.id}` }));
+      expect(order()).toEqual([10, 7, 8, 4]);
+      expect(screen.queryByText('Unsaved changes')).toBeNull();
+      expect(drafts).toHaveLength(0);
+
+      cleanup();
+      show(savedState());
+      await courtToken(G[3]!.id);
+      expect(order()).toEqual([10, 7, 8, 4]);
+    } finally {
+      localStorage.removeItem('f27-bench-order-7');
+    }
+  });
+
   it('changes the formation from the menu, by mouse and by keyboard', async () => {
     const user = userEvent.setup();
     show(savedState());
