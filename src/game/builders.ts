@@ -514,10 +514,18 @@ export async function buildGamePlayers(
       result.updated += 1;
     }
   }
-  const gone = [...existing.values()]
-    .filter((row) => (row.position === 'HC' ? !assigned.has(row.id) : !plannedCodes.has(row.playerCode)) && !row.locked && row.active)
-    .map((row) => row.id);
-  if (gone.length > 0) writes.push(db.player.updateMany({ where: { id: { in: gone } }, data: { active: false } }));
+  const left = [...existing.values()].filter((row) => row.active && (row.position === 'HC' ? !assigned.has(row.id) : !plannedCodes.has(row.playerCode)));
+  const gone = left.filter((row) => !row.locked).map((row) => row.id);
+  // A locked player whose registration ended leaves the game too, and his row is unlocked: locked and inactive means
+  // "never plays" (the season simulation leaves him out). A row without any registration was added by hand and stays.
+  const registered = new Set(stints.map((stint) => stint.playerCode));
+  const lockedLeft = left.filter((row) => row.locked && row.position !== 'HC' && !registered.has(row.playerCode));
+  if (lockedLeft.length > 0) {
+    const ended = await db.elgSeasonRoster.findMany({ where: { seasonCode, playerCode: { in: lockedLeft.map((row) => row.playerCode) } }, select: { playerCode: true } });
+    const endedCodes = new Set(ended.map((stint) => stint.playerCode));
+    gone.push(...lockedLeft.filter((row) => endedCodes.has(row.playerCode)).map((row) => row.id));
+  }
+  if (gone.length > 0) writes.push(db.player.updateMany({ where: { id: { in: gone } }, data: { active: false, locked: false } }));
   result.deactivated = gone.length;
 
   for (let start = 0; start < writes.length; start += BATCH) {

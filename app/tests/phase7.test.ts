@@ -404,6 +404,17 @@ describe('player pop-up', () => {
     return userEvent.setup();
   }
 
+  it('says Inactive, not Ready, for a player who left the EuroLeague, without his old club\'s next games', async () => {
+    const gone = { ...VIEWED, active: false };
+    await open({ ...CARD, player: gone }, gone);
+    const dialog = await screen.findByRole('dialog', { name: /Šarić/i });
+    expect(await within(dialog).findByText('No games scheduled.')).toBeTruthy();
+    expect(within(dialog).getByText('Inactive')).toBeTruthy();
+    expect(within(dialog).queryByText('Ready')).toBeNull();
+    expect(within(dialog).queryByText('@ PAO')).toBeNull();
+    expect(within(dialog).getByRole('table', { name: /Round by Round/ })).toBeTruthy();
+  });
+
   it('opens at once with what the page knows, and fills in his numbers when they arrive', async () => {
     let answer = () => {};
     const waiting = new Promise<void>((resolve) => (answer = resolve));

@@ -1,7 +1,7 @@
 <!--
   A player's slot, on the court and (builder) in the 6th man, coach and bench area: his jersey (ClubJersey; a coach: shirt and tie), standing on the name plate, with the injury and hot badges (top left, only when they apply), the captain mark
   (beside it, right), × sell (top right) and, while his game is on, a pulsing red dot in the same place (never both: no sales during games). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once his
-  game has tipped off (0 until he has some), otherwise the price and the Turn with home/away and opponent. Empty: a slot to fill.
+  game has tipped off (0 until he has some), otherwise the price and the Turn with home/away and opponent, or only the word INACTIVE for a player who left his real club (he can be kept or sold). Empty: a slot to fill.
 -->
 <script setup lang="ts">
 import type { Position, Slot } from '@shared/team-rules';
@@ -34,6 +34,8 @@ defineProps<{
   /** Smaller jersey and name plate, for the builder's low court. */
   compact?: boolean;
 }>();
+/** Shows the injury badge: never for a head coach, nor for a player who left (his box says Inactive). */
+const isHurt = (player: TeamPlayerView, position: Position) => player.active && position !== 'HC' && player.availabilityStatus !== 'READY';
 const hasPoints = (score: { points: number | null; dnp: boolean } | undefined) => !!score && (score.dnp || score.points !== null);
 const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPlayerView]; find: [position: Position] }>();
 </script>
@@ -63,9 +65,9 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
         <ClubJersey :team-code="player.teamCode" :tag="player.teamTag" :number="player.jerseyNumber" :coach="place.position === 'HC'" :size="compact ? 'court' : 'lg'" class="drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />
       </button>
       <span v-if="captain" class="absolute left-full ml-1 bottom-1 bg-(--orange) text-(--on-orange) font-extrabold grid place-items-center rounded-full" :class="compact ? 'w-[18px] h-[18px] text-[11px]' : 'w-5 h-5 text-xs'" aria-label="Captain">C</span>
-      <span v-if="(player.availabilityStatus !== 'READY' && place.position !== 'HC') || player.hot" class="absolute top-0 -left-3 flex flex-col items-center gap-0.5">
-        <InjuryBadge v-if="player.availabilityStatus !== 'READY' && place.position !== 'HC'" :status="player.availabilityStatus" :label="player.availability" :note="player.availabilityNote" />
-        <HotBadge v-if="player.hot" :name="fullName(player)" :hurt="player.availabilityStatus !== 'READY' && place.position !== 'HC'" :class="{ '-translate-x-0.5': place.position === 'HC' }" />
+      <span v-if="isHurt(player, place.position) || player.hot" class="absolute top-0 -left-3 flex flex-col items-center gap-0.5">
+        <InjuryBadge v-if="isHurt(player, place.position)" :status="player.availabilityStatus" :label="player.availability" :note="player.availabilityNote" />
+        <HotBadge v-if="player.hot" :name="fullName(player)" :hurt="isHurt(player, place.position)" :class="{ '-translate-x-0.5': place.position === 'HC' }" />
       </span>
       <span v-if="score?.playing" class="absolute top-0.5 left-full ml-1 grid" data-testid="playing-now" title="Playing now"><span class="live-dot lg pulse playing-dot" aria-hidden="true"></span><span class="sr-only">Playing now</span></span>
       <button
@@ -82,13 +84,15 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
     <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) cursor-pointer grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]" data-testid="token-plate" @click="emit('open', player)">
       <p class="display font-bold leading-tight px-1 truncate text-center self-center" :class="compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
       <!-- The player's status as a colour (green: Ready); a coach is always available. Not Ready: the injury badge already says it. -->
-      <AvailabilityLine v-if="place.position === 'HC'" class="!h-[3px]" status="READY" label="Ready" />
+      <span v-if="!player.active" class="block h-[3px] bg-(--muted)" aria-hidden="true"></span>
+      <AvailabilityLine v-else-if="place.position === 'HC'" class="!h-[3px]" status="READY" label="Ready" />
       <AvailabilityLine v-else class="!h-[3px]" :aria-hidden="player.availabilityStatus !== 'READY' || undefined" :status="player.availabilityStatus" :label="player.availability" />
       <p v-if="hasPoints(score)" class="token-details flex items-center justify-center gap-1 px-2 py-0.5" data-testid="token-points">
         <span class="sr-only">Round points: </span>
         <span class="num token-score leading-none" :class="compact ? 'text-lg' : 'text-2xl sm:text-3xl'">{{ score!.dnp || score!.points === 0 ? '0' : formatScore(score!.points!) }}</span>
         <span class="text-xs font-normal tracking-wider text-(--muted)" aria-hidden="true">FPT</span>
       </p>
+      <p v-else-if="!player.active" class="token-details grid place-items-center" title="Not in the game any more: you can keep him or sell him" data-testid="inactive-flag"><span class="text-[#b3261e] text-xs sm:text-sm font-bold uppercase">Inactive</span></p>
       <div v-else class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
         <span class="flex flex-col items-center">
           <span class="num !font-medium !not-italic" :class="compact ? 'text-[15px] !leading-4 sm:text-base sm:!leading-[17px]' : 'text-lg !leading-5 sm:text-xl sm:!leading-6'">{{ player.price?.toFixed(1) ?? '–' }}</span>
