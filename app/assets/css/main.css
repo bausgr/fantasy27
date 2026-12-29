@@ -336,14 +336,18 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 .pc-tab[aria-selected='true'] { color: var(--text); box-shadow: inset 0 -3px 0 var(--orange); }
 .pc-tab:focus-visible, .pc-scroll:focus-visible { outline-offset: -3px; }
 .pc-body { width: 680px; max-width: 100%; }
-.pc-panel { background: var(--ink); overflow-y: auto; min-height: 0; }
+/* The room for its scrollbar is kept from the start: when the bar took it later, the chart had already scrolled to the
+   newest Round at the wider size, where everything fitted, and stayed on the oldest. */
+.pc-panel { background: var(--ink); overflow-y: auto; scrollbar-gutter: stable; min-height: 0; }
 /* As tall as the screen allows while his numbers load: a full card has that height too, so nothing jumps. */
 .pc-panel.pc-loading { flex-basis: 100dvh; }
 .pc-act { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 84px; font-weight: 600; font-size: 0.875rem; cursor: pointer; }
 .pc-act-icon { width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; }
 /* A light plate, so dark crests (ASVEL) stay visible. */
 .pc-crest { width: 38px; height: 38px; border-radius: 999px; background: var(--text); display: grid; place-items: center; overflow: hidden; flex: none; }
-.pc-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(32px, 40px); justify-content: safe center; min-width: 100%; }
+.pc-bars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(32px, 40px); justify-content: safe center; min-width: 100%; user-select: none; }
+.pc-bars.pc-wide { cursor: grab; }
+.pc-bars.pc-grabbed { cursor: grabbing; }
 .pc-bar-fill, .pc-bar-none { position: absolute; left: 50%; width: 22px; transform: translateX(-50%); }
 .pc-bar-fill { border-radius: 4px 4px 0 0; }
 .pc-bar-fill.negative { border-radius: 0 0 4px 4px; }
@@ -365,6 +369,9 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 @supports not selector(::-webkit-scrollbar) {
   .pc-scroll { scrollbar-width: thin; scrollbar-color: var(--orange) var(--panel-2); }
 }
+/* The chart has no bar (Chris, 2026-12-29): it is dragged, and the arrow keys and Shift + wheel scroll it. */
+.pc-scroll-both { scrollbar-width: none; }
+.pc-scroll-both::-webkit-scrollbar { display: none; }
 @property --pc-fade-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --pc-fade-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @supports (animation-timeline: scroll(self inline)) {

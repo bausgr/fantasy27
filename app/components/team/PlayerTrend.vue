@@ -1,5 +1,6 @@
 <!--
   Fantasy points per Round as bars, oldest to newest (scrolls to the newest), with the last 5 and last 10 averages.
+  When they don't all fit, a mouse drags the bars left and right (no scrollbar); the arrow keys and a finger work too.
   Green, red or yellow: his PIR (a coach's points) above, below or equal to his credits in that Round, or to today's
   price until the Round has one; the averages the same, against today's price. The value stands over each bar, points
   below zero hang under the line, a missed game says 0.
@@ -61,6 +62,24 @@ const bars = computed(() => {
   });
 });
 
+/** The mouse drag: where it started (null: none). Touch and pen scroll by themselves. */
+const grabbed = ref<{ x: number; left: number } | null>(null);
+/** Whether there is anything to drag to, for the hand cursor. */
+const wide = ref(false);
+function measure() {
+  wide.value = !!scroller.value && scroller.value.scrollWidth > scroller.value.clientWidth;
+}
+function grab(e: PointerEvent) {
+  measure();
+  if (!scroller.value || !wide.value || e.pointerType !== 'mouse' || e.button !== 0) return;
+  // Captured: the drag goes on outside the chart, and letting go over the backdrop isn't a click that closes the card.
+  (e.currentTarget as Element).setPointerCapture(e.pointerId);
+  grabbed.value = { x: e.clientX, left: scroller.value.scrollLeft };
+}
+function pull(e: PointerEvent) {
+  if (scroller.value && grabbed.value) scroller.value.scrollLeft = grabbed.value.left - (e.clientX - grabbed.value.x);
+}
+
 onMounted(() => {
   if (scroller.value) scroller.value.scrollLeft = scroller.value.scrollWidth;
 });
@@ -75,7 +94,14 @@ onMounted(() => {
       </div>
     </dl>
     <div ref="scroller" class="pc-scroll pc-scroll-both overflow-x-auto" tabindex="0" role="region" aria-label="Fantasy points per Round">
-      <ol class="pc-bars">
+      <ol
+        class="pc-bars"
+        :class="{ 'pc-wide': wide, 'pc-grabbed': grabbed }"
+        @pointerenter="measure"
+        @pointerdown="grab"
+        @pointermove="pull"
+        @lostpointercapture="grabbed = null"
+      >
         <li v-for="b in bars" :key="b.game.gameCode" class="pc-bar text-center" :title="b.label">
           <span class="sr-only">{{ b.label }}</span>
           <div class="relative" :style="b.plot" aria-hidden="true">
