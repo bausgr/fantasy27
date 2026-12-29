@@ -125,17 +125,22 @@ describe('Check for new players', () => {
     expect(await history()).toEqual(before);
   });
 
-  it('leaves locked players alone and says what changed for them', async () => {
+  it('keeps the club of a locked player, but deactivates and unlocks one who left the EuroLeague', async () => {
     await w.player('LMOVE', 'AAA', 'G', 8);
     await w.player('LLEFT', 'AAA', 'G', 7);
+    await w.player('LHAND', 'AAA', 'G', 6); // added by hand: never registered
     await c.query(`UPDATE players SET locked = true`);
     const result = await check({ AAA: [entry(1, 'LLEFT', 'AAA', { active: false })], BBB: [entry(2, 'LMOVE', 'BBB')] });
-    expect(await stored()).toMatchObject([{ code: 'LLEFT', club: 'AAA', active: true }, { code: 'LMOVE', club: 'AAA', active: true }]);
+    expect(await rows(c, `SELECT player_code AS code, team_code AS club, price::float8 AS price, active, locked FROM players ORDER BY player_code`)).toEqual([
+      { code: 'LHAND', club: 'AAA', price: 6, active: true, locked: true },
+      { code: 'LLEFT', club: 'AAA', price: 7, active: false, locked: false },
+      { code: 'LMOVE', club: 'AAA', price: 8, active: true, locked: true },
+    ]);
     expect(result.changes).toMatchObject({
       moved: [],
-      left: [],
+      left: [{ playerCode: 'LLEFT', teamCode: 'AAA' }],
       lockedMoved: [{ playerCode: 'LMOVE', teamCode: 'BBB', fromTeamCode: 'AAA' }],
-      lockedLeft: [{ playerCode: 'LLEFT', teamCode: 'AAA' }],
+      lockedLeft: [{ playerCode: 'LHAND', teamCode: 'AAA' }],
     });
   });
 

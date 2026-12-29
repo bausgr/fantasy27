@@ -405,7 +405,7 @@ describe('buildGamePlayers', () => {
     expect(byCode['P1']).toMatchObject({ teamCode: 'PAN', position: 'G', active: true });
     expect(byCode['P5']).toMatchObject({ teamCode: 'BAR', position: 'C' }); // locked: untouched
     expect(byCode['P9']!.active).toBe(false); // left the league
-    expect(byCode['P8']!.active).toBe(true); // locked: never deactivated
+    expect(byCode['P8']!.active).toBe(true); // locked, without any registration this season (added by hand): stays
     expect(byCode['C1']).toMatchObject({ position: 'HC', teamCode: 'OLY' });
   });
 

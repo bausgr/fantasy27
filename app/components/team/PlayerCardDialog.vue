@@ -111,7 +111,8 @@ function openGame(code: string) {
           <div class="min-w-0 flex-1">
             <h2 :id="`${uid}-title`" class="display font-bold text-3xl leading-none"><span class="block font-(family-name:--font-body) text-sm font-normal text-(--muted) leading-tight">{{ displayName(player.firstName) }}</span>{{ ' ' }}{{ shortName(player) }}</h2>
             <p class="text-sm mt-1"><strong class="text-(--orange)">{{ player.position }}</strong> · {{ player.teamName }}</p>
-            <p v-if="!coach" class="mt-1"><AvailabilityBar :status="player.availabilityStatus" :label="player.availability" /></p>
+            <p v-if="!player.active" class="mt-1 text-sm normal-case"><span class="inline-block rounded-sm bg-[#b3261e] text-white text-xs font-bold uppercase px-1.5 py-0.5">Inactive</span> Not in the game any more</p>
+            <p v-else-if="!coach" class="mt-1"><AvailabilityBar :status="player.availabilityStatus" :label="player.availability" /></p>
             <p v-if="player.hot" class="flex items-center gap-1.5 text-sm font-semibold text-[#f2c14e] mt-1"><span aria-hidden="true"><HotBadge small /></span>Hot: beat his price 3 Rounds in a row</p>
           </div>
           <button type="button" class="w-11 h-11 -mt-1 -mr-1 grid place-items-center text-(--text) cursor-pointer" aria-label="Close" @click="dialog?.close()">
@@ -170,11 +171,12 @@ function openGame(code: string) {
         <p v-if="error" role="alert" class="text-sm text-(--bad) font-semibold">{{ error }}</p>
         <div v-else-if="card && tab === 'info'" class="grid gap-5 [&>*]:min-w-0">
           <section :aria-labelledby="`${uid}-next`">
-            <h3 :id="`${uid}-next`" class="sr-only">Next {{ card.next.length > 1 ? card.next.length : 'game' }}</h3>
+            <h3 :id="`${uid}-next`" class="sr-only">Next {{ player.active && card.next.length > 1 ? card.next.length : 'game' }}</h3>
             <div class="text-right mb-2">
               <NuxtLink to="/schedule" class="font-semibold text-(--orange) py-2" @click="dialog?.close()">Schedule <span aria-hidden="true">→</span></NuxtLink>
             </div>
-            <p v-if="!card.next.length" class="text-sm text-(--muted)">No games scheduled.</p>
+            <!-- An inactive player's club still has games, but not for him. -->
+            <p v-if="!player.active || !card.next.length" class="text-sm text-(--muted)">No games scheduled.</p>
             <ul v-else class="slab grid grid-cols-5 py-3">
               <li v-for="g in card.next" :key="g.gameCode" class="flex flex-col items-center gap-0.5 text-center text-sm">
                 <span class="sr-only">Round {{ g.round }}: </span>

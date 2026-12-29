@@ -459,6 +459,25 @@ describe('team builder', () => {
     expect(screen.getAllByText(/ sold\./).length).toBeGreaterThan(0);
   });
 
+  it('flags a player who left the EuroLeague in the white box, who can still be sold but is not in the list', async () => {
+    const user = userEvent.setup();
+    const base = savedState();
+    const gone = G[1]!;
+    const teamState = savedState({ players: base.players.map((p) => (p.id === gone.id ? { ...p, active: false, availabilityStatus: 'OUT' as const, availability: 'Out' } : p)) });
+    show(teamState);
+    server.use(http.get(url('/api/public/market'), () => HttpResponse.json({ ...MARKET, players: MARKET.players.filter((p) => p.id !== gone.id) })));
+    const token = await courtToken(gone.id);
+    expect(within(token).getByTestId('inactive-flag').textContent).toBe('Inactive');
+    expect(within(token).getByTestId('token-plate').textContent).not.toContain('8.0'); // no credits either
+    expect(within(token).queryByText(/Availability/)).toBeNull(); // never "Ready"
+    expect(within(token).queryByTestId('injury-badge')).toBeNull();
+    expect(within(await courtToken(G[0]!.id)).queryByTestId('inactive-flag')).toBeNull();
+
+    await user.click(within(token).getByRole('button', { name: /^Sell / }));
+    expect(screen.getAllByText(/ sold\./).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: new RegExp(`^Open Test Player${gone.id} player card`) })).toBeNull();
+  });
+
   it('marks a player who is not Ready with the injury badge in the list, never a head coach', async () => {
     const hurt = player('C', 15, { availabilityStatus: 'OUT', availability: 'Out' });
     const coach = player('HC', 14, { availabilityStatus: 'OUT', availability: 'Out' });
