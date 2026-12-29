@@ -1,6 +1,6 @@
 // Phase 7 in the player app: the season stats helpers (app/utils/stats.ts), the stats store (ETag revalidation),
 // and the Stats, Lineups, Schedule and Standings pages, on a small hand-made season.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/vue';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
@@ -458,6 +458,38 @@ describe('player pop-up', () => {
     ]);
     // Nothing to do with him outside the team builder.
     expect(screen.queryByRole('button', { name: /^(Captain|Substitute|Sell|Buy)/ })).toBeNull();
+  });
+
+  it('drags the trend with the left mouse button, only when the bars don\'t all fit', async () => {
+    await open(CARD);
+    const chart = await screen.findByRole('region', { name: 'Fantasy points per Round' });
+    const bars = within(chart).getByRole('list');
+    // jsdom has no layout and no pointer capture.
+    const size = (scrollWidth: number) => Object.defineProperties(chart, { scrollWidth: { value: scrollWidth, configurable: true }, clientWidth: { value: 300, configurable: true } });
+    const capture = vi.fn();
+    Object.assign(bars, { setPointerCapture: capture });
+    const send = (type: string, clientX: number, extra = {}) => fireEvent(bars, Object.assign(new Event(type, { bubbles: true }), { clientX, pointerId: 1, pointerType: 'mouse', button: 0, ...extra }));
+
+    size(300);
+    chart.scrollLeft = 0;
+    await send('pointerdown', 100);
+    expect(capture).not.toHaveBeenCalled();
+
+    size(700);
+    chart.scrollLeft = 400;
+    await send('pointerdown', 100, { button: 2 });
+    await send('pointerdown', 100, { pointerType: 'touch' });
+    await send('pointermove', 150);
+    expect(chart.scrollLeft).toBe(400);
+
+    await send('pointerdown', 100);
+    await send('pointermove', 250);
+    expect(chart.scrollLeft).toBe(250);
+    await send('pointermove', 80);
+    expect(chart.scrollLeft).toBe(420);
+    await send('lostpointercapture', 80);
+    await send('pointermove', 300);
+    expect(chart.scrollLeft).toBe(420);
   });
 
   it('colours the trend by PIR against his credits in that Round, or today\'s price without one', async () => {
