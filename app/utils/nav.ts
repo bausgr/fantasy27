@@ -1,5 +1,5 @@
 // The app shell's navigation (the mockup's order; Rankings moved up from Classic fantasy, Chris 2026-12-25).
-export type NavIcon = 'home' | 'stats' | 'lineups' | 'injuries' | 'news' | 'schedule' | 'standings' | 'rules' | 'prizes' | 'contact' | 'team' | 'more' | 'plus' | 'rankings';
+export type NavIcon = 'home' | 'stats' | 'lineups' | 'injuries' | 'news' | 'schedule' | 'standings' | 'rules' | 'prizes' | 'contact' | 'team' | 'more' | 'plus' | 'rankings' | 'leagues';
 
 export interface NavItem {
   to: string;
@@ -16,6 +16,7 @@ export const MAIN_NAV: readonly NavItem[] = [
   { to: '/schedule', label: 'Schedule', icon: 'schedule' },
   { to: '/standings', label: 'Standings', icon: 'standings' },
   { to: '/rankings', label: 'Rankings', icon: 'rankings' },
+  { to: '/leagues', label: 'Leagues', icon: 'leagues' },
   { to: '/rules', label: 'Rules', icon: 'rules' },
   { to: '/prizes', label: 'Prizes', icon: 'prizes' },
   { to: '/contact', label: 'Contact us', icon: 'contact' },

@@ -96,7 +96,60 @@ describe('team overview', () => {
     // The club's code is never shown, only its tag.
     expect(links[2]!.textContent).not.toContain('PAN');
     expect(leagues.getByRole('heading', { name: 'Trophy Cup' })).toBeTruthy();
-    expect(within(screen.getByRole('region', { name: 'Personal leagues' })).getByText(/coming later/)).toBeTruthy();
+  });
+
+  it('lists the personal leagues with the team\'s rank, and the ways into a league', async () => {
+    show(
+      overview({
+        personalLeagues: [
+          { id: 3, name: 'Office League', visibility: 'PRIVATE', firstRound: 18, started: true, rank: 2, teams: 14 },
+          { id: 4, name: 'Hoops Open', visibility: 'PUBLIC', firstRound: 21, started: false, rank: null, teams: 1 },
+        ],
+      }),
+    );
+    await heading();
+
+    const section = within(screen.getByRole('region', { name: 'Personal leagues' }));
+    expect(section.getByText('2 of 20')).toBeTruthy();
+    expect(section.getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/leagues/new?team=7', '/leagues?team=7', '/leagues/3', '/leagues/4']);
+    expect(section.getByRole('link', { name: /Office League/ }).textContent).toMatch(/Private · since Round 18.*2.*over 14/s);
+    expect(section.getByRole('link', { name: /Hoops Open/ }).textContent).toMatch(/Public · starts in Round 21.*none yet.*over 1/s);
+  });
+
+  it('joins with a code: a wrong one keeps the dialog open with the message, a good one opens the league', async () => {
+    const user = show();
+    const sent: unknown[] = [];
+    server.use(
+      http.post(url('/api/leagues/join'), async ({ request }) => {
+        const body = (await request.json()) as { code: string };
+        sent.push(body);
+        return body.code === 'k7qm2-xb9tr' ? HttpResponse.json({ id: 3 }) : HttpResponse.json({ error: 'No league found.' }, { status: 404 });
+      }),
+    );
+    await heading();
+    expect(screen.getByText(/You aren't in a personal league yet/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Join with a code' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Join with a code' }));
+    const code = dialog.getByLabelText<HTMLInputElement>('League code');
+
+    await user.type(code, 'nonsense');
+    await user.click(dialog.getByRole('button', { name: 'Join league' }));
+    expect(await dialog.findByText(/No league has this code/)).toBeTruthy();
+    expect(sent).toEqual([]);
+
+    await user.clear(code);
+    await user.type(code, 'AAAAA-AAAAA');
+    await user.click(dialog.getByRole('button', { name: 'Join league' }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(await dialog.findByText(/No league has this code/)).toBeTruthy();
+    expect(code.getAttribute('aria-invalid')).toBe('true');
+    expect(navigateTo).not.toHaveBeenCalled();
+
+    await user.clear(code);
+    await user.type(code, 'k7qm2-xb9tr');
+    await user.click(dialog.getByRole('button', { name: 'Join league' }));
+    await waitFor(() => expect(navigateTo).toHaveBeenCalledWith('/leagues/3'));
+    expect(sent[1]).toEqual({ teamId: 7, code: 'k7qm2-xb9tr' });
   });
 
   it('asks for the country when the manager has none', async () => {
@@ -133,6 +186,8 @@ describe('team overview', () => {
     await heading();
     expect(screen.getByText('Pick your players')).toBeTruthy();
     expect(screen.queryByText('FPT total')).toBeNull();
+    expect(screen.getByText(/Save your team first/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Join with a code' })).toBeNull();
   });
 
   it('says so when the team does not exist', async () => {

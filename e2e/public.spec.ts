@@ -10,6 +10,7 @@ const PAGES = [
   ['/schedule', 'schedule'],
   ['/standings', 'standings'],
   ['/rankings', 'rankings'],
+  ['/leagues', 'leagues'],
   ['/rules', 'rules'],
   ['/news', 'news'],
   ['/prizes', 'prizes'],
