@@ -214,54 +214,6 @@ describe('Turn control', () => {
     expect(await screen.findByRole('progressbar', { name: 'Fetch live scores progress' })).toBeTruthy();
   });
 
-  it('hides the testing-only reset where the server does not allow it', async () => {
-    signedIn();
-    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData())));
-    await renderApp('/turn-control');
-    expect(await screen.findByRole('heading', { name: 'Round 16 · Turn 1' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Reset to Round 1' })).toBeNull();
-  });
-
-  it('offers no Reset during a simulation, which has one of its own', async () => {
-    signedIn();
-    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ resetAllowed: true, simulation: { round: 'Round 1', turn: 1 } }))));
-    await renderApp('/turn-control');
-    expect(await screen.findByText(/as it stood then/)).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: /reset the game to Round 1/ })).toBeNull();
-  });
-
-  it('resets the game to Round 1 only after RESET is typed (testing only)', async () => {
-    signedIn();
-    const bodies: unknown[] = [];
-    server.use(
-      http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ resetAllowed: true }))),
-      http.post(url('/api/engine/reset'), async ({ request }) => {
-        bodies.push(await request.json());
-        return HttpResponse.json(job({ id: 52, type: 'reset-season' }), { status: 202 });
-      }),
-      http.get(url('/api/jobs/52'), () =>
-        HttpResponse.json(job({ id: 52, type: 'reset-season', status: 'SUCCEEDED', progress: 100, message: 'Back to Round 1, Turn 1, Trades open. 12 price(s) back to their initial value; 0 team(s) deleted.' })),
-      ),
-    );
-    await renderApp('/turn-control');
-    const user = userEvent.setup();
-
-    await user.click(await screen.findByRole('button', { name: 'Reset to Round 1' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Reset the game to Round 1?' });
-    const confirm = within(dialog).getByRole('button', { name: 'Reset to Round 1' }) as HTMLButtonElement;
-    expect(confirm.disabled).toBe(true);
-    await user.type(within(dialog).getByLabelText(/Type RESET to confirm/), 'reset');
-    expect(confirm.disabled).toBe(true);
-    await user.clear(within(dialog).getByLabelText(/Type RESET to confirm/));
-    await user.type(within(dialog).getByLabelText(/Type RESET to confirm/), 'RESET');
-    expect((within(dialog).getByRole('radio', { name: 'Keep teams and players' }) as HTMLInputElement).checked).toBe(true);
-    await user.click(within(dialog).getByRole('radio', { name: 'Empty every team (full budget)' }));
-    await user.click(confirm);
-
-    await waitFor(() => expect(bodies).toEqual([{ confirm: 'RESET', teams: 'empty' }]));
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Back to Round 1, Turn 1, Trades open.'));
-  });
-
   it('marks a game final after confirmation, only for a tipped-off game that is not final yet', async () => {
     signedIn();
     let marked: string[] = [];
@@ -709,5 +661,70 @@ describe('Userteams, Phase 6', () => {
     expect(within(tr).getByText('88.1')).toBeTruthy();
     await user.selectOptions(screen.getByLabelText('Order'), 'rank');
     await waitFor(() => expect(queries.at(-1)).toContain('sort=rank'));
+  });
+});
+
+describe('Reset to Round 1 (testing only)', () => {
+  it('has its own link in the menu where the server allows it, and is no longer on Turn control', async () => {
+    signedIn();
+    server.use(
+      http.get(url('/api/simulation/allowed'), () => HttpResponse.json({ allowed: true, reset: true })),
+      http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ resetAllowed: true }))),
+    );
+    await renderApp('/turn-control');
+    expect(await screen.findByRole('heading', { name: 'Round 16 · Turn 1' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reset to Round 1' })).toBeNull();
+    const simulation = await screen.findByRole('link', { name: 'Season simulation' });
+    const link = screen.getByRole('link', { name: 'Reset to Round 1' });
+    expect(link.getAttribute('href')).toMatch(/\/reset$/);
+    expect(simulation.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says so where the server does not allow the reset', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData())));
+    await renderApp('/reset');
+    expect(await screen.findByText('The reset is not available here.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reset to Round 1' })).toBeNull();
+  });
+
+  it('offers no Reset during a simulation', async () => {
+    signedIn();
+    server.use(http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ resetAllowed: true, simulation: { round: 'Round 1', turn: 1 } }))));
+    await renderApp('/reset');
+    expect(await screen.findByText(/can't be reset during a simulation/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reset to Round 1' })).toBeNull();
+  });
+
+  it('resets the game to Round 1 only after RESET is typed (testing only)', async () => {
+    signedIn();
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(url('/api/engine/turn'), () => HttpResponse.json(turnData({ resetAllowed: true }))),
+      http.post(url('/api/engine/reset'), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(job({ id: 52, type: 'reset-season' }), { status: 202 });
+      }),
+      http.get(url('/api/jobs/52'), () =>
+        HttpResponse.json(job({ id: 52, type: 'reset-season', status: 'SUCCEEDED', progress: 100, message: 'Back to Round 1, Turn 1, Trades open. 12 price(s) back to their initial value; 0 team(s) deleted.' })),
+      ),
+    );
+    await renderApp('/reset');
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Reset to Round 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reset the game to Round 1?' });
+    const confirm = within(dialog).getByRole('button', { name: 'Reset to Round 1' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    await user.type(within(dialog).getByLabelText(/Type RESET to confirm/), 'reset');
+    expect(confirm.disabled).toBe(true);
+    await user.clear(within(dialog).getByLabelText(/Type RESET to confirm/));
+    await user.type(within(dialog).getByLabelText(/Type RESET to confirm/), 'RESET');
+    expect((within(dialog).getByRole('radio', { name: 'Keep teams and players' }) as HTMLInputElement).checked).toBe(true);
+    await user.click(within(dialog).getByRole('radio', { name: 'Empty every team (full budget)' }));
+    await user.click(confirm);
+
+    await waitFor(() => expect(bodies).toEqual([{ confirm: 'RESET', teams: 'empty' }]));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Back to Round 1, Turn 1, Trades open.'));
   });
 });

@@ -1,7 +1,7 @@
-// TESTING ONLY: "Reset the game to Round 1" on the Turn control page (Chris, 2026-12-12), so a dry run can start
+// TESTING ONLY: "Reset the game to Round 1" on its own page of the admin panel (Chris, 2026-12-12), so a dry run can start
 // again. Opt-in everywhere: only with ALLOW_GAME_RESET=true, and then only in development or on a Vercel Preview;
 // never in Production (VERCEL_ENV=production) or on any other production server (NODE_ENV=production off Vercel),
-// whatever the flag says. Everywhere else the route answers 404 and the card is hidden.
+// whatever the flag says. Everywhere else the route answers 404 and the menu link is hidden.
 //
 // One transaction for the current season: deletes scores, ranks, player performances and statistics, the live
 // snapshots and the reminder log; clears the games' final flags; Rounds and Turns back to UPCOMING; prices back to
