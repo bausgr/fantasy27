@@ -956,6 +956,45 @@ describe('team builder, Phase 6', () => {
     expect((await screen.findAllByText('The game moved on to Live games: your unsaved changes were dropped.')).length).toBeGreaterThan(0);
   });
 
+  describe('the warning in the last 5 minutes before the lock', () => {
+    const lockIn = (ms: number) => ({ turn: { number: 2, lockAt: new Date(Date.now() + ms).toISOString() } });
+    async function swapGuards(user: ReturnType<typeof userEvent.setup>) {
+      await user.click((await screen.findAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` }))[0]!);
+      await user.click(await screen.findByRole('button', { name: 'Substitute' }));
+      await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
+      expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
+    }
+
+    it('shows only with unsaved changes, and goes away after Save', async () => {
+      const user = userEvent.setup();
+      show(savedState({ status: 'SUBS_OPEN', ...lockIn(4 * 60_000) }));
+      await courtToken(G[0]!.id);
+      expect(screen.queryByTestId('lock-warning')).toBeNull();
+
+      await swapGuards(user);
+      expect(screen.getByTestId('lock-warning').textContent).toMatch(/Locks in 3:\d\d\.\s+Save your changes or they will be lost\./);
+      expect(screen.getByText('Your team locks in less than 5 minutes. Save your changes or they will be lost.')).toBeTruthy();
+
+      await user.click(screen.getByRole('button', { name: 'Save team' }));
+      await waitFor(() => expect(screen.queryByTestId('lock-warning')).toBeNull());
+    });
+
+    it('stays away while the lock is more than 5 minutes off', async () => {
+      const user = userEvent.setup();
+      show(savedState({ status: 'SUBS_OPEN', ...lockIn(10 * 60_000) }));
+      await swapGuards(user);
+      expect(screen.queryByTestId('lock-warning')).toBeNull();
+    });
+
+    it('asks to complete a team that cannot be saved yet, and says so again in the last minute', async () => {
+      const user = userEvent.setup();
+      show(state(lockIn(50_000)));
+      await user.click(await screen.findByRole('button', { name: `Buy Player${G[0]!.id} for 8.0 credits` }));
+      expect(screen.getByTestId('lock-warning').textContent).toContain('Complete your team and save it, or your changes will be lost.');
+      expect(screen.getByText('Your team locks in less than a minute. Complete your team and save it, or your changes will be lost.')).toBeTruthy();
+    });
+  });
+
   it('says so when a Save elsewhere replaces unsaved changes in the same window', async () => {
     const user = userEvent.setup();
     show(savedState({ status: 'SUBS_OPEN' }));

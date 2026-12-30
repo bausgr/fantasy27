@@ -6,6 +6,7 @@ import type { Position, Role, Slot } from '@shared/team-rules';
 import { roundPointsInRole, type Market, type MarketFixture, type MarketPlayer, type TeamPlayerView } from '@shared/userteams';
 import FormAlert from '~/components/FormAlert.vue';
 import ClubJersey from '~/components/team/ClubJersey.vue';
+import LockWarning from '~/components/team/LockWarning.vue';
 import MarketPanel from '~/components/team/MarketPanel.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
 import PlayerToken from '~/components/team/PlayerToken.vue';
@@ -570,6 +571,7 @@ function moveFromCard(to: number) {
 
     <template v-if="ready && state">
       <TeamToast :toast="toast" />
+      <LockWarning :lock-at="state.turn?.lockAt" :active="team.dirty.value && team.canEdit.value" :incomplete="incomplete" />
       <ResetDialog ref="resetDialog" :mode="resetMode" :round-number="state.round?.number ?? null" :turn-number="state.turn?.number ?? null" :last-lock="lastLock" @confirm="reset" />
       <PlayerCardDialog
         :player="cardPlayer"
