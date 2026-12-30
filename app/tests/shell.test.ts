@@ -68,11 +68,21 @@ describe('StatusStrip', () => {
     expect(strip.textContent).toContain('Turn 1 of 2');
     expect(within(strip).getByTestId('status-label').textContent).toContain('Trades open');
     const timer = screen.getByRole('timer');
-    expect(timer.textContent).toBe('28:13:05');
+    expect(timer.textContent).toBe('1d 04h 13m 05s');
     expect(timer.getAttribute('aria-label')).toBe('Locks in 1 day 4 hours 13 minutes');
 
     await vi.advanceTimersByTimeAsync(1000);
-    expect(screen.getByRole('timer').textContent).toBe('28:13:04');
+    expect(screen.getByRole('timer').textContent).toBe('1d 04h 13m 04s');
+  });
+
+  it('leaves out the seconds on phones only while days are left', () => {
+    const { unmount } = render(StatusStrip, { props: { state: state() } });
+    expect(screen.getByText('05s').className).toContain('max-sm:hidden');
+    unmount();
+
+    const lockAt = new Date(Date.now() + 65_000).toISOString();
+    render(StatusStrip, { props: { state: state({ turn: { number: 1, lockAt, confirmed: true } }) } });
+    expect(screen.getByText('05s').className).not.toContain('max-sm:hidden');
   });
 
   it('shows LIVE and no countdown while the game is locked', () => {

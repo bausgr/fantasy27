@@ -1,7 +1,8 @@
 // /api/simulation: the admin panel's Season simulation page (testing only, Chris 2026-12-18). requireAuth +
-// requireAdmin. Hidden (404) unless ALLOW_GAME_RESET=true (as the Turn control Reset) and the database is local
+// requireAdmin. Hidden (404) unless ALLOW_GAME_RESET=true (as the Reset to Round 1 page) and the database is local
 // (src/sim/guard.ts), so it never runs in production or on Vercel.
-//   GET  /allowed  { allowed }  (the nav shows the Testing link only when true)
+//   GET  /allowed  { allowed, reset }  (the nav shows each Testing link only when true; `reset` = Reset to Round 1,
+//                  which a flagged Preview allows too)
 //   GET  /         where the game stands, the admin's own teams, the paused run and the last job (result: SimReport)
 //   POST /run      { manualTeamIds?, pauses?, restart? } (own teams the admin plays; stop at every game mode; start over
 //                  a paused run): 202 with the "season-sim" job (409 while one runs or waits); syncs first, seed 27
@@ -15,6 +16,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
+import { resetAllowed } from '../engine/reset.js';
 import { engineApi } from '../engine/ticker.js';
 import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { startJob } from '../jobs/runner.js';
@@ -61,7 +63,7 @@ export const simulationRouter = Router();
 simulationRouter.use(requireAuth, requireAdmin);
 
 simulationRouter.get('/allowed', (_req, res) => {
-  res.json({ allowed: simulationPanelAllowed() });
+  res.json({ allowed: simulationPanelAllowed(), reset: resetAllowed() });
 });
 
 simulationRouter.get('/', async (req, res) => {

@@ -57,7 +57,7 @@ dump older than 2026-12-14 (it has no initial values); if that ever happens, re-
 ### 2. Clean season
 
 `setup.sql` stops if the season already has results or the managers exist. If it does, use the admin
-**Turn control → Testing only → Reset to Round 1** (type RESET; tick "Also delete every team" if needed; the card
+**Testing → Reset to Round 1** page (type RESET; choose "Delete every team" if needed; the link
 shows only with `ALLOW_GAME_RESET=true` in Chris's `.env`, so ask him to add it if it's missing), or
 restore a clean backup, and run `cleanup.sql`. Stop the dev server before the setup, so the ticker doesn't
 lock or poll halfway (the Reset leaves Round 1 locking at the next tick).

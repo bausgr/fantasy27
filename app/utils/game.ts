@@ -13,7 +13,7 @@ export const STATUS_SHORT: Record<GameStatus, string> = {
   TRADES_OPEN: 'Trades',
   GAME_LOCKED: 'Live',
   CHECK_LIVE_SCORES: 'Results',
-  SUBS_OPEN: 'Subs open',
+  SUBS_OPEN: 'Subs',
 };
 
 /** The strip colours: green, red, amber, yellow. */
@@ -58,9 +58,20 @@ export function countdownParts(ms: number): CountdownParts {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** "28:13:05" (hours can pass 24, as in the mockup). */
+/** The numbers to show, with their letters: days, hours and minutes only when they aren't 0, the seconds always. */
+export function countdownUnits(p: CountdownParts): { value: string; letter: string }[] {
+  const units = [
+    { n: p.days, letter: 'd' },
+    { n: p.hours, letter: 'h' },
+    { n: p.minutes, letter: 'm' },
+    { n: p.seconds, letter: 's' },
+  ].filter((u) => u.n > 0 || u.letter === 's');
+  return units.map((u, i) => ({ value: i === 0 ? String(u.n) : pad(u.n), letter: u.letter }));
+}
+
+/** "1d 04h 13m 05s", "5h 03s". */
 export function countdownText(p: CountdownParts): string {
-  return `${p.days * 24 + p.hours}:${pad(p.minutes)}:${pad(p.seconds)}`;
+  return countdownUnits(p).map((u) => u.value + u.letter).join(' ');
 }
 
 const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

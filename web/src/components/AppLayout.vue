@@ -48,15 +48,20 @@ const NAV = [
   { id: 'accounts', label: 'Accounts', items: [{ to: '/users', label: 'Users', icon: 'fa-user-gear' }] },
 ] as const;
 
-/** Shown only where the API allows the season simulation (ALLOW_GAME_RESET on a local database). */
-const TESTING = { id: 'testing', label: 'Testing', items: [{ to: '/simulation', label: 'Season simulation', icon: 'fa-flask' }] } as const;
-const simulationAllowed = ref(false);
-const nav = computed(() => (simulationAllowed.value ? [...NAV, TESTING] : NAV));
-async function loadSimulationAllowed() {
+/** Each link only where the API allows it: both need ALLOW_GAME_RESET, the simulation a local database too. */
+const SIMULATION = { to: '/simulation', label: 'Season simulation', icon: 'fa-flask' } as const;
+const RESET = { to: '/reset', label: 'Reset to Round 1', icon: 'fa-rotate-left' } as const;
+const testing = ref({ simulation: false, reset: false });
+const nav = computed(() => {
+  const items = [...(testing.value.simulation ? [SIMULATION] : []), ...(testing.value.reset ? [RESET] : [])];
+  return items.length ? [...NAV, { id: 'testing', label: 'Testing', items }] : NAV;
+});
+async function loadTesting() {
   try {
-    simulationAllowed.value = (await api<{ allowed: boolean }>('/api/simulation/allowed')).allowed === true;
+    const allowed = await api<{ allowed: boolean; reset: boolean }>('/api/simulation/allowed');
+    testing.value = { simulation: allowed.allowed === true, reset: allowed.reset === true };
   } catch {
-    simulationAllowed.value = false;
+    testing.value = { simulation: false, reset: false };
   }
 }
 
@@ -116,7 +121,7 @@ function onDocumentClick(event: MouseEvent) {
   if (menuOpen.value && !menuPanel.value?.contains(target) && !menuButton.value?.contains(target)) menuOpen.value = false;
 }
 onMounted(() => {
-  void loadSimulationAllowed();
+  void loadTesting();
   document.addEventListener('keydown', onKeydown);
   document.addEventListener('click', onDocumentClick);
   desktopQuery?.addEventListener('change', onMediaChange);

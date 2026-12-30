@@ -3,9 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { api } from '@/api/client';
 import type { EngineGame, EngineTurn, Job } from '@/api/types';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
-import FormField from '@/components/FormField.vue';
 import JobProgress from '@/components/JobProgress.vue';
-import ModalDialog from '@/components/ModalDialog.vue';
 import SimulationNote from '@/components/SimulationNote.vue';
 import ToneBadge from '@/components/ToneBadge.vue';
 import { useSubmit } from '@/composables/useSubmit';
@@ -52,7 +50,7 @@ const score = (g: EngineGame) =>
   g.homeScore === null || g.awayScore === null ? '—' : `${g.homeScore}–${g.awayScore}${g.overtimes ? ` (${g.overtimes === 1 ? 'OT' : `${g.overtimes} OT`})` : ''}`;
 
 // Jobs: live fetch, final re-fetch, completion. One progress bar at a time.
-const job = ref<{ id: number; label: string; kind: 'live' | 'refetch' | 'complete' | 'reset' } | null>(null);
+const job = ref<{ id: number; label: string; kind: 'live' | 'refetch' | 'complete' } | null>(null);
 const starting = ref(false);
 async function startJob(path: string, label: string, kind: 'live' | 'refetch') {
   starting.value = true;
@@ -78,7 +76,6 @@ function jobFinished(finished: Job) {
   const kind = job.value?.kind;
   if (finished.status !== 'SUCCEEDED') toast.show(`${job.value?.label ?? 'The job'} failed. See the job for details.`, 'error');
   else if (kind === 'complete') toast.show(finished.message ?? COMPLETED_TEXT[String(finished.result?.['status'])] ?? 'Turn completed.');
-  else if (kind === 'reset') toast.show(finished.message ?? 'The game is back on Round 1.');
   else toast.show(`${job.value?.label}: done.`);
   void load();
 }
@@ -141,31 +138,6 @@ const confirmText = computed(() =>
     ? 'This scores the Turn, sets the final Round ranks, writes the players\' statistics and changes prices, then opens trades for the next Round. It can\'t be undone.'
     : 'This scores the Turn for every team and sets the provisional Round ranks, then opens substitutions for the next Turn. It can\'t be undone.',
 );
-
-// TESTING ONLY: back to Round 1 (the server allows it in development and on a flagged Preview, never in Production).
-const resetOpen = ref(false);
-const resetWord = ref<string | number | null>('');
-type ResetTeams = 'keep' | 'empty' | 'delete';
-const RESET_TEAMS: readonly { value: ResetTeams; label: string }[] = [
-  { value: 'keep', label: 'Keep teams and players' },
-  { value: 'empty', label: 'Empty every team (full budget)' },
-  { value: 'delete', label: 'Delete every team' },
-];
-const resetTeams = ref<ResetTeams>('keep');
-const reset = useSubmit();
-function askReset() {
-  reset.reset();
-  resetWord.value = '';
-  resetTeams.value = 'keep';
-  resetOpen.value = true;
-}
-async function confirmReset() {
-  if (resetWord.value !== 'RESET') return;
-  const result = await reset.run(() => api<Job>('/api/engine/reset', { method: 'POST', body: { confirm: 'RESET', teams: resetTeams.value } }));
-  if (!result.ok) return;
-  resetOpen.value = false;
-  job.value = { id: result.value.id, label: 'Reset the game to Round 1', kind: 'reset' };
-}
 </script>
 
 <template>
@@ -275,34 +247,6 @@ async function confirmReset() {
         <i class="fa-solid fa-flag-checkered" aria-hidden="true"></i>{{ completeLabel }}
       </button>
     </section>
-
-    <section v-if="data.resetAllowed && !data.simulation" class="card border-2 border-dashed border-rose-300 p-5" aria-labelledby="tc-reset">
-      <h2 id="tc-reset" class="font-semibold text-rose-900"><i class="fa-solid fa-flask mr-2" aria-hidden="true"></i>Testing only: reset the game to Round 1</h2>
-      <p class="mt-1 max-w-3xl text-sm text-slate-700">
-        Deletes every score, rank, player statistic and live snapshot of this season, sets prices back to their initial values and the game
-        back to Round 1, Turn 1, Trades open. Teams stay with no score, unless you delete them too. Round 1's lock time is in the past, so
-        the engine locks it within 15 seconds. Never shown in Production.
-      </p>
-      <button type="button" class="btn-danger mt-4" :disabled="starting || job?.kind === 'reset'" @click="askReset">
-        <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>Reset to Round 1
-      </button>
-    </section>
-
-    <ModalDialog v-model:open="resetOpen" title="Reset the game to Round 1?" @submit="confirmReset">
-      <p class="text-sm text-slate-700">This deletes the season's scores, ranks, statistics and price changes. It can't be undone; take a backup first if you need this state.</p>
-      <fieldset class="space-y-2">
-        <legend class="text-sm font-medium text-slate-800">Teams</legend>
-        <label v-for="option in RESET_TEAMS" :key="option.value" class="flex items-center gap-2 text-sm text-slate-700">
-          <input v-model="resetTeams" type="radio" name="reset-teams" :value="option.value" class="h-4 w-4 border-slate-400 accent-brand-700" />
-          {{ option.label }}
-        </label>
-      </fieldset>
-      <FormField v-model="resetWord" label="Type RESET to confirm" autocomplete="off" required />
-      <p v-if="reset.message.value" class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert">{{ reset.message.value }}</p>
-      <template #actions>
-        <button type="submit" class="btn-danger" :disabled="reset.saving.value || resetWord !== 'RESET'">Reset to Round 1</button>
-      </template>
-    </ModalDialog>
 
     <ConfirmDialog
       v-model:open="markOpen"

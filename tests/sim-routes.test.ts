@@ -100,15 +100,15 @@ describe('/api/simulation', () => {
     }
   });
 
-  it('GET /allowed: true only with ALLOW_GAME_RESET=true on a local database', async () => {
-    expect(await (await call('GET', '/api/simulation/allowed', 'admin')).json()).toEqual({ allowed: true });
+  it('GET /allowed: only with ALLOW_GAME_RESET=true; the simulation also needs a local database, the reset does not', async () => {
+    expect(await (await call('GET', '/api/simulation/allowed', 'admin')).json()).toEqual({ allowed: true, reset: true });
     allow(false);
-    expect(await (await call('GET', '/api/simulation/allowed', 'admin')).json()).toEqual({ allowed: false });
+    expect(await (await call('GET', '/api/simulation/allowed', 'admin')).json()).toEqual({ allowed: false, reset: false });
     allow(true, 'postgresql://u:p@db.prisma.io:5432/postgres');
-    expect(await (await call('GET', '/api/simulation/allowed', 'admin')).json()).toEqual({ allowed: false });
+    expect(await (await call('GET', '/api/simulation/allowed', 'admin')).json()).toEqual({ allowed: false, reset: true });
     allow(true);
     vi.stubEnv('NODE_ENV', 'production');
-    expect(await (await call('GET', '/api/simulation/allowed', 'admin')).json()).toEqual({ allowed: false });
+    expect(await (await call('GET', '/api/simulation/allowed', 'admin')).json()).toEqual({ allowed: false, reset: false });
   });
 
   it('answers 404 to GET and POST where it is not allowed, and starts nothing', async () => {
