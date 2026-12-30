@@ -17,7 +17,7 @@ import { usePublicContent } from '~/composables/usePublicContent';
 import { useSessionStore } from '~/stores/session';
 import { useUserteamsStore } from '~/stores/userteams';
 import type { HomeData, Leader, LeaderLists } from '~/types/api';
-import { formatDay, formatTime, isHttpUrl, isReadOnlyStatus } from '~/utils/game';
+import { countdownUnits, formatDay, formatTime, isHttpUrl, isReadOnlyStatus } from '~/utils/game';
 import { teamPath } from '~/utils/team';
 
 definePageMeta({ layout: 'app' });
@@ -66,7 +66,6 @@ const checking = computed(() => state.value?.status === 'CHECK_LIVE_SCORES');
 const current = computed(() => (state.value?.round && state.value.turn ? { round: state.value.round, turn: state.value.turn } : null));
 const confirmed = computed(() => !!current.value?.turn.confirmed && !!current.value.turn.lockAt);
 const { parts } = useCountdown(() => (current.value && !locked.value && confirmed.value ? current.value.turn.lockAt : null), refresh);
-const pad = (n: number) => String(n).padStart(2, '0');
 const lockAtText = computed(() => {
   const at = current.value?.turn.lockAt;
   return at ? `${formatDay(at, { weekday: 'long', day: 'numeric', month: 'long' })} at ${formatTime(at)}` : '';
@@ -96,7 +95,7 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
             <h1 id="hero-title" class="sr-only">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }} locks in</h1>
             <template v-if="confirmed && parts">
               <p class="hero-title num whitespace-nowrap tick" aria-hidden="true">
-                {{ parts.days * 24 + parts.hours }}<span class="text-(--orange)">h</span> {{ pad(parts.minutes) }}<span class="text-(--orange)">m</span> {{ pad(parts.seconds) }}<span class="text-(--orange)">s</span>
+                <template v-for="(u, i) in countdownUnits(parts)" :key="u.letter">{{ i ? ' ' : '' }}{{ u.value }}<span class="text-(--orange)">{{ u.letter }}</span></template>
               </p>
               <p class="sr-only">Turn {{ current.turn.number }} locks on {{ lockAtText }}, at the first tip-off.</p>
             </template>

@@ -8,10 +8,22 @@ describe('countdown helpers', () => {
   it('splits, formats and words a time left', () => {
     const parts = countdownParts(((26 * 60 + 3) * 60 + 9) * 1000 + 999);
     expect(parts).toEqual({ days: 1, hours: 2, minutes: 3, seconds: 9 });
-    expect(countdownText(parts)).toBe('26:03:09');
+    expect(countdownText(parts)).toBe('1d 02h 03m 09s');
     expect(countdownWords(parts)).toBe('1 day 2 hours 3 minutes');
     expect(countdownWords(countdownParts(59_000))).toBe('less than a minute');
     expect(countdownParts(-5000)).toEqual({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+  });
+});
+
+describe('countdownText', () => {
+  it.each([
+    [{ days: 6, hours: 0, minutes: 11, seconds: 12 }, '6d 11m 12s'],
+    [{ days: 0, hours: 5, minutes: 4, seconds: 3 }, '5h 04m 03s'],
+    [{ days: 0, hours: 5, minutes: 0, seconds: 3 }, '5h 03s'],
+    [{ days: 1, hours: 0, minutes: 0, seconds: 0 }, '1d 00s'],
+    [{ days: 0, hours: 0, minutes: 0, seconds: 0 }, '0s'],
+  ])('leaves out days, hours and minutes at 0, never the seconds: %o', (parts, text) => {
+    expect(countdownText(parts)).toBe(text);
   });
 });
 

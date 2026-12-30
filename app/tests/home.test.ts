@@ -103,6 +103,13 @@ describe('home hero', () => {
     expect(screen.getByRole('link', { name: 'Create account' })).toBeTruthy();
   });
 
+  it('counts the days and leaves out a unit at 0', async () => {
+    const lockAt = new Date(NOW.getTime() + ((6 * 24 * 60 + 11) * 60 + 12) * 1000).toISOString();
+    show(gameState({ turn: { number: 1, lockAt, confirmed: true } }));
+
+    expect((await screen.findByText(/^6/)).textContent?.trim()).toBe('6d 11m 12s');
+  });
+
   it('shows TBC while the lock time is not confirmed, with substitutions open', async () => {
     show(gameState({ status: 'SUBS_OPEN', turn: { number: 2, lockAt: null, confirmed: false } }));
 

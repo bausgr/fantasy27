@@ -1,5 +1,5 @@
 <!--
-  R16 | T1/2 on the left, TRADES OPEN | 28:13:05 at the right end of the bar (TBC while the first time isn't confirmed). The countdown shows only while trades or
+  R16 | T1/2 on the left, TRADES OPEN | 1d 04h 13m 05s at the right end of the bar (TBC while the first time isn't confirmed; phones leave out the seconds while days are left). The countdown shows only while trades or
   substitutions are open: Live games shows only the live banner with a pulsing dot, Check results only a steady
   amber banner (no status label beside either).
   The team overview shows the status in its own card, so it hides the label here.
@@ -8,7 +8,7 @@
 import { computed } from 'vue';
 import { useCountdown } from '~/composables/useCountdown';
 import type { GameState } from '~/types/api';
-import { isReadOnlyStatus, STATUS_LABEL, STATUS_SHORT, STATUS_TONE } from '~/utils/game';
+import { countdownUnits, isReadOnlyStatus, STATUS_LABEL, STATUS_SHORT, STATUS_TONE } from '~/utils/game';
 
 const props = defineProps<{ state: GameState; hideStatus?: boolean }>();
 const emit = defineEmits<{ expired: [] }>();
@@ -18,7 +18,7 @@ const checking = computed(() => props.state.status === 'CHECK_LIVE_SCORES');
 const locked = computed(() => isReadOnlyStatus(props.state.status));
 const gamesOn = computed(() => (props.state.liveGames === 1 ? '1 game on' : `${props.state.liveGames ?? 0} games on`));
 const confirmed = computed(() => props.state.turn?.confirmed === true && !!props.state.turn.lockAt);
-const { text, words } = useCountdown(
+const { parts, words } = useCountdown(
   () => (locked.value || !confirmed.value ? null : props.state.turn?.lockAt),
   () => emit('expired'),
 );
@@ -48,8 +48,8 @@ const { text, words } = useCountdown(
       <span v-if="!confirmed" class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5" :class="{ 'ml-auto': hideStatus }" title="Lock time to be confirmed">
         <span aria-hidden="true">TBC</span><span class="sr-only">Lock time to be confirmed</span>
       </span>
-      <span v-else class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5 num !font-extrabold not-italic tabular-nums" :class="{ 'ml-auto': hideStatus }" role="timer" :aria-label="`Locks in ${words}`">
-        <span aria-hidden="true">{{ text }}</span>
+      <span v-else class="bg-(--panel-2) px-2.5 sm:px-3 py-1.5 num !font-extrabold not-italic tabular-nums whitespace-nowrap normal-case" :class="{ 'ml-auto': hideStatus }" role="timer" :aria-label="`Locks in ${words}`">
+        <span v-if="parts" aria-hidden="true"><span v-for="(u, i) in countdownUnits(parts)" :key="u.letter" :class="{ 'max-sm:hidden': u.letter === 's' && parts.days > 0 }">{{ i ? ' ' : '' }}{{ u.value }}{{ u.letter }}</span></span>
       </span>
     </template>
   </div>

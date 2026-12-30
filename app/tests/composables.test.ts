@@ -213,9 +213,9 @@ describe('useCountdown', () => {
 
   it('calls onZero once when it reaches zero', async () => {
     const onZero = mount(() => new Date(NOW + 1500).toISOString());
-    expect(screen.getByText('0:00:01')).toBeTruthy();
+    expect(screen.getByText('1s')).toBeTruthy();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(screen.getByText('0:00:00')).toBeTruthy();
+    expect(screen.getByText('0s')).toBeTruthy();
     expect(onZero).toHaveBeenCalledTimes(1);
   });
 
@@ -233,6 +233,6 @@ describe('useCountdown', () => {
     mount(() => target.value);
     target.value = new Date(NOW + 3_600_000).toISOString();
     await nextTick();
-    expect(screen.getByText('1:00:00')).toBeTruthy();
+    expect(screen.getByText('1h 00s')).toBeTruthy();
   });
 });
