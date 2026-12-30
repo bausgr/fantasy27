@@ -184,6 +184,15 @@ describe('createEuroleagueApi', () => {
     expect(await api.getGameStats('E2026', 7)).toBeNull();
   });
 
+  it('asks the live site for the box score, and only when it has a client for it', async () => {
+    const getJson = vi.fn(async () => null);
+    const main = vi.fn(async () => null);
+    expect(await createEuroleagueApi(fakeHttp(main), fakeHttp(getJson)).getLiveBoxscore('E2026', 7)).toBeNull(); // not started: an empty answer
+    expect(getJson).toHaveBeenCalledWith('/api/Boxscore?gamecode=7&seasoncode=E2026');
+    expect(await createEuroleagueApi(fakeHttp(main)).getLiveBoxscore('E2026', 7)).toBeNull();
+    expect(main).not.toHaveBeenCalled();
+  });
+
   it('still throws other HTTP errors', async () => {
     const api = createEuroleagueApi(
       fakeHttp(async () => {

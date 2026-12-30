@@ -79,10 +79,8 @@ body {
 .hero-scene canvas { display: block; width: 100%; height: 100%; }
 .hero-scene::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(16, 18, 20, 0) 20%, rgba(16, 18, 20, 0.3) 45%, rgba(16, 18, 20, 0.8)); }
 /* Every title of Home's hero has this size (countdown, TBC, Live games, Check results, "Your team"): the longest one, "Final scores being checked", fits on one line from 320px. */
-.hero-title { font-size: 1.25rem; line-height: 1; }
-@media (min-width: 375px) { .hero-title { font-size: 1.5rem; } }
-@media (min-width: 640px) { .hero-title { font-size: 2.25rem; } }
-@media (min-width: 1536px) { .hero-title { font-size: 3rem; } }
+.hero-title { font-size: 1.125rem; line-height: 1.2; }
+@media (min-width: 640px) { .hero-title { font-size: 1.5rem; } }
 .hero-scene-ready ~ * .hero-text { position: relative; isolation: isolate; }
 .hero-scene-ready ~ * .hero-text::before { content: ''; position: absolute; z-index: -1; inset: -18px 0 -10px -30px; max-width: 42rem; background: rgba(16, 18, 20, 0.58); filter: blur(18px); pointer-events: none; }
 .hero-scene-ready ~ * :is(h1, h2, .hero-text p) { text-shadow: 0 0 3px rgba(16, 18, 20, 0.85), 0 0 10px rgba(16, 18, 20, 0.7); }
@@ -224,6 +222,9 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 .nav-link[aria-current='page'] { background: var(--panel-2); color: var(--text); box-shadow: inset 3px 0 0 var(--orange); }
 .live { display: inline-flex; align-items: center; gap: 0.35rem; font-family: var(--font-display); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #ff9b9b; }
 .live-dot { width: 8px; height: 8px; border-radius: 999px; background: #ff5c5c; }
+/* A thin white outline around an all-black logo (TeamCrest); a light background needs none. */
+.crest-outline { filter: drop-shadow(0.6px 0 0 #fff) drop-shadow(-0.6px 0 0 #fff) drop-shadow(0 0.6px 0 #fff) drop-shadow(0 -0.6px 0 #fff); }
+.pc-crest .crest-outline, .crests-on-light .crest-outline { filter: none; }
 .crest-fallback {
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--panel-2); color: var(--muted); font-family: var(--font-display); font-weight: 700; font-size: 0.8rem;
@@ -253,10 +254,6 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
     0%, 100% { transform: none; }
     50% { transform: translateY(-6px); }
   }
-  /* The arrow of a pointed-at or focused team box glides right and back without end. */
-  .team-box:focus-visible .team-box-arrow { animation: arrow-glide 700ms ease-in-out infinite alternate; }
-  @media (hover: hover) { .team-box:hover .team-box-arrow { animation: arrow-glide 700ms ease-in-out infinite alternate; } }
-  @keyframes arrow-glide { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
   /* The dot of the status strip and of the "Live games" labels on the team pages: it grows and brightens, then shrinks and fades. */
   .live-dot.pulse { animation: live-pulse 1.8s cubic-bezier(.45,0,.55,1) infinite; }
   @keyframes live-pulse {
@@ -283,8 +280,8 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 .banner-live .live-dot { background: #fff; }
 .banner-check { display: inline-flex; align-items: center; gap: 0.55rem; background: #3a2a0e; color: #ffe3a3; }
 .live-dot.lg { width: 11px; height: 11px; }
-/* "Playing now" on a player card: a stronger red with a dark edge, so it shows on the court. */
-.playing-dot { background: #ff2d2d; outline: 1.5px solid var(--ink); }
+/* "Playing now" on a player card: white radio waves on a red disc (Chris, 2026-12-29). */
+.playing-mark { border-radius: 999px; background: #d32d37; }
 .dot-amber { width: 10px; height: 10px; border-radius: 999px; background: #f2b53c; box-shadow: 0 0 0 3px rgba(242, 181, 60, 0.22); flex: none; }
 /* A small × in a 24px button, so it stays easy to hit (WCAG 2.5.8). */
 .sell-x-mark { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
@@ -326,7 +323,7 @@ dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: m
 
 /* Player pop-up (design/mockups/player-popup). On a phone it fills the screen: the head scrolls away and the tabs stay;
    from sm up only the panel under the tabs scrolls. */
-dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px)); border-radius: 14px; }
+dialog.player-card { overflow: hidden; max-width: min(540px, calc(100vw - 24px)); border-radius: 14px; }
 .pc-body { border-radius: 14px; }
 .pc-head dl, .pc-panel .slab { border-radius: 10px; }
 .pc-body { display: flex; flex-direction: column; max-height: calc(100dvh - 24px); }
@@ -335,7 +332,7 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 .pc-tab { flex: 1; min-height: 48px; font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; color: var(--muted); box-shadow: inset 0 -1px 0 var(--line); cursor: pointer; }
 .pc-tab[aria-selected='true'] { color: var(--text); box-shadow: inset 0 -3px 0 var(--orange); }
 .pc-tab:focus-visible, .pc-scroll:focus-visible { outline-offset: -3px; }
-.pc-body { width: 680px; max-width: 100%; }
+.pc-body { width: 540px; max-width: 100%; }
 /* The room for its scrollbar is kept from the start: when the bar took it later, the chart had already scrolled to the
    newest Round at the wider size, where everything fitted, and stayed on the oldest. */
 .pc-panel { background: var(--ink); overflow-y: auto; scrollbar-gutter: stable; min-height: 0; }
@@ -361,17 +358,11 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 .pc-avg-even { background: #fbf0ae; color: var(--ink); }
 .pc-bar-none { height: 3px; margin-top: -3px; background: var(--muted); opacity: 0.5; }
 .pc-bar:hover .pc-bar-fill { filter: brightness(1.15); }
-/* Wide parts scroll inside themselves. The bar always shows where the browser lets it be styled; iPhones hide theirs,
-   so an edge with more behind it also fades (scroll-driven: no fade when everything fits, or in browsers without it). */
-.pc-scroll::-webkit-scrollbar { height: 8px; }
-.pc-scroll::-webkit-scrollbar-track { background: var(--panel-2); }
-.pc-scroll::-webkit-scrollbar-thumb { background: var(--orange); border-radius: 999px; }
-@supports not selector(::-webkit-scrollbar) {
-  .pc-scroll { scrollbar-width: thin; scrollbar-color: var(--orange) var(--panel-2); }
-}
-/* The chart has no bar (Chris, 2026-12-29): it is dragged, and the arrow keys and Shift + wheel scroll it. */
-.pc-scroll-both { scrollbar-width: none; }
-.pc-scroll-both::-webkit-scrollbar { display: none; }
+/* Wide parts scroll inside themselves, without a bar (Chris, 2026-12-29): they are dragged (useDragScroll), and the
+   arrow keys and Shift + wheel scroll them. An edge with more behind it fades (scroll-driven: no fade when everything
+   fits, or in browsers without it). */
+.pc-scroll { scrollbar-width: none; }
+.pc-scroll::-webkit-scrollbar { display: none; }
 @property --pc-fade-l { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --pc-fade-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @supports (animation-timeline: scroll(self inline)) {
@@ -385,9 +376,12 @@ dialog.player-card { overflow: hidden; max-width: min(680px, calc(100vw - 24px))
 }
 @keyframes pc-fade-r { 0%, 90% { --pc-fade-r: 36px; } 100% { --pc-fade-r: 0px; } }
 @keyframes pc-fade-l { 0% { --pc-fade-l: 0px; } 10%, 100% { --pc-fade-l: 36px; } }
-.pc-table th, .pc-table td { padding: 0.5rem 0.55rem; text-align: center; white-space: nowrap; }
-.pc-table thead th { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); }
+.pc-table th, .pc-table td { padding: 0.5rem 0.55rem; text-align: center; white-space: nowrap; font-weight: 400; }
+.pc-table thead th { font-size: 0.72rem; letter-spacing: 0.04em; color: var(--muted); }
 .pc-table abbr { text-decoration: none; }
+.pc-table.pc-wide { cursor: grab; user-select: none; }
+.pc-table.pc-grabbed { cursor: grabbing; }
+.pc-table.pc-wide:not(.pc-grabbed) :is(.pc-col-round, .pc-col-vs) { cursor: default; }
 .pc-table .pc-col-round, .pc-table .pc-col-vs { position: sticky; background: var(--panel); }
 .pc-table .pc-col-round { left: 0; width: 46px; min-width: 46px; }
 .pc-table .pc-col-vs { left: 46px; box-shadow: 1px 0 0 var(--line); }

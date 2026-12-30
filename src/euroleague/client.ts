@@ -3,18 +3,22 @@ import { HttpError, type HttpClient } from './http.js';
 import {
   clubsResponseSchema,
   gameStatsResponseSchema,
+  liveBoxscoreSchema,
   peopleResponseSchema,
   scheduleSchema,
   seasonGameSchema,
   seasonGamesResponseSchema,
   type ApiClub,
   type ApiGameStats,
+  type ApiLiveBoxscore,
   type ApiRosterEntry,
   type ApiScheduleItem,
   type ApiSeasonGame,
 } from './schemas.js';
 
 export const EUROLEAGUE_BASE_URL = 'https://api-live.euroleague.net';
+/** The live site: the only address with the score and the stats while a game is on (the other one stays at 0-0 until the end). */
+export const EUROLEAGUE_LIVE_URL = 'https://live.euroleague.net';
 
 export interface EuroleagueApi {
   getClubs(seasonCode: string): Promise<ApiClub[]>;
@@ -29,6 +33,8 @@ export interface EuroleagueApi {
   getGame(seasonCode: string, gameNumber: number): Promise<ApiSeasonGame | null>;
   /** null when the API has no stats for the game yet (HTTP 204 or 404). */
   getGameStats(seasonCode: string, gameNumber: number): Promise<ApiGameStats | null>;
+  /** The live site's box score, from tip-off on. null before it, or without a client for the live site. */
+  getLiveBoxscore(seasonCode: string, gameNumber: number): Promise<ApiLiveBoxscore | null>;
 }
 
 /** "E2026" → competition "E". */
@@ -47,7 +53,8 @@ export function parseScheduleXml(xml: string): ApiScheduleItem[] {
   return scheduleSchema.parse(xmlParser.parse(xml)).schedule.item;
 }
 
-export function createEuroleagueApi(http: HttpClient): EuroleagueApi {
+/** `live`: the client for EUROLEAGUE_LIVE_URL (only the engine needs it). */
+export function createEuroleagueApi(http: HttpClient, live?: HttpClient): EuroleagueApi {
   const seasonPath = (seasonCode: string) =>
     `/v2/competitions/${encodeURIComponent(competitionOf(seasonCode))}/seasons/${encodeURIComponent(seasonCode)}`;
 
@@ -99,6 +106,18 @@ export function createEuroleagueApi(http: HttpClient): EuroleagueApi {
         throw error;
       }
       return json === null ? null : gameStatsResponseSchema.parse(json);
+    },
+
+    async getLiveBoxscore(seasonCode, gameNumber) {
+      if (!live) return null;
+      let json: unknown;
+      try {
+        json = await live.getJson(`/api/Boxscore?gamecode=${gameNumber}&seasoncode=${encodeURIComponent(seasonCode)}`);
+      } catch (error) {
+        if (error instanceof HttpError && error.status === 404) return null;
+        throw error;
+      }
+      return json === null ? null : liveBoxscoreSchema.parse(json);
     },
   };
 }

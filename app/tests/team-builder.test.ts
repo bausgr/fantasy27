@@ -235,7 +235,8 @@ describe('team builder', () => {
     await user.click(screen.getByRole('button', { name: `Buy Player${bought.id} for 8.0 credits` }));
     expect(screen.queryByText('This player is not in the game.')).toBeNull();
     expect(screen.getAllByRole('button', { name: `Sell Player${bought.id} for 8.0 credits` }).length).toBeGreaterThan(0);
-  });
+    // Slow, not stuck: many clicks and searches by role on a full market.
+  }, 20_000);
 
   it('empties all slots with Reset in the first Round', async () => {
     const user = userEvent.setup();
@@ -564,7 +565,7 @@ describe('team builder', () => {
     }
   });
 
-  it('shows only the players of one Turn with the T1 and T2 buttons, together with the position; a second click shows all again', async () => {
+  it('filters by Turn with the T1 and T2 buttons, one or both, together with the position; with none on it shows all', async () => {
     MARKET.fixtures.RMB = [{ turn: 2, opponentTag: 'BAR', home: true }];
     try {
       show(state());
@@ -581,7 +582,12 @@ describe('team builder', () => {
       expect(listed().sort()).toEqual(buyLabels(['OLY', 'PAN'], [...G, ...F, ...C]).sort());
       expect(first.getAttribute('aria-pressed')).toBe('true');
 
+      // Both on: the clubs of either Turn, not those without a game.
       await user.click(second);
+      expect([first, second].map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true']);
+      expect(listed().sort()).toEqual(buyLabels(['OLY', 'PAN', 'RMB'], [...G, ...F, ...C]).sort());
+
+      await user.click(first);
       expect(first.getAttribute('aria-pressed')).toBe('false');
       await user.click(within(screen.getByRole('group', { name: 'Position' })).getByRole('button', { name: 'G' }));
       expect(listed().sort()).toEqual(buyLabels(['RMB'], G).sort());
@@ -591,6 +597,27 @@ describe('team builder', () => {
     } finally {
       delete MARKET.fixtures.RMB;
     }
+  });
+
+  it('filters by several positions at once; with none on it shows every player but no coach', async () => {
+    show(state());
+    const user = userEvent.setup();
+    const list = await screen.findByRole('list', { name: 'Player list' });
+    const listed = () => within(list).queryAllByRole('button', { name: /^Buy / }).map((b) => b.getAttribute('aria-label')).sort();
+    const buyLabels = (players: MarketPlayer[]) => players.map((p) => `Buy Player${p.id} for ${p.price!.toFixed(1)} credits`).sort();
+    await waitFor(() => expect(listed()).toEqual(buyLabels([...G, ...F, ...C])));
+    const chips = within(screen.getByRole('group', { name: 'Position' }));
+    expect(chips.getAllByRole('button').map((b) => b.textContent)).toEqual(['G', 'F', 'C', 'HC']);
+
+    await user.click(chips.getByRole('button', { name: 'G' }));
+    await user.click(chips.getByRole('button', { name: 'HC' }));
+    expect(chips.getAllByRole('button').map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'true']);
+    expect(listed()).toEqual(buyLabels([...G, ...HC]));
+
+    await user.click(chips.getByRole('button', { name: 'G' }));
+    expect(listed()).toEqual(buyLabels(HC));
+    await user.click(chips.getByRole('button', { name: 'HC' }));
+    expect(listed()).toEqual(buyLabels([...G, ...F, ...C]));
   });
 
   it('lists the players by credits, highest first, with their club, opponent, average and popularity', async () => {
@@ -778,7 +805,7 @@ describe('team builder, Phase 6', () => {
     show(savedState({ status: 'GAME_LOCKED', playedPlayerIds: fullDraft(3).slots.map((s) => s.playerId!) }), lockedScores());
 
     const captain = await courtToken(G[0]!.id);
-    await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('30.0'));
+    await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('Round points: 30FPT'));
     expect(within((await courtToken(F[0]!.id)) as HTMLElement).getByTestId('token-points').textContent).toBe('Round points: 0FPT');
     // The team's live total takes the place of Credits.
     expect(screen.getByTestId('round-score').textContent).toBe('46.0');
@@ -809,7 +836,7 @@ describe('team builder, Phase 6', () => {
       // The tick locks the Turn; the page learns it from its next re-read only.
       tickLocked = true;
       await vi.advanceTimersByTimeAsync(61_000);
-      await waitFor(() => expect(screen.queryAllByTestId('token-points').some((t) => t.textContent?.includes('30.0'))).toBe(true));
+      await waitFor(() => expect(screen.queryAllByTestId('token-points').some((t) => t.textContent?.includes('Round points: 30FPT'))).toBe(true));
     } finally {
       vi.useRealTimers();
     }
@@ -828,7 +855,7 @@ describe('team builder, Phase 6', () => {
 
       const captain = (await courtToken(G[0]!.id)) as HTMLElement;
       await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('46.0'));
-      expect(within(captain).getByTestId('token-points').textContent).toContain('30.0');
+      expect(within(captain).getByTestId('token-points').textContent).toContain('Round points: 30FPT');
 
       polled = true;
       await vi.advanceTimersByTimeAsync(60_000);
@@ -845,10 +872,10 @@ describe('team builder, Phase 6', () => {
     show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [G[0]!.id] }), turnOne);
 
     const captain = await courtToken(G[0]!.id);
-    await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('30.0'));
+    await waitFor(() => expect(within(captain as HTMLElement).getByTestId('token-points').textContent).toContain('Round points: 30FPT'));
     // Only the player who has played and the coach (never in the played list) show points; the rest keep the price row.
     expect(screen.getAllByTestId('token-points')).toHaveLength(2);
-    expect(within(document.querySelector('[data-slot="11"]') as HTMLElement).getByTestId('token-points').textContent).toContain('2.0');
+    expect(within(document.querySelector('[data-slot="11"]') as HTMLElement).getByTestId('token-points').textContent).toBe('Round points: 2FPT');
     // The team's Round points so far have a box of their own.
     expect(screen.getByTestId('round-score').textContent).toBe('46.0');
     // It takes the place of Credits: nothing can be bought now.

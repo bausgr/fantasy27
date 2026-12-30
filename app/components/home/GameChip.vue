@@ -1,4 +1,4 @@
-<!-- One game as a scorebug: home crest and name, the score (Final) or the tip-off (TBC until confirmed), away side.
+<!-- One game as a scorebug: home crest and name, the score (Final, or Live with the score so far) or the tip-off (TBC until confirmed), away side.
      Club names are the short ones while the row itself is narrow (phones, two Turns side by side). -->
 <script setup lang="ts">
 import { computed } from 'vue';
@@ -8,10 +8,12 @@ import { formatDay, formatTime } from '~/utils/game';
 
 const props = defineProps<{ game: PublicGame }>();
 const final = computed(() => props.game.played && props.game.homeScore !== null && props.game.awayScore !== null);
+const live = computed(() => !final.value && props.game.live === true && props.game.homeScore !== null && props.game.awayScore !== null);
 const homeWon = computed(() => (final.value ? props.game.homeScore! > props.game.awayScore! : null));
 const label = computed(() => {
   const g = props.game;
   if (final.value) return `${g.home.name} ${g.homeScore}, ${g.away.name} ${g.awayScore}, final`;
+  if (live.value) return `${g.home.name} ${g.homeScore}, ${g.away.name} ${g.awayScore}, live`;
   if (!g.tipOffAt || !g.confirmed) return `${g.home.name} against ${g.away.name}, time to be confirmed`;
   return `${g.home.name} against ${g.away.name}, ${formatDay(g.tipOffAt)} at ${formatTime(g.tipOffAt)}`;
 });
@@ -26,10 +28,11 @@ const label = computed(() => {
           <span class="@xl:hidden">{{ game.home.shortName }}</span><span class="hidden @xl:inline">{{ game.home.name }}</span>
         </span>
       </span>
-      <span class="text-center min-w-20 bg-(--ink) px-2 py-1" aria-hidden="true">
-        <template v-if="final">
+      <span class="text-center min-w-20 bg-(--ink) rounded-md px-2 py-1" aria-hidden="true">
+        <template v-if="final || live">
           <span class="num text-2xl">{{ game.homeScore }}<span class="text-(--muted) mx-1">-</span>{{ game.awayScore }}</span>
-          <span class="block text-[11px] text-(--muted)">Final</span>
+          <span v-if="final" class="block text-[11px] text-(--muted)">Final</span>
+          <span v-else class="live !flex justify-center text-[11px]"><span class="live-dot pulse"></span>Live</span>
         </template>
         <template v-else-if="game.tipOffAt && game.confirmed">
           <span class="num text-2xl">{{ formatTime(game.tipOffAt) }}</span>

@@ -57,7 +57,7 @@ function show(state: GameState, user: { id: number; name: string; email: string;
 
 describe('Leaders on Home', () => {
   it('lists the top players of each category, of the night or of the Round', async () => {
-    const leader = (surname: string, value: number) => [{ playerCode: surname, surname, firstName: 'Test', teamTag: 'PAO', headshotUrl: null, value }];
+    const leader = (surname: string, value: number) => [{ playerCode: surname, surname, firstName: 'Test', teamCode: 'PAN', teamTag: 'PAO', jerseyNumber: '4', value }];
     const night = { date: '2026-12-14', score: leader('FRANCISCO', 27.5), points: leader('BROWN', 20), rebounds: leader('LESSORT', 8), assists: leader('DOTSON', 4) };
     const round = { number: 16, score: leader('BRYANT', 34), points: leader('PUNTER', 25), rebounds: leader('VEZENKOV', 12), assists: leader('JONES', 9) };
     show(gameState(), null, { ...HOME, leaders: { night, round } });
@@ -66,7 +66,14 @@ describe('Leaders on Home', () => {
       return [region.getByRole('button').querySelector('.uppercase')!.textContent, region.getAllByRole('cell')[1]!.textContent];
     };
 
-    await screen.findByRole('region', { name: 'Rebounds' });
+    // The Round comes first.
+    const rebounds = await screen.findByRole('region', { name: 'Rebounds' });
+    // His club's jersey with his number, never a photo.
+    expect([...rebounds.querySelectorAll('svg text')].map((t) => t.textContent)).toEqual(['PAO', '4']);
+    expect(rebounds.querySelector('img')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Round 16' }).getAttribute('aria-pressed')).toBe('true');
+    expect(list('Fantasy score')).toEqual(['BRYANT Test', '34']);
+    await fireEvent.click(screen.getByRole('button', { name: 'Of the night' }));
     expect(list('Fantasy score')).toEqual(['FRANCISCO Test', '27.5']);
     expect(list('Points')).toEqual(['BROWN Test', '20']);
     expect(list('Rebounds')).toEqual(['LESSORT Test', '8']);
@@ -74,7 +81,7 @@ describe('Leaders on Home', () => {
 
     await fireEvent.click(screen.getByRole('button', { name: 'Round 16' }));
     expect(screen.getByRole('button', { name: 'Round 16' }).getAttribute('aria-pressed')).toBe('true');
-    expect(list('Fantasy score')).toEqual(['BRYANT Test', '34.0']);
+    expect(list('Fantasy score')).toEqual(['BRYANT Test', '34']);
     expect(list('Assists')).toEqual(['JONES Test', '9']);
 
     // A click asks for the player's card; one that can't be loaded says so on the page.
@@ -189,12 +196,24 @@ describe('home Round games', () => {
     show(gameState(), null, { ...HOME, round: { number: 17, name: 'Round 17', turns: [turn1, turn2] } });
 
     const games = await screen.findByRole('region', { name: 'Round 17 games' });
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Classic fantasy', 'Leaders', 'Round 17 games', 'Latest news']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Classic fantasy', 'Draft leagues', 'Leaders', 'Round 17 games', 'Latest news']);
     const [first, second] = within(games).getAllByRole('list');
     expect(within(first!).getByRole('listitem', { name: /^OLY full name against PAN full name/ })).toBeTruthy();
     expect(within(second!).getByRole('listitem', { name: /^BAR full name against PAR full name/ })).toBeTruthy();
     expect(games.querySelector('.xl\\:grid-cols-2')?.children).toHaveLength(2);
-    expect(screen.getByRole('link', { name: 'Round 17 games' }).getAttribute('href')).toBe('#round-games');
+    expect(screen.queryByRole('link', { name: 'Round 17 games' })).toBeNull();
+  });
+
+  it('shows the score so far of a game that is on, and Final once it is over', async () => {
+    const games = [
+      { ...game('E2026_1', 'OLY', 'PAN'), live: true, homeScore: 41, awayScore: 38 },
+      { ...game('E2026_2', 'BAR', 'PAR'), played: true, homeScore: 80, awayScore: 75 },
+    ];
+    show(gameState(), null, { ...HOME, round: { number: 17, name: 'Round 17', turns: [{ ...turn1, games }] } });
+
+    const live = await screen.findByRole('listitem', { name: 'OLY full name 41, PAN full name 38, live' });
+    expect(live.textContent).toMatch(/41\s*-\s*38\s*Live/);
+    expect(screen.getByRole('listitem', { name: /, final$/ }).textContent).toMatch(/80\s*-\s*75\s*Final/);
   });
 
   it('keeps the full width for a Round with one Turn', async () => {

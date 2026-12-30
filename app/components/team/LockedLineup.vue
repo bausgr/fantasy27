@@ -14,6 +14,8 @@ const props = defineProps<{
   captainPlayerId: number | null;
   /** The Turn and opponent of the players still to play. */
   fixtures?: Record<string, MarketFixture[]>;
+  /** Live games and Check results: no prices on the players still to play. */
+  hidePrice?: boolean;
   /** A completed Round: whoever had no points shows 0, and today's injuries and hot badges stay off. */
   past?: boolean;
 }>();
@@ -48,6 +50,7 @@ function open(player: TeamPlayerView) {
           :can-trade="false"
           :fixtures="fixturesOf(slot)"
           :score="scoreOf(slot)"
+          :hide-price="hidePrice"
           compact
           @open="open"
         />
@@ -68,6 +71,7 @@ function open(player: TeamPlayerView) {
               :can-trade="false"
               :fixtures="fixturesOf(s)"
               :score="scoreOf(s)"
+              :hide-price="hidePrice"
               compact
               @open="open"
             />
@@ -83,6 +87,7 @@ function open(player: TeamPlayerView) {
               :can-trade="false"
               :fixtures="fixturesOf(s)"
               :score="scoreOf(s)"
+              :hide-price="hidePrice"
               compact
               @open="open"
             />
@@ -103,6 +108,7 @@ function open(player: TeamPlayerView) {
               :can-trade="false"
               :fixtures="fixturesOf(s)"
               :score="scoreOf(s)"
+              :hide-price="hidePrice"
               compact
               @open="open"
             />

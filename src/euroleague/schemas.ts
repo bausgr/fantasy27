@@ -187,6 +187,45 @@ export const seasonGameSchema = z.object({
 });
 export type ApiSeasonGame = z.infer<typeof seasonGameSchema>;
 
+/** "P013506   " (the live site) → "013506" (the other addresses and elg_players). */
+const livePlayerCode = z.string().transform((v) => v.trim().replace(/^P/, ''));
+/** "12:34" → 754 seconds; "DNP" (not on the court yet) → 0. */
+const liveMinutes = z.string().transform((v) => {
+  const [, minutes, seconds] = /^(\d+):(\d{2})$/.exec(v.trim()) ?? [];
+  return minutes === undefined ? 0 : Number(minutes) * 60 + Number(seconds);
+});
+
+/** One player of the live site's box score. */
+const livePlayerSchema = z.object({
+  Player_ID: livePlayerCode,
+  Team: z.string().transform((v) => v.trim()),
+  Minutes: liveMinutes,
+  Points: int,
+  FieldGoalsMade2: int,
+  FieldGoalsAttempted2: int,
+  FieldGoalsMade3: int,
+  FieldGoalsAttempted3: int,
+  FreeThrowsMade: int,
+  FreeThrowsAttempted: int,
+  TotalRebounds: int,
+  Assistances: int,
+  Steals: int,
+  Turnovers: int,
+  BlocksFavour: int,
+  BlocksAgainst: int,
+  FoulsCommited: int,
+  FoulsReceived: int,
+  Valuation: int,
+});
+
+/** The live site's box score (live.euroleague.net/api/Boxscore): home first in both lists. */
+export const liveBoxscoreSchema = z.object({
+  /** Points per quarter: Quarter1 … Quarter4, then Extra1, Extra2, … */
+  ByQuarter: z.array(z.record(z.string(), z.unknown())).length(2),
+  Stats: z.array(z.object({ PlayersStats: z.array(livePlayerSchema) })).length(2),
+});
+export type ApiLiveBoxscore = z.infer<typeof liveBoxscoreSchema>;
+
 export const seasonGamesResponseSchema = z.object({
   data: z.array(seasonGameSchema),
   total: z.number().optional(),

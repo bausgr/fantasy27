@@ -256,7 +256,7 @@ describe('another team, read-only', () => {
     final: false,
   };
 
-  it('shows the team at the latest lock with its owner, Round points (0 for one who did not play) and the price of players still to play', async () => {
+  it('shows the team at the latest lock with its owner, Round points (0 for one who did not play) and no prices while games are on', async () => {
     server.use(
       http.get(url('/api/public/game-state'), () => HttpResponse.json(gameState({ status: 'GAME_LOCKED' }))),
       http.get(url('/api/userteam-views/42'), () => HttpResponse.json(VIEW)),
@@ -273,10 +273,11 @@ describe('another team, read-only', () => {
     expect(screen.queryByText(/^Lineup at the Turn/)).toBeNull();
     expect(screen.getByText('2,048.6')).toBeTruthy();
     const points = screen.getAllByTestId('token-points').map((t) => t.textContent?.replace(/\s+/g, ' ').trim());
-    // Points sit in the name plate; a player who hasn't played yet shows his price and Turn instead.
-    expect(points).toEqual(['Round points: 30.0FPT', 'Round points: 0FPT', 'Round points: 8.0FPT', 'Round points: 10.0FPT', 'Round points: 2.0FPT']);
+    // Points sit in the name plate; a player who hasn't played yet shows his Turn and opponent instead (here his club has no game).
+    expect(points).toEqual(['Round points: 30FPT', 'Round points: 0FPT', 'Round points: 8FPT', 'Round points: 10FPT', 'Round points: 2FPT']);
     const milutinov = screen.getByRole('button', { name: 'Open Test Milutinov player card' }).closest('[data-slot]')!;
-    expect(milutinov.textContent).toContain('10.0');
+    expect(milutinov.textContent).toContain('No game');
+    expect(milutinov.textContent).not.toContain('10.0');
     expect(screen.getByRole('button', { name: 'Open Test Walkup player card' }).closest('[data-slot]')!.textContent).toContain('Test Walkup is on fire right now!');
     expect(screen.getByLabelText('Captain')).toBeTruthy();
     // Only the player whose game is on has the dot.
@@ -344,12 +345,12 @@ describe('a page left open while a Turn is completed', () => {
   }
 
   it('shows the new Leaders on Home without a reload', async () => {
-    let night = 'DORSEY';
+    let leader = 'DORSEY';
     server.use(
       http.get(url('/api/public/home'), () =>
         HttpResponse.json({
           round: null,
-          leaders: { night: { date: '2026-12-12', score: [{ playerCode: '1', surname: night, firstName: 'Test', teamTag: 'OLY', headshotUrl: null, value: 20 }], points: [], rebounds: [], assists: [] }, round: null },
+          leaders: { night: null, round: { number: 16, score: [{ playerCode: '1', surname: leader, firstName: 'Test', teamCode: 'OLY', teamTag: 'OLY', value: 20 }], points: [], rebounds: [], assists: [] } },
           news: [],
         }),
       ),
@@ -358,7 +359,7 @@ describe('a page left open while a Turn is completed', () => {
 
     expect(await screen.findByText(/DORSEY/i)).toBeTruthy();
 
-    night = 'BROOKS';
+    leader = 'BROOKS';
     complete();
     expect(await screen.findByText(/BROOKS/i)).toBeTruthy();
   });

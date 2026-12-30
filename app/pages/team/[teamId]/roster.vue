@@ -39,7 +39,7 @@ const marketError = ref('');
 const message = ref('');
 /** Successful moves show on the page by themselves, so they are only told to screen readers (see `tell`). */
 const quietText = ref('');
-const position = ref<'ALL' | Position>('ALL');
+const positions = ref<readonly Position[]>([]);
 const marketPanel = ref<InstanceType<typeof MarketPanel> | null>(null);
 const resetDialog = ref<InstanceType<typeof ResetDialog> | null>(null);
 const cardPlayer = ref<TeamPlayerView | null>(null);
@@ -179,8 +179,8 @@ const ready = computed(() => !team.loadError.value && !!state.value && !!draft.v
 const noRound = computed(() => !state.value?.round);
 /** Save stays off until the team is complete (screen readers hear why). */
 const incomplete = computed(() => !evaluation.value?.complete);
-const CLOSED_TEXT: Record<string, string> = { SUBS_OPEN: 'No trades between Turns', GAME_LOCKED: 'Live games', CHECK_LIVE_SCORES: 'Check results' };
-const closedText = computed(() => CLOSED_TEXT[status.value ?? ''] ?? '');
+/** Why nothing can be bought now. Live games and Check results need no words: the top bar says it. */
+const closedText = computed(() => (status.value === 'SUBS_OPEN' ? 'No trades between Turns' : ''));
 
 // --- Moves ------------------------------------------------------------------------------------------------
 /** After a move: a refusal shows on the page; a success shows by itself, so only screen readers hear it. */
@@ -242,7 +242,7 @@ function changeFormation(formation: string) {
   tell(team.setFormation(formation), `Formation ${formation}.`);
 }
 function findPlayer(pos: Position) {
-  position.value = pos;
+  positions.value = [pos];
   marketPanel.value?.focusSearch();
 }
 function randomTeam() {
@@ -464,6 +464,7 @@ function moveFromCard(to: number) {
                         :can-trade="team.canTrade.value"
                         :fixtures="fixturesOf(slot)"
                         :score="scoreOf(slot)"
+                        :hide-price="readOnly"
                         compact
                         @open="cardPlayer = $event"
                         @sell="sell"
@@ -491,6 +492,7 @@ function moveFromCard(to: number) {
                           :can-trade="team.canTrade.value"
                           :fixtures="fixturesOf(s)"
                           :score="scoreOf(s)"
+                          :hide-price="readOnly"
                           compact
                           @open="cardPlayer = $event"
                           @sell="sell"
@@ -509,6 +511,7 @@ function moveFromCard(to: number) {
                           :can-trade="team.canTrade.value"
                           :fixtures="fixturesOf(s)"
                           :score="scoreOf(s)"
+                          :hide-price="readOnly"
                           compact
                           @open="cardPlayer = $event"
                           @sell="sell"
@@ -533,6 +536,7 @@ function moveFromCard(to: number) {
                           :can-trade="team.canTrade.value"
                           :fixtures="fixturesOf(s)"
                           :score="scoreOf(s)"
+                          :hide-price="readOnly"
                           compact
                           @open="cardPlayer = $event"
                           @sell="sell"
@@ -551,7 +555,7 @@ function moveFromCard(to: number) {
       <MarketPanel
         v-if="ready && evaluation"
         ref="marketPanel"
-        v-model:position="position"
+        v-model:positions="positions"
         :market="market"
         :error="marketError"
         :in-team="inTeam"

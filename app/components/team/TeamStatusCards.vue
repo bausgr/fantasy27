@@ -56,7 +56,7 @@ const showScore = computed(() => props.status !== null && props.status !== "TRAD
         <RoundBox bare :team-id="state.team.id" :shown="state.round?.number ?? null" :rounds="state.playedRounds" />
         <div v-if="showScore" class="px-3 py-2 min-w-0">
           <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">FPT<span class="sr-only"> this Round so far</span></dt>
-          <dd class="num text-3xl leading-tight" data-testid="round-score">{{ roundScore === null ? "–" : formatScore(roundScore) }}</dd>
+          <dd class="num !not-italic !font-normal text-xl leading-tight" data-testid="round-score">{{ roundScore === null ? "–" : formatScore(roundScore) }}</dd>
         </div>
         <div v-else class="px-3 xl:max-2xl:px-2 py-2 min-w-0">
           <dt class="flex items-baseline justify-center gap-2 h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">
@@ -81,14 +81,14 @@ const showScore = computed(() => props.status !== null && props.status !== "TRAD
               ><span class="block rounded-lg border border-(--line) bg-(--panel-2) px-3 py-1.5 text-xs font-semibold text-(--text) shadow-lg shadow-black/50">{{ change.tip.title }}: {{ change.tip.from }} → {{ change.tip.to }} credits</span></span>
             </span>
           </dt>
-          <dd class="num text-3xl leading-tight">
-            {{ evaluation.bank.toFixed(1) }}<span class="text-lg text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> left of </span>{{ totalText }}</span>
+          <dd class="num !not-italic !font-normal text-xl leading-tight">
+            {{ evaluation.bank.toFixed(1) }}<span class="text-sm text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> left of </span>{{ totalText }}</span>
           </dd>
         </div>
         <div class="px-3 py-2 min-w-0">
           <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">Trades</dt>
-          <dd class="num text-3xl leading-tight">
-            {{ buys }}<span class="text-lg text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> of </span>{{ maxBuys }}</span>
+          <dd class="num !not-italic !font-normal text-xl leading-tight">
+            {{ buys }}<span class="text-sm text-(--muted)"><span aria-hidden="true">/</span><span class="sr-only"> of </span>{{ maxBuys }}</span>
           </dd>
         </div>
       </dl>

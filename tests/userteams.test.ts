@@ -191,7 +191,7 @@ const matches = (t: Team, where: Record<string, unknown>) =>
   });
 
 beforeEach(() => {
-  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgTeam', 'elgGame', 'elgPlayerGameStat', 'player', 'userteam', 'userteamRound', 'userteamSlot', 'userteamTurn', 'playerPerformance', 'contactMessage', 'elgPlayer', 'elgSeasonRoster', 'playerStatistic']) {
+  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgTeam', 'elgGame', 'elgPlayerGameStat', 'player', 'userteam', 'userteamRound', 'userteamSlot', 'userteamTurn', 'playerPerformance', 'contactMessage', 'elgPlayer', 'elgSeasonRoster', 'playerStatistic', 'elgLiveGame', 'elgLiveStat']) {
     db[name] = model();
   }
   m('elgGame').findMany.mockResolvedValue([]);
@@ -949,7 +949,7 @@ describe('market and player card', () => {
     const line = (round: number, over: Record<string, unknown> = {}) => ({
       gameCode: `G${round}`, teamCode: 'AAA', isHome: true, startFive: true, timePlayed: 1241, points: 10, totalRebounds: 4, assistances: 2, steals: 0, blocksFavour: 0,
       foulsReceived: 0, turnovers: 0, blocksAgainst: 0, foulsCommited: 0, fieldGoalsMade2: 5, fieldGoalsAttempted2: 7, fieldGoalsMade3: 0, fieldGoalsAttempted3: 1,
-      freeThrowsMade: 0, freeThrowsAttempted: 1, ...over,
+      freeThrowsMade: 0, freeThrowsAttempted: 1, plusMinus: -7, ...over,
     });
     const show = async (code = 'P1') => json<PlayerCard>(await call('GET', `/api/public/players/${code}/card`));
     beforeEach(() => {
@@ -966,9 +966,9 @@ describe('market and player card', () => {
       // PIR 16 − 2 missed twos − 1 missed three − 1 missed free throw = 12, +10% on the win.
       expect(card.games[1]).toMatchObject({
         home: true, team: { tag: 'TVA' }, opponent: { code: 'BBB', tag: 'BBB' }, teamScore: 80, opponentScore: 70, won: true, turn: 1,
-        pir: 12, score: 13.2, seconds: 1241, starter: true, stats: { points: 10, missedShots: 3, missedFreeThrows: 1 }, price: 9.8, priceChange: 0.2,
+        pir: 12, score: 13.2, seconds: 1241, starter: true, stats: { points: 10, missedShots: 3, missedFreeThrows: 1 }, plusMinus: -7, price: 9.8, priceChange: 0.2,
       });
-      expect(card.games[0]).toMatchObject({ home: false, score: 0, pir: null, stats: null, seconds: 0, starter: false, price: null, priceChange: null });
+      expect(card.games[0]).toMatchObject({ home: false, score: 0, pir: null, stats: null, plusMinus: null, seconds: 0, starter: false, price: null, priceChange: null });
       expect(card).toMatchObject({ gain: 1.5, pickedPct: 38, averages: { games: 1, season: 13.2, last5: 13.2, last10: 13.2 } });
       expect(card.next).toEqual([expect.objectContaining({ round: 3, confirmed: false, home: true, opponent: expect.objectContaining({ tag: 'DDD' }) })]);
     });
@@ -1007,6 +1007,59 @@ describe('market and player card', () => {
       expect(card.games.map((g) => [g.round, g.score, g.dnp, g.pir])).toEqual([[2, -5, false, null], [1, 25, false, null]]);
       expect(card).toMatchObject({ gain: null, pickedPct: 13, averages: { games: 2, season: 10 } });
       expect(m('elgPlayerGameStat').findMany).not.toHaveBeenCalled();
+    });
+
+    describe('his live game', () => {
+      const tipOffAt = new Date(Date.now() - 3600_000);
+      const liveGame = (over: Record<string, unknown> = {}) => ({
+        gameCode: 'G3', finalAt: null, turn: { number: 1 }, game: game(3, 'AAA', 'DDD', { played: false, homeScore: null, awayScore: null, statsSyncedAt: null, tipOffAt }), ...over,
+      });
+      beforeEach(() => {
+        settings = settingsRow({ status: 'GAME_LOCKED' });
+        m('elgGame').findMany.mockResolvedValue([game(1, 'AAA', 'BBB'), liveGame().game]);
+        m('elgPlayerGameStat').findMany.mockResolvedValue([line(1)]);
+        m('turnGame').findMany.mockResolvedValue([liveGame()]);
+        m('elgLiveGame').findFirst.mockResolvedValue({ homeScore: 41, awayScore: 38, overtimes: 0 });
+        m('elgLiveStat').findFirst.mockResolvedValue(line(3, { timePlayed: 754 }));
+      });
+
+      it('comes with his numbers so far, outside the played games and the averages', async () => {
+        const card = await show();
+        expect(card.live).toMatchObject({
+          gameCode: 'G3', round: 3, turn: 1, date: tipOffAt.toISOString(), home: true, opponent: { tag: 'DDD' }, teamScore: 41, opponentScore: 38, won: true, playing: true, dnp: false,
+          pir: 12, score: 13.2, seconds: 754, stats: { points: 10, missedShots: 3 },
+        });
+        expect(card.games.map((g) => g.round)).toEqual([1]);
+        expect(card.averages.games).toBe(1);
+        expect(m('turnGame').findMany.mock.calls.at(-1)![0].where).toMatchObject({ turnId: 7, outcome: 'PLAYED', game: { tipOffAt: { lte: expect.any(Date) } } });
+      });
+
+      it('has no stats before he comes on, and a DNP only once the game is over', async () => {
+        m('elgLiveStat').findFirst.mockResolvedValue(line(3, { timePlayed: 0 }));
+        expect((await show()).live).toMatchObject({ playing: true, dnp: false, score: 0, stats: null });
+        clearMemoryCache();
+        m('turnGame').findMany.mockResolvedValue([liveGame({ finalAt: new Date() })]);
+        expect((await show()).live).toMatchObject({ playing: false, dnp: true });
+      });
+
+      it('gives a head coach the points of the score so far', async () => {
+        m('player').findFirst.mockResolvedValue({ ...playerRow(GAME_PLAYERS.find((p) => p[0] === 31)!), initialValue: null });
+        expect((await show('P31')).live).toMatchObject({ playing: true, dnp: false, score: 10, stats: null });
+        expect(m('elgLiveStat').findFirst).not.toHaveBeenCalled();
+      });
+
+      it('is left out while the Turn is open, before the tip-off, and once its final stats are in', async () => {
+        settings = settingsRow();
+        expect(await show()).not.toHaveProperty('live');
+        clearMemoryCache();
+        settings = settingsRow({ status: 'GAME_LOCKED' });
+        m('turnGame').findMany.mockResolvedValue([]);
+        expect(await show()).not.toHaveProperty('live');
+        clearMemoryCache();
+        m('turnGame').findMany.mockResolvedValue([liveGame({ finalAt: new Date() })]);
+        m('elgGame').findMany.mockResolvedValue([game(3, 'AAA', 'DDD')]);
+        expect(await show()).not.toHaveProperty('live');
+      });
     });
 
     it('leaves a postponed game out of the next ones until it has a new date', async () => {

@@ -52,7 +52,7 @@ const short = (first: string, surname: string) => (first ? `${first.charAt(0).to
           <span class="sm:hidden">{{ clubTag(clubs, game.home) }}</span><span class="hidden sm:inline">{{ name(game.home) }}</span>
         </span>
       </span>
-      <span class="text-center min-w-20 bg-(--ink) px-2 py-1">
+      <span class="text-center min-w-20 bg-(--ink) rounded-md px-2 py-1">
         <template v-if="final">
           <span class="num text-2xl">{{ game.homeScore }}<span class="text-(--muted) mx-1">-</span>{{ game.awayScore }}</span>
           <span class="block text-[11px] text-(--muted)">Final{{ overtime ? ` · ${overtime}` : '' }}</span>

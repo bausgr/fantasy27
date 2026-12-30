@@ -7,18 +7,19 @@ import { AVAILABILITY_LABEL, AVAILABILITY_STATUSES, AVAILABILITY_VALUE, COACH_BA
 import { baseScore, pirFromStats, sideWon } from '../game/scoring.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { asUpcoming, loadSimView, notHidden, shownTipOff } from '../game/sim-view.js';
-import { effectiveStatus } from '../engine/status.js';
+import { latestSnapshots, liveBase, turnScores } from '../engine/live-scores.js';
+import { effectiveStatus, isLockedStatus } from '../engine/status.js';
 import { cached } from '../lib/cache.js';
 import { NotFound, parseOrThrow } from '../lib/errors.js';
 import { pageInfo } from '../lib/http.js';
 import { isAllowedImageUrl } from '../shared/images.js';
-import { teamTag } from '../shared/userteams.js';
+import { teamTag, type LiveScores } from '../shared/userteams.js';
 
 export const publicGameRouter = Router();
 
 const TTL = 60;
 const NEWS_PAGE_SIZE = 9;
-const LEADERS = 5;
+const LEADERS = 3;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const teamSelect = { select: { code: true, tvCode: true, name: true, abbreviatedName: true, crestUrl: true } } as const;
@@ -94,11 +95,28 @@ publicGameRouter.get('/game-state', async (_req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// GET /live-scores: the points so far of the locked Turn's players and its games' scores, for the Lineups page (cached per Turn, turnScores).
+// ---------------------------------------------------------------------------
+
+publicGameRouter.get('/live-scores', async (_req, res) => {
+  const settings = await loadGameSettings();
+  const turn = settings.currentTurn;
+  if (!turn || !isLockedStatus(effectiveStatus({ status: settings.status, currentTurn: turn }))) {
+    res.json({ turn: null, players: {}, games: {} } satisfies LiveScores);
+    return;
+  }
+  const { players, games = {} } = await turnScores(turn.id);
+  res.json({ turn: turn.number, players: Object.fromEntries(Object.entries(players).map(([id, p]) => [id, p.base])), games } satisfies LiveScores);
+});
+
+// ---------------------------------------------------------------------------
 // GET /home: the current Round's games, Leaders and the latest news.
 // ---------------------------------------------------------------------------
 
 const gameSelect = {
   gameCode: true,
+  date: true,
+  statsSyncedAt: true,
   tipOffAt: true,
   confirmedDate: true,
   confirmedTime: true,
@@ -138,13 +156,16 @@ export interface Leader {
   playerCode: string;
   surname: string;
   firstName: string;
+  /** The club's key, for the jersey's colours. */
+  teamCode: string;
   teamTag: string;
-  headshotUrl: string | null;
+  /** His number with that club, when known. */
+  jerseyNumber?: string;
   /** The fantasy score, points, rebounds or assists, depending on the list. */
   value: number;
 }
 
-/** The top 5 of each category. */
+/** The top 3 of each category. */
 export interface LeaderLists {
   score: Leader[];
   points: Leader[];
@@ -153,18 +174,71 @@ export interface LeaderLists {
   assists: Leader[];
 }
 
-/** The top players of each category (base score, points, rebounds, assists), summed over the given played games. */
-async function leaders(season: string, gameCodes: string[]): Promise<LeaderLists> {
-  if (gameCodes.length === 0) return { score: [], points: [], rebounds: [], assists: [] };
+/** One player's numbers in one game, final or so far. */
+interface LeaderLine {
+  gameCode: string;
+  playerCode: string;
+  name: string;
+  team: { code: string; tvCode: string | null };
+  score: number;
+  points: number;
+  rebounds: number;
+  assists: number;
+}
+
+/** The final box scores of these games. */
+async function finalLines(gameCodes: string[]): Promise<LeaderLine[]> {
+  if (gameCodes.length === 0) return [];
   const lines = await prisma.elgPlayerGameStat.findMany({ where: { gameCode: { in: gameCodes } }, select: statSelect });
-  const totals = new Map<string, Omit<Leader, 'value' | 'headshotUrl'> & { teamCode: string } & Record<keyof LeaderLists, number>>();
+  return lines.map((line) => ({
+    gameCode: line.gameCode,
+    playerCode: line.playerCode,
+    name: line.player.name,
+    team: line.team,
+    score: baseScore(pirFromStats(line), sideWon(line.isHome, line.game.homeScore, line.game.awayScore)),
+    points: line.points,
+    rebounds: line.totalRebounds,
+    assists: line.assistances,
+  }));
+}
+
+type Snapshots = Awaited<ReturnType<typeof latestSnapshots>>;
+
+/** The numbers so far of the games without final stats, from their latest live snapshots: only players who have played. */
+async function liveLines(games: GameRow[], snapshots: Snapshots): Promise<LeaderLine[]> {
+  const lines = snapshots.lines.filter((line) => line.time_played > 0);
+  if (lines.length === 0) return [];
+  const names = await prisma.elgPlayer.findMany({ where: { code: { in: lines.map((line) => line.player_code) } }, select: { code: true, name: true } });
+  const nameOf = new Map(names.map((p) => [p.code, p.name]));
+  return lines.flatMap((line) => {
+    const game = games.find((g) => g.gameCode === line.game_code);
+    const name = nameOf.get(line.player_code);
+    // A new signing the sync doesn't know yet has no name to show.
+    if (!game || name === undefined) return [];
+    const head = snapshots.heads.find((h) => h.game_code === line.game_code) ?? { home_score: null, away_score: null };
+    return [{
+      gameCode: line.game_code,
+      playerCode: line.player_code,
+      name,
+      team: line.is_home ? game.home : game.away,
+      score: liveBase(line, head),
+      points: line.points,
+      rebounds: line.total_rebounds,
+      assists: line.assistances,
+    }];
+  });
+}
+
+/** The top players of each category (base score, points, rebounds, assists), summed over the given lines. */
+async function leaders(season: string, lines: LeaderLine[]): Promise<LeaderLists> {
+  if (lines.length === 0) return { score: [], points: [], rebounds: [], assists: [] };
+  const totals = new Map<string, Omit<Leader, 'value' | 'jerseyNumber'> & Record<keyof LeaderLists, number>>();
   for (const line of lines) {
-    const score = baseScore(pirFromStats(line), sideWon(line.isHome, line.game.homeScore, line.game.awayScore));
-    const entry = totals.get(line.playerCode) ?? { playerCode: line.playerCode, ...splitName(line.player.name), teamTag: teamTag(line.team), teamCode: line.teamCode, score: 0, points: 0, rebounds: 0, assists: 0 };
-    entry.score = Math.round((entry.score + score) * 10) / 10;
+    const entry = totals.get(line.playerCode) ?? { playerCode: line.playerCode, ...splitName(line.name), teamTag: teamTag(line.team), teamCode: line.team.code, score: 0, points: 0, rebounds: 0, assists: 0 };
+    entry.score = Math.round((entry.score + line.score) * 10) / 10;
     entry.points += line.points;
-    entry.rebounds += line.totalRebounds;
-    entry.assists += line.assistances;
+    entry.rebounds += line.rebounds;
+    entry.assists += line.assists;
     totals.set(line.playerCode, entry);
   }
   // Equal numbers: the better fantasy score first.
@@ -172,23 +246,24 @@ async function leaders(season: string, gameCodes: string[]): Promise<LeaderLists
     [...totals.values()].sort((a, b) => b[key] - a[key] || b.score - a.score || a.surname.localeCompare(b.surname)).slice(0, LEADERS);
   const lists = { score: top('score'), points: top('points'), rebounds: top('rebounds'), assists: top('assists') };
 
-  // The photo with the club he played for, else his latest one of the season.
-  const photos = await prisma.elgSeasonRoster.findMany({
-    where: { seasonCode: season, headshotUrl: { not: null }, playerCode: { in: [...new Set(Object.values(lists).flatMap((l) => l.map((p) => p.playerCode)))] } },
+  // His number with the club he played for.
+  const rosters = await prisma.elgSeasonRoster.findMany({
+    where: { seasonCode: season, dorsal: { not: null }, playerCode: { in: [...new Set(Object.values(lists).flatMap((l) => l.map((p) => p.playerCode)))] } },
     orderBy: { externalId: 'desc' },
-    select: { playerCode: true, teamCode: true, headshotUrl: true },
+    select: { playerCode: true, teamCode: true, dorsal: true },
   });
   const list = (key: keyof LeaderLists): Leader[] =>
     lists[key].map(({ playerCode, surname, firstName, teamTag: tag, teamCode, [key]: value }) => {
-      const own = photos.filter((r) => r.playerCode === playerCode);
-      const url = (own.find((r) => r.teamCode === teamCode) ?? own[0])?.headshotUrl ?? null;
-      return { playerCode, surname, firstName, teamTag: tag, headshotUrl: httpsOnly(url), value };
+      const number = rosters.find((r) => r.playerCode === playerCode && r.teamCode === teamCode && r.dorsal && /^\d{1,2}$/.test(r.dorsal))?.dorsal;
+      return { playerCode, surname, firstName, teamCode, teamTag: tag, ...(number && { jerseyNumber: number }), value };
     });
   return { score: list('score'), points: list('points'), rebounds: list('rebounds'), assists: list('assists') };
 }
 
 type GameRow = {
   gameCode: string;
+  date: Date;
+  statsSyncedAt: Date | null;
   tipOffAt: Date | null;
   confirmedDate: boolean;
   confirmedTime: boolean;
@@ -198,7 +273,12 @@ type GameRow = {
   home: TeamRow;
   away: TeamRow;
 };
-const gameDto = (g: GameRow) => ({
+/** A game not over yet with a live snapshot is on: its score so far. */
+const gameDto = (g: GameRow, heads: Snapshots['heads']) => {
+  const head = g.played ? undefined : heads.find((h) => h.game_code === g.gameCode && h.home_score !== null && h.away_score !== null);
+  return { ...finalGameDto(g), live: head !== undefined, ...(head && { homeScore: head.home_score, awayScore: head.away_score }) };
+};
+const finalGameDto = (g: GameRow) => ({
   gameCode: g.gameCode,
   home: team(g.home),
   away: team(g.away),
@@ -232,7 +312,7 @@ export async function homeData() {
         ? prisma.turn.findMany({
             where: { roundId },
             orderBy: { number: 'asc' },
-            select: { number: true, gameDate: true, games: { select: { game: { select: gameSelect } } } },
+            select: { number: true, gameDate: true, games: { select: { outcome: true, game: { select: gameSelect } } } },
           })
         : Promise.resolve([]),
       prisma.elgGame.findFirst({
@@ -243,20 +323,37 @@ export async function homeData() {
       prisma.news.findMany({ where: published(), orderBy: { publishedAt: 'desc' }, take: 3, select: newsListSelect }),
     ]);
 
+    // The current Round's games: those with final stats, and the rest with their numbers so far (a simulation has none).
+    const ownGames = asUpcoming(turns.flatMap((t) => t.games.filter((tg) => tg.outcome === 'PLAYED').map((tg) => tg.game)), sim);
+    const isFinal = (g: GameRow) => g.played && g.statsSyncedAt !== null;
+    const open = sim.active ? [] : ownGames.filter((g) => !isFinal(g));
+    const snapshots: Snapshots = open.length > 0 ? await latestSnapshots(open.map((g) => g.gameCode)) : { heads: [], lines: [] };
+    const live = await liveLines(open, snapshots);
+    const liveGames = ownGames.filter((g) => live.some((line) => line.gameCode === g.gameCode));
+
+    // The latest day with numbers, and the current Round from its first numbers on (until then the last one played).
+    const dates = [...liveGames.map((g) => g.date), ...(lastPlayed ? [lastPlayed.date] : [])].map(isoDate).sort();
+    const nightDate = dates.at(-1);
     let night: ({ date: string } & LeaderLists) | null = null;
     let round: ({ number: number } & LeaderLists) | null = null;
-    if (lastPlayed) {
+    if (nightDate !== undefined) {
       const playedWhere = { seasonCode: season, played: true, statsSyncedAt: { not: null }, ...notHidden(sim) };
-      const [nightGames, roundGames] = await Promise.all([
-        prisma.elgGame.findMany({ where: { ...playedWhere, date: lastPlayed.date }, select: { gameCode: true } }),
-        prisma.elgGame.findMany({ where: { ...playedWhere, gameday: lastPlayed.gameday }, select: { gameCode: true } }),
+      const ownFinal = ownGames.filter(isFinal).map((g) => g.gameCode);
+      const started = settings.currentRound !== null && (ownFinal.length > 0 || live.length > 0);
+      const codes = (games: { gameCode: string }[]) => games.map((g) => g.gameCode);
+      const [nightCodes, roundCodes] = await Promise.all([
+        prisma.elgGame.findMany({ where: { ...playedWhere, date: new Date(nightDate) }, select: { gameCode: true } }).then(codes),
+        started || !lastPlayed ? ownFinal : prisma.elgGame.findMany({ where: { ...playedWhere, gameday: lastPlayed.gameday }, select: { gameCode: true } }).then(codes),
       ]);
+      const final = await finalLines([...new Set([...nightCodes, ...roundCodes])]);
+      const liveTonight = new Set(liveGames.filter((g) => isoDate(g.date) === nightDate).map((g) => g.gameCode));
       const [nightLeaders, roundLeaders] = await Promise.all([
-        leaders(season, nightGames.map((g) => g.gameCode)),
-        leaders(season, roundGames.map((g) => g.gameCode)),
+        leaders(season, [...final.filter((l) => nightCodes.includes(l.gameCode)), ...live.filter((l) => liveTonight.has(l.gameCode))]),
+        leaders(season, [...final.filter((l) => roundCodes.includes(l.gameCode)), ...(started ? live : [])]),
       ]);
-      night = { date: isoDate(lastPlayed.date), ...nightLeaders };
-      round = { number: lastPlayed.gameday, ...roundLeaders };
+      night = { date: nightDate, ...nightLeaders };
+      const number = started ? settings.currentRound!.number : lastPlayed?.gameday;
+      if (number !== undefined) round = { number, ...roundLeaders };
     }
 
     const byTipOff = (a: GameRow, b: GameRow) =>
@@ -269,7 +366,7 @@ export async function homeData() {
             turns: turns.map((t) => ({
               number: t.number,
               gameDate: isoDate(t.gameDate),
-              games: asUpcoming(t.games.map((tg) => tg.game), sim).sort(byTipOff).map(gameDto),
+              games: asUpcoming(t.games.map((tg) => tg.game), sim).sort(byTipOff).map((g) => gameDto(g, snapshots.heads)),
             })),
           }
         : null,

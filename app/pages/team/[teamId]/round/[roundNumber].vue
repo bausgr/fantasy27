@@ -66,7 +66,7 @@ const cards = computed(() => {
         <RoundBox class="sm:w-[4.25rem]" :team-id="view.team.id" :shown="view.round.number" :current="view.currentRound" :rounds="view.playedRounds" />
         <div v-for="c in cards" :key="c.label" class="slab rounded-[10px] px-3 py-2 min-w-0 sm:min-w-[6.5rem]">
           <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">{{ c.label }}</dt>
-          <dd class="num text-3xl leading-tight" :class="c.tone">{{ c.value }}</dd>
+          <dd class="num !not-italic !font-normal text-xl leading-tight" :class="c.tone">{{ c.value }}</dd>
         </div>
       </dl>
       <LockedLineup :slots="view.slots" :captain-player-id="view.captainPlayerId" past @open="cardPlayer = $event" />

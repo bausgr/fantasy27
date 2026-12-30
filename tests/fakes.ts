@@ -94,6 +94,7 @@ export function createFakeApi(overrides: Partial<EuroleagueApi>): EuroleagueApi 
     getSeasonGames: notUsed,
     getGame: notUsed,
     getGameStats: notUsed,
+    getLiveBoxscore: async () => null,
     ...overrides,
   };
 }

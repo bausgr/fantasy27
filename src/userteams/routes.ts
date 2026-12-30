@@ -13,7 +13,7 @@ import { Conflict, NotFound, Validation, parseOrThrow } from '../lib/errors.js';
 import { idParam, isUniqueError } from '../lib/http.js';
 import { effectiveStatus } from '../engine/status.js';
 import { evaluate, isLockedStatus, type Draft, type Evaluation } from '../shared/team-rules.js';
-import { createTeamSchema, deleteTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, type SaveResult, type TeamRound, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
+import { createTeamSchema, deleteTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, teamTag, type SaveResult, type TeamRound, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
 import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
 import { buildContext, creditsChange, findOwnTeam, lateJoin, isSaved, loadPlayers, playedRounds, roundInfo, seasonPlayers, squadPriceChange, teamSetup, type RoundBase, type UserteamRow } from './state.js';
 import { leagueTotal } from './leagues.js';
@@ -39,6 +39,7 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
     include: {
       slots: { select: { playerId: true } },
       rounds: { ...LATEST_ROUND, take: 2 },
+      favouriteTeam: { select: { code: true, tvCode: true } },
     },
     orderBy: { teamNumber: 'asc' },
   });
@@ -64,6 +65,7 @@ async function summaries(userId: number, newBudget?: number): Promise<UserteamSu
       teamNumber: t.teamNumber,
       name: t.name,
       favouriteTeamCode: t.favouriteTeamCode,
+      favouriteTeamTag: t.favouriteTeam ? teamTag(t.favouriteTeam) : null,
       bank,
       value: tenth(bank + squad),
       saved: t.firstSavedAt !== null,

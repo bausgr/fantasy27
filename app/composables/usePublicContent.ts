@@ -9,7 +9,8 @@ export function usePublicContent<T>(path: () => string) {
   const notFound = ref(false);
   let latest = 0;
 
-  async function load() {
+  /** `quiet`: a refresh in the background; when it fails, what the page shows stays. */
+  async function load(quiet = false) {
     const request = ++latest;
     loading.value = true;
     error.value = '';
@@ -18,7 +19,7 @@ export function usePublicContent<T>(path: () => string) {
       const result = await apiRequest<T>(path());
       if (request === latest) data.value = result;
     } catch (err) {
-      if (request !== latest) return;
+      if (request !== latest || (quiet && data.value !== null)) return;
       data.value = null;
       if (err instanceof ApiError && err.status === 404) notFound.value = true;
       else error.value = 'This could not be loaded. Check your connection and reload the page.';
@@ -32,5 +33,5 @@ export function usePublicContent<T>(path: () => string) {
     watch(path, () => void load());
   });
 
-  return { data: data as Ref<T | null>, loading, error, notFound, reload: load };
+  return { data: data as Ref<T | null>, loading, error, notFound, reload: () => load(), refresh: () => load(true) };
 }
