@@ -1,5 +1,5 @@
 // The market and the player card for the team builder (/api/public). Public sports data, no account data.
-// Market: f27:market:E:{season}, 60 s. Player card: f27:market:card:v3:{season}:{code}, 10 min. Both are cleared
+// Market: f27:market:E:{season}, 60 s. Player card: f27:market:card:v4:{season}:{code}, 10 min. Both are cleared
 // (prefix market:) by admin writes to the game settings, game players, Rounds and Turns, by the builds and when the
 // popularity (players.picked_pct, src/game/popularity.ts) changes.
 import { Router } from 'express';
@@ -9,11 +9,13 @@ import { num } from '../game/fields.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { baseScore, coachScore, pirFromStats, round1, sideWon } from '../game/scoring.js';
 import { loadGameSettings } from '../game/settings-routes.js';
-import { asUpcoming, loadSimView, notHidden, type SimView } from '../game/sim-view.js';
+import { asUpcoming, loadSimView, notHidden, shownTipOff, type SimView } from '../game/sim-view.js';
+import { LIVE_TTL } from '../engine/live-scores.js';
+import { effectiveStatus, isLockedStatus } from '../engine/status.js';
 import { cached } from '../lib/cache.js';
 import { NotFound } from '../lib/errors.js';
 import { isAllowedImageUrl } from '../shared/images.js';
-import { teamTag, type CardGame, type CardTeam, type Market, type MarketFixture, type MarketPlayer, type PlayerCard } from '../shared/userteams.js';
+import { teamTag, type CardGame, type CardStats, type CardTeam, type Market, type MarketFixture, type MarketPlayer, type PlayerCard } from '../shared/userteams.js';
 import { hotPlayerIds, playerSelect, toPlayerView } from '../userteams/state.js';
 
 export const marketRouter = Router();
@@ -193,7 +195,7 @@ export async function buildCard(season: string, code: string): Promise<PlayerCar
       ? Promise.resolve([])
       : prisma.elgPlayerGameStat.findMany({
           where: { playerCode: code, game: { seasonCode: season, played: true }, ...notHidden(sim) },
-          select: { gameCode: true, teamCode: true, isHome: true, startFive: true, timePlayed: true, ...pirSelect },
+          select: { gameCode: true, teamCode: true, isHome: true, startFive: true, timePlayed: true, plusMinus: true, ...pirSelect },
         }),
     coach
       ? Promise.resolve([])
@@ -255,19 +257,8 @@ export async function buildCard(season: string, code: string): Promise<PlayerCar
       stats:
         dnp || !line
           ? null
-          : {
-              points: line.points,
-              rebounds: line.totalRebounds,
-              assists: line.assistances,
-              steals: line.steals,
-              blocks: line.blocksFavour,
-              foulsDrawn: line.foulsReceived,
-              turnovers: line.turnovers,
-              blocksAgainst: line.blocksAgainst,
-              foulsCommitted: line.foulsCommited,
-              missedShots: line.fieldGoalsAttempted2 - line.fieldGoalsMade2 + (line.fieldGoalsAttempted3 - line.fieldGoalsMade3),
-              missedFreeThrows: line.freeThrowsAttempted - line.freeThrowsMade,
-            },
+          : cardStats(line),
+      plusMinus: dnp || !line ? null : line.plusMinus,
       price: num(price?.priceBefore ?? null),
       priceChange: num(price?.priceChange ?? null),
     });
@@ -300,17 +291,92 @@ export async function buildCard(season: string, code: string): Promise<PlayerCar
   };
 }
 
+/** The counts of his PIR as the pop-up lists them. */
+const cardStats = (line: Parameters<typeof pirFromStats>[0]): CardStats => ({
+  points: line.points,
+  rebounds: line.totalRebounds,
+  assists: line.assistances,
+  steals: line.steals,
+  blocks: line.blocksFavour,
+  foulsDrawn: line.foulsReceived,
+  turnovers: line.turnovers,
+  blocksAgainst: line.blocksAgainst,
+  foulsCommitted: line.foulsCommited,
+  missedShots: line.fieldGoalsAttempted2 - line.fieldGoalsMade2 + (line.fieldGoalsAttempted3 - line.fieldGoalsMade3),
+  missedFreeThrows: line.freeThrowsAttempted - line.freeThrowsMade,
+});
+
+/**
+ * His club's game in the locked Turn, once it has tipped off, from the latest live snapshots: scored as on the team
+ * page (live-scores.ts: the win bonus and the coach's points follow the score so far). null: no such game.
+ */
+export async function buildLiveGame(season: string, turnId: number, player: { code: string; teamCode: string; position: string }): Promise<CardGame | null> {
+  const rows = await prisma.turnGame.findMany({
+    where: { turnId, outcome: 'PLAYED', game: { OR: [{ homeCode: player.teamCode }, { awayCode: player.teamCode }], tipOffAt: { lte: new Date() } } },
+    orderBy: { game: { tipOffAt: 'desc' } },
+    select: { gameCode: true, finalAt: true, turn: { select: { number: true } }, game: { select: clubGameSelect } },
+  });
+  // A club can have two games in one Turn (a moved game): the one that is on, else the latest.
+  const row = rows.find((r) => r.finalAt === null) ?? rows[0];
+  if (!row) return null;
+  const { game: g } = row;
+  const coach = player.position === 'HC';
+  const latest = { where: { gameCode: row.gameCode }, orderBy: { fetchedAt: 'desc' } } as const;
+  const [sim, head, line] = await Promise.all([
+    loadSimView(season),
+    prisma.elgLiveGame.findFirst({ ...latest, select: { homeScore: true, awayScore: true, overtimes: true } }),
+    coach ? null : prisma.elgLiveStat.findFirst({ ...latest, where: { gameCode: row.gameCode, playerCode: player.code }, select: { timePlayed: true, ...pirSelect } }),
+  ]);
+  const playing = row.finalAt === null;
+  const home = g.homeCode === player.teamCode;
+  const [teamScore, opponentScore] = home ? [head?.homeScore ?? null, head?.awayScore ?? null] : [head?.awayScore ?? null, head?.homeScore ?? null];
+  const won = sideWon(home, head?.homeScore ?? null, head?.awayScore ?? null);
+  const played = line && line.timePlayed > 0 ? line : null;
+  const pir = played ? pirFromStats(played) : null;
+  return {
+    gameCode: row.gameCode,
+    round: g.gameday,
+    turn: row.turn.number,
+    date: (shownTipOff(g, sim) ?? g.date).toISOString(),
+    home,
+    team: team(home ? g.home : g.away),
+    opponent: team(home ? g.away : g.home),
+    teamScore,
+    opponentScore,
+    won,
+    dnp: !coach && !played && !playing,
+    score: coach ? coachScore(teamScore, opponentScore, head?.overtimes ?? 0) : pir === null ? 0 : baseScore(pir, won),
+    pir,
+    seconds: played?.timePlayed ?? 0,
+    starter: false,
+    stats: played ? cardStats(played) : null,
+    price: null,
+    priceChange: null,
+    playing,
+  };
+}
+
+/** His live game (f27:live:card:…, 60 s, cleared by every live fetch), unless its final stats are among his games already. */
+async function liveGame(card: PlayerCard): Promise<CardGame | null> {
+  const settings = await loadGameSettings();
+  const turn = settings.currentTurn;
+  if (!turn || !card.player.active || !isLockedStatus(effectiveStatus({ status: settings.status, currentTurn: turn }))) return null;
+  const live = await cached<CardGame | null>(`live:card:${turn.id}:${card.player.code}`, LIVE_TTL, () => buildLiveGame(settings.seasonCode, turn.id, card.player));
+  return live && !card.games.some((g) => g.gameCode === live.gameCode) ? live : null;
+}
+
 marketRouter.get('/players/:code/card', async (req, res) => {
   const code = codeParam.safeParse(req.params.code);
   if (!code.success) throw new NotFound('Player not found.');
   const { seasonCode: season } = await loadGameSettings();
   // v3: the shape changed, so a deploy never serves a copy of the old one.
   const card = await cached<PlayerCard | null>(
-    `market:card:v3:${season}:${code.data}`,
+    `market:card:v4:${season}:${code.data}`,
     CARD_TTL,
     () => buildCard(season, code.data),
     (value) => (value !== null ? true : CARD_MISS_TTL),
   );
   if (!card) throw new NotFound('Player not found.');
-  res.json(card);
+  const live = await liveGame(card);
+  res.json({ ...card, ...(live && { live }) } satisfies PlayerCard);
 });

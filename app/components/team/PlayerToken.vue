@@ -1,6 +1,6 @@
 <!--
   A player's slot, on the court and (builder) in the 6th man, coach and bench area: his jersey (ClubJersey; a coach: shirt and tie), standing on the name plate, with the injury and hot badges (top left, only when they apply), the captain mark
-  (beside it, right), × sell (top right) and, while his game is on, a pulsing red dot in the same place (never both: no sales during games). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once his
+  (beside it, right), × sell (top right) and, while his game is on, a red "on air" mark in the same place (never both: no sales during games). Drag it onto another slot to swap (see useDragSlots). Under it the name plate: his Round points ("23.4 FPT") once his
   game has tipped off (0 until he has some), otherwise the price and the Turn with home/away and opponent, or only the word INACTIVE for a player who left his real club (he can be kept or sold). Empty: a slot to fill.
 -->
 <script setup lang="ts">
@@ -11,8 +11,7 @@ import ClubJersey from '~/components/team/ClubJersey.vue';
 import FixtureTag from '~/components/team/FixtureTag.vue';
 import HotBadge from '~/components/team/HotBadge.vue';
 import InjuryBadge from '~/components/team/InjuryBadge.vue';
-import { formatScore } from '~/utils/game';
-import { POSITION_NAME, fullName, shortName } from '~/utils/team';
+import { POSITION_NAME, fullName, shortName, shortPoints } from '~/utils/team';
 
 defineProps<{
   /** The squad slot (named "place": "slot" is reserved in templates). */
@@ -29,8 +28,10 @@ defineProps<{
   over?: boolean;
   canTrade: boolean;
   fixtures: MarketFixture[] | undefined;
-  /** His Round points so far (null: none yet, the price shows instead); undefined: no points shown. */
+  /** His Round points so far (null: none yet, his Turn and opponent show instead); undefined: no points shown. */
   score?: { points: number | null; dnp: boolean; playing?: boolean };
+  /** Live games and Check results: his Turn and opponent only, no price. */
+  hidePrice?: boolean;
   /** Smaller jersey and name plate, for the builder's low court. */
   compact?: boolean;
 }>();
@@ -69,7 +70,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
         <InjuryBadge v-if="isHurt(player, place.position)" :status="player.availabilityStatus" :label="player.availability" :note="player.availabilityNote" />
         <HotBadge v-if="player.hot" :name="fullName(player)" :hurt="isHurt(player, place.position)" :class="{ '-translate-x-0.5': place.position === 'HC' }" />
       </span>
-      <span v-if="score?.playing" class="absolute top-0.5 left-full ml-1 grid" data-testid="playing-now" title="Playing now"><span class="live-dot lg pulse playing-dot" aria-hidden="true"></span><span class="sr-only">Playing now</span></span>
+      <span v-if="score?.playing" class="absolute top-0.5 left-full ml-1 grid" data-testid="playing-now" title="Playing now"><svg class="playing-mark" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="#fff" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="1.3" fill="#fff" stroke="none" /><path d="M6.9 6.9a3 3 0 0 0 0 4.2M11.1 6.9a3 3 0 0 1 0 4.2M5 5.3a5.4 5.4 0 0 0 0 7.4M13 5.3a5.4 5.4 0 0 1 0 7.4" /></svg><span class="sr-only">Playing now</span></span>
       <button
         v-if="canTrade"
         type="button"
@@ -80,8 +81,8 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
         <span class="sell-x-mark"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></span>
       </button>
     </div>
-    <!-- Name above, details below: two areas of the same width and height. The plate opens the card too, for the pointer only: the jersey is the button for the keyboard and screen readers. -->
-    <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) cursor-pointer grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr_auto_1fr]" data-testid="token-plate" @click="emit('open', player)">
+    <!-- Name above (24px), details below (32px). The plate opens the card too, for the pointer only: the jersey is the button for the keyboard and screen readers. -->
+    <div class="token-plate w-full rounded-md overflow-hidden bg-(--ink) cursor-pointer grid grid-cols-[minmax(0,1fr)] grid-rows-[1.5rem_auto_auto]" data-testid="token-plate" @click="emit('open', player)">
       <p class="display font-bold leading-tight px-1 truncate text-center self-center" :class="compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'"><span class="text-(--orange)">{{ place.position }}</span> {{ shortName(player) }}</p>
       <!-- The player's status as a colour (green: Ready); a coach is always available. Not Ready: the injury badge already says it. -->
       <span v-if="!player.active" class="block h-[3px] bg-(--muted)" aria-hidden="true"></span>
@@ -89,17 +90,18 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       <AvailabilityLine v-else class="!h-[3px]" :aria-hidden="player.availabilityStatus !== 'READY' || undefined" :status="player.availabilityStatus" :label="player.availability" />
       <p v-if="hasPoints(score)" class="token-details flex items-center justify-center gap-1 px-2 py-0.5" data-testid="token-points">
         <span class="sr-only">Round points: </span>
-        <span class="num token-score leading-none" :class="compact ? 'text-lg' : 'text-2xl sm:text-3xl'">{{ score!.dnp || score!.points === 0 ? '0' : formatScore(score!.points!) }}</span>
-        <span class="text-xs font-normal tracking-wider text-(--muted)" aria-hidden="true">FPT</span>
+        <span class="num token-score leading-none" :class="compact ? 'text-lg' : 'text-2xl sm:text-3xl'">{{ score!.dnp ? '0' : shortPoints(score!.points!) }}</span>
+        <span class="text-xs font-normal text-(--muted)" aria-hidden="true">FPT</span>
       </p>
       <p v-else-if="!player.active" class="token-details grid place-items-center" title="Not in the game any more: you can keep him or sell him" data-testid="inactive-flag"><span class="text-[#b3261e] text-xs sm:text-sm font-bold uppercase">Inactive</span></p>
-      <div v-else class="token-details grid grid-cols-2 items-center text-center leading-tight py-0.5">
-        <span class="flex flex-col items-center">
+      <div v-else class="token-details grid items-center text-center leading-tight py-0.5" :class="{ 'grid-cols-2': !hidePrice }">
+        <span v-if="!hidePrice" class="flex flex-col items-center">
           <span class="num !font-medium !not-italic" :class="compact ? 'text-[15px] !leading-4 sm:text-base sm:!leading-[17px]' : 'text-lg !leading-5 sm:text-xl sm:!leading-6'">{{ player.price?.toFixed(1) ?? '–' }}</span>
           <span class="text-[10px] !leading-3 font-bold tracking-wider text-(--muted)"><span aria-hidden="true">CR</span><span class="sr-only">credits</span></span>
         </span>
-        <span class="flex flex-col items-center justify-center border-l border-(--line) text-[10px] text-(--muted)">
-          <FixtureTag :fixtures="fixtures" stacked :size="10" />
+        <!-- Beside the price: the opponent under the Turn. Alone: both on one line. -->
+        <span class="flex flex-col items-center justify-center text-(--muted)" :class="hidePrice ? 'text-xs' : 'text-[10px]'">
+          <FixtureTag :fixtures="fixtures" :stacked="!hidePrice" :big-turn="hidePrice" :size="hidePrice ? 12 : 10" />
         </span>
       </div>
     </div>

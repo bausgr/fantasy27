@@ -8,6 +8,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import type { CardGame, PlayerCard } from '@shared/userteams';
+import { useDragScroll } from '~/composables/useDragScroll';
 import { fixed } from '~/utils/stats';
 import { pointsText } from '~/utils/team';
 
@@ -53,7 +54,7 @@ const bars = computed(() => {
       game: g,
       fill: tone.fill,
       negative: g.score < 0,
-      label: `Round ${g.round} ${g.home ? 'v' : '@'} ${g.opponent.tag}: ${g.dnp ? 'did not play' : `${pointsText(g.score)} fantasy points, ${tone.text}`}`,
+      label: `Round ${g.round} ${g.home ? 'vs' : '@'} ${g.opponent.tag}: ${g.dnp ? 'did not play' : `${pointsText(g.score)} fantasy points, ${tone.text}`}`,
       plot: { height: `${height}px` },
       bar: { height: `${size}px`, top: `${g.score < 0 ? zero : zero - size}px` },
       value: { top: `${g.score < 0 ? zero + size : zero - (g.dnp ? 0 : size) - LABEL}px` },
@@ -62,23 +63,7 @@ const bars = computed(() => {
   });
 });
 
-/** The mouse drag: where it started (null: none). Touch and pen scroll by themselves. */
-const grabbed = ref<{ x: number; left: number } | null>(null);
-/** Whether there is anything to drag to, for the hand cursor. */
-const wide = ref(false);
-function measure() {
-  wide.value = !!scroller.value && scroller.value.scrollWidth > scroller.value.clientWidth;
-}
-function grab(e: PointerEvent) {
-  measure();
-  if (!scroller.value || !wide.value || e.pointerType !== 'mouse' || e.button !== 0) return;
-  // Captured: the drag goes on outside the chart, and letting go over the backdrop isn't a click that closes the card.
-  (e.currentTarget as Element).setPointerCapture(e.pointerId);
-  grabbed.value = { x: e.clientX, left: scroller.value.scrollLeft };
-}
-function pull(e: PointerEvent) {
-  if (scroller.value && grabbed.value) scroller.value.scrollLeft = grabbed.value.left - (e.clientX - grabbed.value.x);
-}
+const { grabbed, wide, dragEvents } = useDragScroll(scroller);
 
 onMounted(() => {
   if (scroller.value) scroller.value.scrollLeft = scroller.value.scrollWidth;
@@ -97,10 +82,7 @@ onMounted(() => {
       <ol
         class="pc-bars"
         :class="{ 'pc-wide': wide, 'pc-grabbed': grabbed }"
-        @pointerenter="measure"
-        @pointerdown="grab"
-        @pointermove="pull"
-        @lostpointercapture="grabbed = null"
+        v-on="dragEvents"
       >
         <li v-for="b in bars" :key="b.game.gameCode" class="pc-bar text-center" :title="b.label">
           <span class="sr-only">{{ b.label }}</span>

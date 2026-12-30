@@ -2,7 +2,7 @@
 // (functions don't run in the background: Vercel Cron calls GET /api/cron/tick instead), in tests, and with
 // ENGINE_TICKER=off (e.g. a second local server that should leave the engine alone).
 import { prisma } from '../db.js';
-import { createEuroleagueApi, EUROLEAGUE_BASE_URL, type EuroleagueApi } from '../euroleague/client.js';
+import { createEuroleagueApi, EUROLEAGUE_BASE_URL, EUROLEAGUE_LIVE_URL, type EuroleagueApi } from '../euroleague/client.js';
 import { createHttpClient } from '../euroleague/http.js';
 import { loadConfig } from '../config.js';
 import { cleanupIfDue, describeCleanup } from './cleanup.js';
@@ -13,9 +13,16 @@ export const TICK_INTERVAL_MS = 15_000;
 
 let api: EuroleagueApi | undefined;
 
-/** The EuroLeague client the engine uses (one per process, with the sync's request delay). */
+/** The EuroLeague client the engine uses (one per process, with the sync's request delay), with the live site for the live poll. */
 export function engineApi(): EuroleagueApi {
-  api ??= createEuroleagueApi(createHttpClient({ baseUrl: EUROLEAGUE_BASE_URL, delayMs: loadConfig(process.env, []).requestDelayMs }));
+  if (!api) {
+    const delayMs = loadConfig(process.env, []).requestDelayMs;
+    // The live site is asked again a minute later anyway: one quick retry, no long waits.
+    api = createEuroleagueApi(
+      createHttpClient({ baseUrl: EUROLEAGUE_BASE_URL, delayMs }),
+      createHttpClient({ baseUrl: EUROLEAGUE_LIVE_URL, delayMs, maxRetries: 1, timeoutMs: 10_000 }),
+    );
+  }
   return api;
 }
 

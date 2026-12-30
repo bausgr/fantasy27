@@ -49,6 +49,8 @@ export interface PublicGame {
   tipOffAt: string | null;
   confirmed: boolean;
   played: boolean;
+  /** The game is on: the scores are those so far. */
+  live?: boolean;
   homeScore: number | null;
   awayScore: number | null;
 }
@@ -57,13 +59,16 @@ export interface Leader {
   playerCode: string;
   surname: string;
   firstName: string;
+  /** The club's key, for the jersey's colours. */
+  teamCode: string;
   teamTag: string;
-  headshotUrl: string | null;
+  /** His number with that club, when known. */
+  jerseyNumber?: string;
   /** The fantasy score, points, rebounds or assists, depending on the list. */
   value: number;
 }
 
-/** The top 5 of each category. */
+/** The top 3 of each category. */
 export interface LeaderLists {
   score: Leader[];
   points: Leader[];

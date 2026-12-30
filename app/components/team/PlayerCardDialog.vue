@@ -2,15 +2,15 @@
   The player pop-up (mockup: design/mockups/player-popup): his numbers and what I can do with him on top, then two
   tabs. Info: next games, trend, Round by Round. Game: one game and how the points add up. Opened from the court, the
   bench, the players list, Stats, Lineups and other teams; only the team builder passes `moves` and `actions`. It
-  opens at once with what the page knows of him; his numbers fill in when they arrive, in places kept for them.
+  opens at once with what the page knows of him; his numbers fill in when they arrive, in places kept for them. While
+  his game is on it opens on that game and reads his numbers again every minute.
 -->
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue';
 import type { PlayerCard, TeamPlayerView } from '@shared/userteams';
 import AvailabilityBar from '~/components/AvailabilityBar.vue';
 import TeamCrest from '~/components/home/TeamCrest.vue';
 import ClubJersey from '~/components/team/ClubJersey.vue';
-import HotBadge from '~/components/team/HotBadge.vue';
 import PlayerGameTab from '~/components/team/PlayerGameTab.vue';
 import PlayerHistoryTable from '~/components/team/PlayerHistoryTable.vue';
 import PlayerTrend from '~/components/team/PlayerTrend.vue';
@@ -46,6 +46,10 @@ const tab = ref<Tab>('info');
 const moving = ref(false);
 /** The game shown in the Game tab. */
 const gameCode = ref('');
+/** The Game tab's games: the live one first. The averages, the trend and the Round by Round table leave it out. */
+const games = computed(() => (card.value ? [...(card.value.live ? [card.value.live] : []), ...card.value.games] : []));
+/** He chose a tab himself: the arriving card doesn't change it. */
+let chose = false;
 
 const coach = computed(() => props.player?.position === 'HC');
 /** Stats and Lineups don't know the number on his jersey: it comes with the card. */
@@ -67,15 +71,17 @@ watch(
     card.value = null;
     error.value = '';
     tab.value = 'info';
+    chose = false;
     moving.value = false;
     await nextTick();
     if (props.player === player && !dialog.value?.open) dialog.value?.showModal();
     try {
-      const next = await apiRequest<PlayerCard>(`/api/public/players/${encodeURIComponent(player.code)}/card`);
+      const next = await loadCard(player);
       if (props.player !== player) return;
-      // Open on the last game he played (the newest one when he hasn't played at all).
-      gameCode.value = (next.games.find((g) => !g.dnp) ?? next.games[0])?.gameCode ?? '';
+      // Open on the live game, else the last game he played (the newest one when he hasn't played at all).
+      gameCode.value = (next.live ?? next.games.find((g) => !g.dnp) ?? next.games[0])?.gameCode ?? '';
       card.value = next;
+      if (next.live?.playing && !chose) tab.value = 'game';
     } catch (err) {
       if (props.player !== player) return;
       error.value = err instanceof Error ? err.message : 'The player card could not be loaded.';
@@ -83,8 +89,32 @@ watch(
   },
 );
 
+const LIVE_REFRESH_MS = 60_000;
+const loadCard = (player: TeamPlayerView) => apiRequest<PlayerCard>(`/api/public/players/${encodeURIComponent(player.code)}/card`);
+/** While his game is on: his numbers again, on the tab and game he looks at. A failed read keeps the old ones. */
+async function refreshLive() {
+  const player = props.player;
+  if (!player || !card.value?.live || document.visibilityState !== 'visible') return;
+  try {
+    const next = await loadCard(player);
+    if (props.player === player) card.value = next;
+  } catch {
+    // The next minute tries again.
+  }
+}
+let timer: ReturnType<typeof setInterval> | undefined;
+watch(
+  () => card.value?.live !== undefined,
+  (live) => {
+    clearInterval(timer);
+    timer = live ? setInterval(() => void refreshLive(), LIVE_REFRESH_MS) : undefined;
+  },
+);
+onBeforeUnmount(() => clearInterval(timer));
+
 /** Shows a tab from its start: the panel scrolls on wide screens, the whole card (tabs sticky) on phones. */
 async function select(next: Tab, focus = false) {
+  chose = true;
   tab.value = next;
   await nextTick();
   if (panel.value) panel.value.scrollTop = 0;
@@ -113,7 +143,6 @@ function openGame(code: string) {
             <p class="text-sm mt-1"><strong class="text-(--orange)">{{ player.position }}</strong> · {{ player.teamName }}</p>
             <p v-if="!player.active" class="mt-1 text-sm normal-case"><span class="inline-block rounded-sm bg-[#b3261e] text-white text-xs font-bold uppercase px-1.5 py-0.5">Inactive</span> Not in the game any more</p>
             <p v-else-if="!coach" class="mt-1"><AvailabilityBar :status="player.availabilityStatus" :label="player.availability" /></p>
-            <p v-if="player.hot" class="flex items-center gap-1.5 text-sm font-semibold text-[#f2c14e] mt-1"><span aria-hidden="true"><HotBadge small /></span>Hot: beat his price 3 Rounds in a row</p>
           </div>
           <button type="button" class="w-11 h-11 -mt-1 -mr-1 grid place-items-center text-(--text) cursor-pointer" aria-label="Close" @click="dialog?.close()">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -183,7 +212,7 @@ function openGame(code: string) {
                 <span class="display font-bold text-lg leading-tight">{{ formatDay(g.date, { day: 'numeric', month: 'numeric' }) }}</span>
                 <span class="text-xs text-(--muted)">{{ g.confirmed ? formatTime(g.date) : 'TBC' }}</span>
                 <span class="pc-crest"><TeamCrest :code="g.opponent.tag" :url="g.opponent.crestUrl" size="w-7 h-7" /></span>
-                <span class="font-semibold">{{ g.home ? 'v' : '@' }} {{ g.opponent.tag }}</span>
+                <span class="font-semibold">{{ g.home ? 'vs' : '@' }} {{ g.opponent.tag }}</span>
               </li>
             </ul>
           </section>
@@ -202,7 +231,7 @@ function openGame(code: string) {
             </section>
           </template>
         </div>
-        <PlayerGameTab v-else-if="card?.games.length" v-model="gameCode" :games="card.games" :coach="coach" />
+        <PlayerGameTab v-else-if="card && games.length" v-model="gameCode" :games="games" :coach="coach" />
         <p v-else-if="card" class="text-sm text-(--muted)">No games played yet.</p>
       </div>
     </div>

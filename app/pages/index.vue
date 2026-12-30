@@ -8,6 +8,7 @@ import NewsCardLink from '~/components/NewsCardLink.vue';
 import GameChip from '~/components/home/GameChip.vue';
 import HeroScene from '~/components/home/HeroScene.vue';
 import LeadersTable from '~/components/home/LeadersTable.vue';
+import ClubJersey from '~/components/team/ClubJersey.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
 import { apiRequest } from '~/composables/useApi';
 import { useCountdown } from '~/composables/useCountdown';
@@ -31,12 +32,16 @@ watch(
   { immediate: true },
 );
 const { state, loaded, refresh } = useGameState();
-const { data: home, loading: homeLoading, error: homeError, reload: reloadHome } = usePublicContent<HomeData>(() => '/api/public/home');
+const { data: home, loading: homeLoading, error: homeError, reload: reloadHome, refresh: refreshHome } = usePublicContent<HomeData>(() => '/api/public/home');
 // The Round's games and the Leaders change when the game moves on (the layout reloads the player's teams).
 useGameMoved(() => void reloadHome());
-const leadersOf = ref<'night' | 'round'>('night');
-const LEADER_LISTS: { key: keyof LeaderLists; title: string; decimals?: number }[] = [
-  { key: 'score', title: 'Fantasy score', decimals: 1 },
+// While games are on or being checked, the numbers so far: read again with the game state, every minute.
+watch(state, (next, previous) => {
+  if (previous && next && !next.simulation && isReadOnlyStatus(next.status)) void refreshHome();
+});
+const leadersOf = ref<'night' | 'round'>('round');
+const LEADER_LISTS: { key: keyof LeaderLists; title: string }[] = [
+  { key: 'score', title: 'Fantasy score' },
   { key: 'points', title: 'Points' },
   { key: 'rebounds', title: 'Rebounds' },
   { key: 'assists', title: 'Assists' },
@@ -73,7 +78,7 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
 <template>
   <section class="court border-b border-(--line)" aria-labelledby="hero-title">
     <HeroScene boxes="classic-h" />
-    <div class="relative mx-auto max-w-[1360px] px-4 md:px-6 py-10 md:py-14 grid gap-10 xl:grid-cols-[1.25fr_1fr] items-end">
+    <div class="relative mx-auto max-w-[1360px] px-4 md:px-6 py-10 md:py-14 grid gap-10 xl:grid-cols-[1fr_1.35fr] items-end">
       <!-- At the bottom of the hero, so that the map stays free above the text. -->
       <div class="min-w-0 min-h-[15rem] flex flex-col justify-end xl:-mb-9">
         <div class="hero-text">
@@ -84,7 +89,7 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
           <template v-else-if="current && locked">
             <h1 id="hero-title" class="sr-only">Round {{ current.round.number }}, Turn {{ current.turn.number }} of {{ current.round.turnCount }}</h1>
             <p class="hero-title display font-extrabold uppercase whitespace-nowrap">
-              <span class="live text-[0.5em] align-middle mr-3"><span class="live-dot signal !w-3 !h-3" aria-hidden="true"></span>Live</span>Games on
+              <span class="live text-[0.7em] align-middle mr-3"><span class="live-dot signal !w-3 !h-3" aria-hidden="true"></span>Live</span>Games on
             </p>
           </template>
           <template v-else-if="current">
@@ -105,48 +110,64 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
             <p class="mt-5 text-lg max-w-[48ch]">Pick five EuroLeague players, a 6th man, a bench and a coach. Every point they score in a real game counts for your team.</p>
           </template>
           <h1 v-else id="hero-title" class="sr-only">EuroLeague fantasy basketball</h1>
-          <div class="mt-6 flex flex-wrap gap-3 min-h-11">
-            <NuxtLink v-if="session.checked && !session.user" to="/rules" class="btn btn-orange tag">How to play</NuxtLink>
-            <a v-if="home?.round" href="#round-games" class="btn btn-ghost rounded-md bg-(--ink)/70">Round {{ home.round.number }} games</a>
+          <div v-if="session.checked && !session.user" class="mt-6">
+            <NuxtLink to="/rules" class="btn btn-orange tag">How to play</NuxtLink>
           </div>
         </div>
       </div>
 
-      <section aria-labelledby="classic-h" class="grid gap-3 min-w-0">
-        <h2 id="classic-h" class="display font-bold text-xl uppercase tracking-wide">Classic fantasy</h2>
-        <div class="min-h-[9.5rem] grid">
-          <div v-if="session.checked && session.user" class="grid gap-3 content-start">
-            <NuxtLink
-              v-for="t in userteams.teams"
-              :key="t.id"
-              :to="teamPath(t)"
-              class="slab rounded-md team-box px-5 py-4 flex items-center justify-between gap-3"
-            >
-              <span class="min-w-0 flex-1">
-                <span class="block display font-bold text-2xl truncate">{{ t.name }}</span>
-                <span v-if="!t.saved" class="block text-sm text-(--muted)">Pick your players</span>
-              </span>
-              <span class="team-box-arrow num text-2xl text-(--orange)" aria-hidden="true">→</span>
+      <!-- Two columns: the player's teams, and the draft leagues to come. -->
+      <div class="grid gap-x-6 gap-y-8 sm:grid-cols-2 min-w-0">
+        <section aria-labelledby="classic-h" class="grid gap-3 content-start min-w-0">
+          <div class="flex items-center justify-between gap-3 min-h-8">
+            <h2 id="classic-h" class="display font-bold text-base uppercase tracking-wide">Classic fantasy</h2>
+            <NuxtLink to="/rules" class="w-8 h-8 shrink-0 grid place-items-center text-(--muted) hover:text-(--orange)" aria-label="Classic fantasy rules">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="M9.2 9.2a2.9 2.9 0 0 1 5.6 1c0 1.9-2.8 2.4-2.8 4M12 17.3v.1" /></svg>
             </NuxtLink>
-            <CreateTeamLink v-if="userteams.list ? userteams.canCreate : userteams.error" class="slab rounded-md !bg-(--text) text-(--ink) border-dashed hover:!border-(--orange) px-5 py-2.5 flex flex-col gap-1">
-              <span class="display font-bold text-2xl uppercase">+ Create team</span>
-              <span v-if="userteams.list" class="text-sm text-(--muted-on-light)">{{ userteams.teams.length }} of {{ userteams.maxTeams }} teams used.</span>
-            </CreateTeamLink>
           </div>
-          <div v-else-if="session.checked" class="slab rounded-md bg-(--ink)/85 px-5 py-5">
-            <p class="display font-bold text-2xl uppercase">Play Classic fantasy</p>
-            <p class="text-sm text-(--muted) mt-1">Build up to 2 teams of EuroLeague players and compete in the Global League.</p>
-            <div class="mt-4 flex flex-wrap gap-3">
-              <NuxtLink to="/signup" class="btn btn-orange tag">Create account</NuxtLink>
-              <NuxtLink to="/login" class="btn btn-ghost">Sign in</NuxtLink>
+          <div class="min-h-[9.25rem] grid">
+            <div v-if="session.checked && session.user" class="grid gap-3 content-start">
+              <NuxtLink
+                v-for="t in userteams.teams"
+                :key="t.id"
+                :to="teamPath(t)"
+                class="slab rounded-md team-box min-h-17 overflow-hidden flex items-stretch"
+              >
+                <!-- The jersey of the team's favourite club. -->
+                <span class="w-16 shrink-0 grid place-items-center bg-black/30">
+                  <ClubJersey :team-code="t.favouriteTeamCode ?? ''" :tag="t.favouriteTeamTag ?? ''" size="md" />
+                </span>
+                <span class="min-w-0 flex-1 self-center px-4 py-2">
+                  <span class="block display font-bold text-xl truncate">{{ t.name }}</span>
+                  <span v-if="!t.saved" class="block text-sm text-(--muted)">Pick your players</span>
+                </span>
+              </NuxtLink>
+              <CreateTeamLink v-if="userteams.list ? userteams.canCreate : userteams.error" class="slab rounded-md !bg-(--text) text-(--ink) border-dashed hover:!border-(--orange) px-5 py-2.5 flex flex-col gap-1">
+                <span class="display font-bold text-2xl uppercase">+ Create team</span>
+                <span v-if="userteams.list" class="text-sm text-(--muted-on-light)">{{ userteams.teams.length }} of {{ userteams.maxTeams }} teams used.</span>
+              </CreateTeamLink>
+            </div>
+            <div v-else-if="session.checked" class="slab rounded-md bg-(--ink)/85 px-5 py-5">
+              <p class="display font-bold text-2xl uppercase">Play Classic fantasy</p>
+              <p class="text-sm text-(--muted) mt-1">Build up to 2 teams of EuroLeague players and compete in the Global League.</p>
+              <div class="mt-4 flex flex-wrap gap-3">
+                <NuxtLink to="/signup" class="btn btn-orange tag">Create account</NuxtLink>
+                <NuxtLink to="/login" class="btn btn-ghost">Sign in</NuxtLink>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="slab rounded-md bg-(--ink)/85 px-5 py-4 flex flex-col gap-1">
-          <span class="display font-bold text-xl uppercase text-(--muted)">Draft leagues</span>
-          <span class="text-sm text-(--muted)">Create or join: coming later</span>
-        </div>
-      </section>
+        </section>
+        <section aria-labelledby="draft-h" class="grid gap-3 content-start min-w-0">
+          <h2 id="draft-h" class="display font-bold text-base uppercase tracking-wide min-h-8 flex items-center">Draft leagues</h2>
+          <div class="slab rounded-md bg-(--ink)/85 min-h-17 px-4 py-2 flex items-center gap-3 text-(--muted)">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="shrink-0" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
+            <span>
+              <span class="block display font-bold text-xl">Create/Join</span>
+              <span class="block text-sm">Coming later</span>
+            </span>
+          </div>
+        </section>
+      </div>
     </div>
   </section>
 
@@ -156,29 +177,27 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
       <section aria-labelledby="leaders" class="@container">
         <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4">
           <h2 id="leaders" class="display font-bold text-3xl uppercase">Leaders</h2>
-          <span v-if="home?.leaders.night && leadersOf === 'night'" class="text-sm text-(--muted)">{{ formatDay(home.leaders.night.date) }}</span>
           <div v-if="home" class="flex gap-1 ml-auto" role="group" aria-label="Leaders of">
-            <button type="button" class="chip tag px-4" :aria-pressed="leadersOf === 'night'" @click="leadersOf = 'night'">Of the night</button>
             <button type="button" class="chip tag px-4" :aria-pressed="leadersOf === 'round'" @click="leadersOf = 'round'">{{ home.leaders.round ? `Round ${home.leaders.round.number}` : 'Last Round' }}</button>
+            <button type="button" class="chip tag px-4" :aria-pressed="leadersOf === 'night'" @click="leadersOf = 'night'">Of the night</button>
           </div>
         </div>
         <div v-if="home" class="grid gap-4 @xl:grid-cols-2 @5xl:grid-cols-4">
-          <LeadersTable v-for="l in LEADER_LISTS" :key="l.key" :title="l.title" :decimals="l.decimals" :items="home.leaders[leadersOf]?.[l.key] ?? []" @open="openLeader" />
+          <LeadersTable v-for="l in LEADER_LISTS" :key="l.key" :title="l.title" :items="home.leaders[leadersOf]?.[l.key] ?? []" @open="openLeader" />
         </div>
         <p v-else-if="homeLoading" class="text-(--muted)">Loading…</p>
         <p v-if="cardError" class="mt-3" role="alert">{{ cardError }}</p>
-        <p class="text-sm text-(--muted) mt-3">Fantasy score: PIR plus 10% when the player's team wins.</p>
         <PlayerCardDialog :player="cardPlayer" @close="cardPlayer = null" />
       </section>
     </div>
 
     <!-- Large screens: one column per Turn. Smaller ones: Turn by Turn. -->
-    <section v-if="home?.round" id="round-games" aria-labelledby="round-games-h" class="scroll-mt-20 min-w-0">
+    <section v-if="home?.round" aria-labelledby="round-games-h" class="min-w-0">
       <h2 id="round-games-h" class="display font-bold text-3xl uppercase mb-4">Round {{ home.round.number }} games</h2>
       <div class="grid gap-x-6" :class="{ 'xl:grid-cols-2': home.round.turns.length > 1 }">
         <div v-for="turn in home.round.turns" :key="turn.number" class="min-w-0">
           <h3 class="flex items-baseline gap-3 mb-2 mt-4">
-            <span class="display font-bold text-xl uppercase">Turn {{ turn.number }}</span>
+            <span class="display font-bold text-base uppercase">Turn {{ turn.number }}</span>
             <span class="text-sm text-(--muted)">{{ formatDay(turn.gameDate, { weekday: 'long', day: 'numeric', month: 'long' }) }}</span>
           </h3>
           <ul class="grid gap-2">
@@ -186,7 +205,6 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
           </ul>
         </div>
       </div>
-      <p class="text-sm text-(--muted) mt-3">Times are in your time zone.</p>
     </section>
 
     <section aria-labelledby="news-h" class="min-w-0">

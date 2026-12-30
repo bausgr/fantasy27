@@ -4,13 +4,13 @@
 // the cron secret check and the Round reminders (once per user and Round, 24 h before the first lock).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cronAuthorized } from '../src/engine/cron-routes.js';
-import { allGamesFinal, completionBlockers, pollLive } from '../src/engine/live.js';
+import { allGamesFinal, boxscoreScore, completionBlockers, pollLive } from '../src/engine/live.js';
 import { lineupScores } from '../src/engine/live-scores.js';
 import { claimRoundReminders, deliverRoundReminders, formatDeadline, REMINDER_LEAD_MS, resetReminderPause, sendRoundReminders } from '../src/engine/reminders.js';
 import { effectiveStatus, lockReached } from '../src/engine/status.js';
 import { runTick, TICK_CLAIM_TIMEOUT_MS, TICK_LOCK_KEY, tickClaims, tickSteps } from '../src/engine/tick.js';
 import { startTicker, tickerEnabled } from '../src/engine/ticker.js';
-import { gameStatsResponseSchema, seasonGameSchema } from '../src/euroleague/schemas.js';
+import { gameStatsResponseSchema, liveBoxscoreSchema, seasonGameSchema } from '../src/euroleague/schemas.js';
 import { coachScore, lineupPoints } from '../src/game/scoring.js';
 import { clearMemoryCache } from '../src/lib/cache.js';
 import { createFakeApi } from './fakes.js';
@@ -129,6 +129,19 @@ const header = (over: Record<string, unknown> = {}) =>
 const stats = gameStatsResponseSchema.parse(fixtureJson('stats.json'));
 const statLines = stats.local.players.length + stats.road.players.length;
 
+/** The live site's box score as it answers during a game: quarters so far, one player per side. */
+const livePlayer = (code: string, team: string, over: Record<string, unknown> = {}) => ({
+  Player_ID: `P${code}   `, Team: `${team}  `, Minutes: '12:34', Points: 9, FieldGoalsMade2: 3, FieldGoalsAttempted2: 4, FieldGoalsMade3: 1, FieldGoalsAttempted3: 2, FreeThrowsMade: 0,
+  FreeThrowsAttempted: 1, TotalRebounds: 5, Assistances: 2, Steals: 1, Turnovers: 1, BlocksFavour: 0, BlocksAgainst: 0, FoulsCommited: 2, FoulsReceived: 3, Valuation: 14, ...over,
+});
+const boxscore = (over: Record<string, unknown> = {}) =>
+  liveBoxscoreSchema.parse({
+    Live: true,
+    ByQuarter: [{ Team: 'BARCELONA', Quarter1: 20, Quarter2: 11, Quarter3: 0, Quarter4: 0 }, { Team: 'PARTIZAN', Quarter1: 18, Quarter2: 15, Quarter3: 0, Quarter4: 0 }],
+    Stats: [{ PlayersStats: [livePlayer('013506', 'BAR')] }, { PlayersStats: [livePlayer('001234', 'PAR', { Minutes: 'DNP', Points: 0 })] }],
+    ...over,
+  });
+
 const turnGame = (code: string, over: Record<string, unknown> = {}) => ({
   gameCode: code,
   finalAt: null,
@@ -191,9 +204,56 @@ describe('pollLive', () => {
 
   it('leaves a locked elg_games row alone but still snapshots it', async () => {
     db.turnGame.findMany.mockResolvedValue([turnGame('E2026_379', { game: { ...turnGame('E2026_379').game, locked: true } })]);
-    await pollLive(asDb(db), createFakeApi({ getGame: async () => header(), getGameStats: async () => null }), NOW);
+    await pollLive(asDb(db), createFakeApi({ getGame: async () => header(), getLiveBoxscore: async () => boxscore() }), NOW);
     expect(db.elgLiveGame.create).toHaveBeenCalled();
     expect(db.elgGame.update).not.toHaveBeenCalled();
+  });
+
+  it('takes the score and the players from the live site while the game is on: the header still says 0-0', async () => {
+    db.turnGame.findMany.mockResolvedValue([turnGame('E2026_379')]);
+    const getGameStats = vi.fn(async () => stats);
+    const getLiveBoxscore = vi.fn(async () => boxscore());
+    const zero = header({ local: { club: { code: 'BAR' }, score: 0, partials: { extraPeriods: {} } }, road: { club: { code: 'PAR' }, score: 0, partials: { extraPeriods: {} } } });
+    const result = await pollLive(asDb(db), createFakeApi({ getGame: async () => zero, getGameStats, getLiveBoxscore }), NOW);
+    expect(getLiveBoxscore).toHaveBeenCalledWith('E2026', 379);
+    expect(getGameStats).not.toHaveBeenCalled();
+    expect(db.elgLiveGame.create.mock.calls[0]![0].data).toMatchObject({ homeScore: 31, awayScore: 33, overtimes: 0 });
+    expect(db.elgGame.update.mock.calls[0]![0].data).toMatchObject({ homeScore: 31, awayScore: 33 });
+    expect(db.elgGame.update.mock.calls[0]![0].data).not.toHaveProperty('played');
+    expect(db.elgLiveStat.createMany.mock.calls[0]![0].data).toEqual([
+      expect.objectContaining({ gameCode: 'E2026_379', fetchedAt: NOW, playerCode: '013506', teamCode: 'BAR', isHome: true, timePlayed: 754, points: 9, totalRebounds: 5, valuation: 14 }),
+      expect.objectContaining({ playerCode: '001234', teamCode: 'PAR', isHome: false, timePlayed: 0, points: 0 }),
+    ]);
+    expect(result).toMatchObject({ games: 1, lines: 2, finals: [], errors: [] });
+  });
+
+  it('adds the overtimes of the live site to the score', () => {
+    const quarters = { Quarter1: 20, Quarter2: 20, Quarter3: 20, Quarter4: 20 };
+    const box = boxscore({ ByQuarter: [{ Team: 'BARCELONA', ...quarters, Extra1: 10, Extra2: 7 }, { Team: 'PARTIZAN', ...quarters, Extra1: 10, Extra2: 4 }] });
+    expect(boxscoreScore(box)).toEqual({ homeScore: 97, awayScore: 94, overtimes: 2, homeOtPoints: 17, awayOtPoints: 14 });
+  });
+
+  it('stores nothing when the live site has no answer, fails or swaps the clubs, so a score never falls back to 0-0', async () => {
+    db.turnGame.findMany.mockResolvedValue([turnGame('E2026_379')]);
+    const zero = async () => header({ local: { club: { code: 'BAR' }, score: 0 }, road: { club: { code: 'PAR' }, score: 0 } });
+    expect(await pollLive(asDb(db), createFakeApi({ getGame: zero }), NOW)).toMatchObject({ lines: 0, errors: [] });
+    const failing = async () => {
+      throw new Error('HTTP 503');
+    };
+    expect((await pollLive(asDb(db), createFakeApi({ getGame: zero, getLiveBoxscore: failing }), NOW)).errors).toEqual([expect.stringContaining('503')]);
+    const swapped = async () => boxscore({ Stats: [{ PlayersStats: [livePlayer('001234', 'PAR')] }, { PlayersStats: [livePlayer('013506', 'BAR')] }] });
+    expect((await pollLive(asDb(db), createFakeApi({ getGame: zero, getLiveBoxscore: swapped }), NOW)).errors).toEqual([expect.stringContaining('the other way round')]);
+    expect(db.elgLiveGame.create).not.toHaveBeenCalled();
+    expect(db.elgGame.update).not.toHaveBeenCalled();
+    expect(db.elgLiveStat.createMany).not.toHaveBeenCalled();
+  });
+
+  it('leaves the live site alone once the game is reported as played', async () => {
+    db.turnGame.findMany.mockResolvedValue([turnGame('E2026_379')]);
+    const getLiveBoxscore = vi.fn(async () => boxscore());
+    await pollLive(asDb(db), createFakeApi({ getGame: async () => header({ played: true }), getGameStats: async () => stats, getLiveBoxscore }), NOW);
+    expect(getLiveBoxscore).not.toHaveBeenCalled();
+    expect(db.elgLiveStat.createMany.mock.calls[0]![0].data).toHaveLength(statLines);
   });
 
   it('marks a game final the first time it reports played, and counts overtimes and their points', async () => {

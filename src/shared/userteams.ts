@@ -111,6 +111,8 @@ export interface UserteamSummary {
   teamNumber: number;
   name: string;
   favouriteTeamCode: string | null;
+  /** That club's abbreviation on screen (its jersey on Home). */
+  favouriteTeamTag?: string | null;
   bank: number;
   /** Bank + the squad at today's prices. */
   value: number;
@@ -258,9 +260,23 @@ export interface CardGame {
   seconds: number;
   starter: boolean;
   stats: CardStats | null;
+  /** His club's points minus the opponent's while he was on the court; null for DNP and head coaches, left out of the live game. */
+  plusMinus?: number | null;
   /** His price in that Round and its change after it; null until the Round is completed. */
   price: number | null;
   priceChange: number | null;
+  /** Only on the live game: true while it is on, false once it has ended and the final stats aren't stored yet. */
+  playing?: boolean;
+}
+
+/** GET /api/public/live-scores: the current Turn's players whose game has tipped off, by game player id. */
+export interface LiveScores {
+  /** The Turn these scores belong to; null while no Turn is locked (then `players` is empty). */
+  turn: number | null;
+  /** Fantasy points so far, before captain and bench. */
+  players: Record<string, number>;
+  /** The Turn's games that have a score so far, by game code. */
+  games: Record<string, { home: number; away: number }>;
 }
 
 export interface CardNextGame {
@@ -284,6 +300,8 @@ export interface PlayerCard {
   averages: { games: number; season: number | null; last5: number | null; last10: number | null };
   /** Newest first. */
   games: CardGame[];
+  /** His game in the locked Turn, from tip-off until its final stats are in `games`: his numbers so far. */
+  live?: CardGame;
   next: CardNextGame[];
 }
 

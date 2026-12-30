@@ -392,7 +392,7 @@ const CARD: PlayerCard = {
   gain: 1.2,
   pickedPct: 38,
   averages: { games: 2, season: 8.3, last5: 8.3, last10: 8.3 },
-  games: [cardGame(3, { ...DNP, price: 9.7, priceChange: -0.1 }), cardGame(2), cardGame(1, { score: -4, pir: -4, won: false, teamScore: 70, home: false, price: null, priceChange: null })],
+  games: [cardGame(3, { ...DNP, plusMinus: null, price: 9.7, priceChange: -0.1 }), cardGame(2, { plusMinus: 5 }), cardGame(1, { plusMinus: -7, score: -4, pir: -4, won: false, teamScore: 70, home: false, price: null, priceChange: null })],
   next: [{ gameCode: 'G4', round: 4, date: '2026-12-30T19:00:00.000Z', confirmed: false, home: false, opponent: cardTeam('PAN', 'PAO') }],
 };
 
@@ -444,20 +444,81 @@ describe('player pop-up', () => {
     const table = await screen.findByRole('table', { name: /Round by Round/ });
     const rows = within(table).getAllByRole('row').slice(1).map((tr) => [...tr.children].slice(0, 7).map((td) => td.textContent?.trim()));
     expect(rows).toEqual([
-      ['3', 'v RMB', '9.7', '−0.1', '0', '0', '–'],
-      ['2', 'v RMB', '9.5', '+0.2', '13.2', '20:41', '10'],
+      ['3', 'vs RMB', '9.7', '−0.1', '0', '0', '–'],
+      ['2', 'vs RMB', '9.5', '+0.2', '13.2', '20:41', '10'],
       ['1', '@ RMB', '–', '–', '−4.0', '20:41', '10'],
     ]);
+    expect(within(table).getAllByRole('columnheader').at(-1)!.textContent).toBe('+/−');
+    expect(within(table).getAllByRole('row').slice(1).map((tr) => tr.lastElementChild!.textContent)).toEqual(['–', '+5', '−7']);
     expect(screen.getByText('+1.2')).toBeTruthy();
     expect(screen.getByText('Popularity').parentElement!.textContent).toContain('38%');
     expect(screen.getByText('@ PAO')).toBeTruthy();
     expect(screen.getByText('TBC')).toBeTruthy();
     // The trend, oldest first, in words for screen readers.
     expect(within(screen.getByRole('region', { name: 'Fantasy points per Round' })).getAllByRole('listitem').map((li) => li.getAttribute('title'))).toEqual([
-      'Round 1 @ RMB: −4.0 fantasy points, below his credits', 'Round 2 v RMB: 13.2 fantasy points, above his credits', 'Round 3 v RMB: did not play',
+      'Round 1 @ RMB: −4.0 fantasy points, below his credits', 'Round 2 vs RMB: 13.2 fantasy points, above his credits', 'Round 3 vs RMB: did not play',
     ]);
     // Nothing to do with him outside the team builder.
     expect(screen.queryByRole('button', { name: /^(Captain|Substitute|Sell|Buy)/ })).toBeNull();
+  });
+
+  describe('while his game is on', () => {
+    const LIVE = cardGame(4, { turn: 2, teamScore: 41, opponentScore: 38, score: 5.5, pir: 5, seconds: 440, price: null, priceChange: null, playing: true });
+
+    it('opens on the live game, keeps it out of the Round by Round table, and steps back to earlier games', async () => {
+      const user = await open({ ...CARD, live: LIVE });
+      expect(await screen.findByRole('heading', { name: 'Fantasy points so far' })).toBeTruthy();
+      expect(screen.getByRole('tab', { name: 'Game' }).getAttribute('aria-selected')).toBe('true');
+      expect(screen.getByText('Live')).toBeTruthy();
+      expect(screen.getByText(/7:20 minutes played/)).toBeTruthy();
+      expect(screen.getByText('5.5')).toBeTruthy();
+      // Only what he has done so far: no rows with 0.
+      expect(screen.getAllByRole('rowheader').map((th) => th.textContent)).toEqual(['Points', 'Rebounds', 'Assists', 'Missed shots', 'Missed free throws', 'Leading bonus (10%)']);
+
+      await user.click(screen.getByRole('button', { name: /R3|Round 3/ }));
+      expect(screen.queryByText('Live')).toBeNull();
+      await user.click(screen.getByRole('tab', { name: 'Info' }));
+      const table = await screen.findByRole('table', { name: /Round by Round/ });
+      expect(within(table).getAllByRole('row').slice(1).map((tr) => tr.children[0]!.textContent?.trim())).toEqual(['3', '2', '1']);
+    });
+
+    it('says he hasn\'t come on yet, a coach\'s result so far, and that the game is over', async () => {
+      await open({ ...CARD, live: { ...LIVE, seconds: 0, stats: null, pir: null, score: 0 } });
+      expect(await screen.findByText("He hasn't come on yet.")).toBeTruthy();
+      cleanup();
+      const coach = { ...VIEWED, position: 'HC' as const };
+      await open({ ...CARD, player: coach, live: { ...LIVE, stats: null, pir: null, seconds: 0, score: 10 } }, coach);
+      expect(await screen.findByText(/Leading by 3 now\./)).toBeTruthy();
+      cleanup();
+      const user = await open({ ...CARD, live: { ...LIVE, playing: false } });
+      await user.click(await screen.findByRole('tab', { name: 'Game' }));
+      expect(await screen.findByText(/Game over\. The final stats follow/)).toBeTruthy();
+      expect(screen.queryByText('Live')).toBeNull();
+    });
+
+    it('reads his numbers again every minute, and stops when the pop-up closes', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        let points = 5.5;
+        let asked = 0;
+        server.use(http.get(url('/api/public/players/:code/card'), () => {
+          asked++;
+          return HttpResponse.json({ ...CARD, live: { ...LIVE, score: points } });
+        }));
+        const { rerender } = render(PlayerCardDialog, { props: { player: null } });
+        await rerender({ player: VIEWED });
+        expect(await screen.findByText('5.5')).toBeTruthy();
+        points = 9.9;
+        vi.advanceTimersByTime(60_000);
+        expect(await screen.findByText('9.9')).toBeTruthy();
+        expect(asked).toBe(2);
+        await rerender({ player: null });
+        vi.advanceTimersByTime(180_000);
+        expect(asked).toBe(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('drags the trend with the left mouse button, only when the bars don\'t all fit', async () => {
@@ -492,6 +553,32 @@ describe('player pop-up', () => {
     expect(chart.scrollLeft).toBe(420);
   });
 
+  it('drags the Round by Round table from its third column on; the Round and the opponent stay put', async () => {
+    await open(CARD);
+    const region = await screen.findByRole('region', { name: 'Round by Round stats' });
+    const table = within(region).getByRole('table');
+    Object.defineProperties(region, { scrollWidth: { value: 700, configurable: true }, clientWidth: { value: 300, configurable: true } });
+    const capture = vi.fn();
+    Object.assign(table, { setPointerCapture: capture });
+    const send = (el: Element, type: string, clientX: number) => fireEvent(el, Object.assign(new Event(type, { bubbles: true }), { clientX, pointerId: 1, pointerType: 'mouse', button: 0 }));
+    const [round, price] = within(within(table).getAllByRole('row')[1]!).getAllByRole('cell');
+
+    await send(round!, 'pointerdown', 200);
+    await send(within(table).getAllByRole('button')[0]!, 'pointerdown', 200);
+    await send(table, 'pointermove', 100);
+    expect(capture).not.toHaveBeenCalled();
+    expect(region.scrollLeft).toBe(0);
+
+    await send(price!, 'pointerdown', 200);
+    await send(table, 'pointermove', 100);
+    expect(region.scrollLeft).toBe(100);
+    await send(table, 'pointermove', 160);
+    expect(region.scrollLeft).toBe(40);
+    await send(table, 'lostpointercapture', 160);
+    await send(table, 'pointermove', 0);
+    expect(region.scrollLeft).toBe(40);
+  });
+
   it('colours the trend by PIR against his credits in that Round, or today\'s price without one', async () => {
     await open({
       ...CARD,
@@ -519,7 +606,8 @@ describe('player pop-up', () => {
     const points = screen.getByRole('table', { name: 'How his fantasy points add up' });
     const cellsOf = (name: string) => within(within(points).getByRole('row', { name: new RegExp(`^${name}`) })).getAllByRole('cell').map((td) => td.textContent);
     expect(cellsOf('Missed shots')).toEqual(['3', '−3']);
-    expect(cellsOf('PIR')).toEqual(['', '12']);
+    // Only what he did, without rows of 0 and without the PIR.
+    expect(within(points).getAllByRole('rowheader').map((th) => th.textContent)).toEqual(['Points', 'Rebounds', 'Assists', 'Missed shots', 'Missed free throws', 'Win bonus (10%)']);
     expect(cellsOf('Win bonus')).toEqual(['', '+1.2']);
 
     await user.click(screen.getByRole('button', { name: 'Next game: Round 3' }));
@@ -532,6 +620,7 @@ describe('player pop-up', () => {
     await user.click(screen.getByRole('button', { name: 'Round 1 @ RMB: open the game' }));
     expect(screen.getByRole('heading', { name: 'Round 1 · Turn 1' })).toBeTruthy();
     expect(screen.queryByRole('row', { name: /^Win bonus/ })).toBeNull();
+    expect(screen.getByTestId('game-score').textContent).toBe('−4'); // no ".0"
   });
 
   it('opens a tab from its start when the card was scrolled down (phones)', async () => {
@@ -787,6 +876,26 @@ describe('Lineups page', () => {
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Starting five', 'Out']);
     expect(within(alpha('Out')).getByRole('button').textContent).toContain('Johnson');
     expect(within(alpha('Out')).getByText('Out')).toBeTruthy();
+    // Trades open: his credits, no live points and no score.
+    expect(screen.queryByTestId('game-score')).toBeNull();
+    expect(screen.queryAllByTestId('live-points')).toHaveLength(0);
+    expect(screen.getAllByText('11.0cr')).toHaveLength(1);
+  });
+
+  it('shows the points so far in place of the credits while the game is on, and the credits for a game to come', async () => {
+    serveStats();
+    server.use(
+      http.get(url('/api/public/game-state'), () => HttpResponse.json({ status: 'GAME_LOCKED', round: { number: 3, name: 'Round 3', turnCount: 2 }, turn: { number: 1, lockAt: null, confirmed: true } })),
+      // Alpha's players only: Delta's Lee has no score yet.
+      http.get(url('/api/public/live-scores'), () => HttpResponse.json({ turn: 1, players: { 19: 7, 10: -1, 12: 0 }, games: { E_5: { home: 26, away: 25 } } })),
+    );
+    route.hash = '#E_5';
+    render(LineupsPage, { global: { plugins: [createPinia()] } });
+    expect((await screen.findAllByTestId('live-points')).map((el) => el.textContent?.trim())).toEqual(['7 fantasy points', '−1 fantasy points', '0 fantasy points']);
+    // The score so far, not the date and time.
+    expect(screen.getByTestId('game-score').textContent).toBe('26 – 25');
+    expect(screen.queryByText('11.0cr')).toBeNull();
+    expect(screen.getByText('7.0cr')).toBeTruthy();
   });
 });
 

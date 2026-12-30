@@ -53,7 +53,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointer));
     @keydown.esc="onEscape"
   >
     <dt class="h-4 leading-4 text-[11px] font-bold uppercase tracking-wide text-(--muted)">Round</dt>
-    <dd class="num text-3xl leading-tight">
+    <dd class="num !not-italic !font-normal text-xl leading-tight">
       <!-- The button's ::after covers the box, so all of it can be clicked. -->
       <button
         v-if="rounds.length"
@@ -65,7 +65,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onPointer));
         @click="open = !open"
       >
         {{ shown ?? '–' }}<span class="sr-only">: previous Rounds</span>
-        <svg class="text-(--muted) transition-transform" :class="{ 'rotate-180': open }" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        <svg class="text-(--muted) transition-transform" :class="{ 'rotate-180': open }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
       </button>
       <template v-else>{{ shown ?? '–' }}</template>
     </dd>

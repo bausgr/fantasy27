@@ -27,6 +27,9 @@ export const fullName = (p: Pick<TeamPlayerView, 'surname' | 'firstName'>) => `$
 /** One decimal with a real minus sign: "23.4", "−5.0". */
 export const pointsText = (v: number): string => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
 
+/** The same without a ".0": "23.4", "8", "−5". */
+export const shortPoints = (v: number): string => pointsText(v).replace(/\.0$/, '');
+
 /** "+0.3", "−0.1", "0.0", or "–" for no value. */
 export function signed(v: number | null | undefined): string {
   if (v === null || v === undefined) return '–';

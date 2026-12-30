@@ -93,7 +93,7 @@ const cards = computed(() => {
       </dl>
       <p v-if="!view.turn" class="text-(--muted)">This team has no locked lineup yet. It shows here once the next Turn locks.</p>
 
-      <LockedLineup v-if="view.slots.length" :slots="view.slots" :captain-player-id="view.captainPlayerId" :fixtures="fixtures" @open="cardPlayer = $event" />
+      <LockedLineup v-if="view.slots.length" :slots="view.slots" :captain-player-id="view.captainPlayerId" :fixtures="fixtures" :hide-price="isReadOnlyStatus(game?.status)" @open="cardPlayer = $event" />
       <PlayerCardDialog :player="cardPlayer" @close="cardPlayer = null" />
     </template>
   </div>

@@ -4,6 +4,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { turnScores } from '../src/engine/live-scores.js';
 import { Prisma } from '../src/generated/prisma/client.js';
 import { clearMemoryCache } from '../src/lib/cache.js';
 import { stubFrontend } from './helpers.js';
@@ -23,6 +24,8 @@ const model = () => ({
 // $queryRaw answers the simulation check (src/game/sim-view.ts): none in progress.
 const db = vi.hoisted(() => ({ $queryRaw: async () => [] }) as unknown as Record<string, ReturnType<typeof model>> & { $transaction?: Fn });
 vi.mock('../src/db.js', () => ({ prisma: db }));
+// The live scores themselves are tested in userteams.test.ts.
+vi.mock('../src/engine/live-scores.js', async (original) => ({ ...(await original<typeof import('../src/engine/live-scores.js')>()), turnScores: vi.fn() }));
 
 const ADMIN = { id: 1, name: 'Admin', email: 'admin@example.com', role: 'ADMIN', status: 'ACTIVE', emailVerifiedAt: new Date('2026-01-01') };
 const PLAYER = { id: 5, name: 'Nikos Galis', email: 'nikos@example.com', role: 'USER', status: 'ACTIVE', emailVerifiedAt: new Date('2026-01-01') };
@@ -100,7 +103,7 @@ const stat = (over: Record<string, unknown>) => ({
 });
 
 beforeEach(() => {
-  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgGame', 'elgPlayerGameStat', 'elgSeasonRoster', 'news', 'prize', 'contentSection', 'contactMessage']) db[name] = model();
+  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgGame', 'elgPlayerGameStat', 'elgPlayer', 'elgSeasonRoster', 'news', 'prize', 'contentSection', 'contactMessage']) db[name] = model();
   db.$transaction = vi.fn(async (ops: unknown[]) => Promise.all(ops));
   m('turnGame').count.mockResolvedValue(0); // live games of the current Turn (Phase 6)
   clearMemoryCache();
@@ -127,6 +130,21 @@ const m = (name: string) => db[name]!;
 const lastArg = (fn: Fn) => fn.mock.calls.at(-1)![0] as Record<string, unknown>;
 const json = async <T = Record<string, unknown>>(res: Response) => (await res.json()) as T;
 const knownError = (code: string) => new Prisma.PrismaClientKnownRequestError('test', { code, clientVersion: 'test' });
+
+describe('GET /api/public/live-scores', () => {
+  it('gives the locked Turn\'s points per game player, without a session', async () => {
+    m('gameSettings').findUnique.mockResolvedValue(settingsRow({ status: 'GAME_LOCKED' }));
+    vi.mocked(turnScores).mockResolvedValue({ turnId: 7, final: false, players: { '12': { base: 13.2, dnp: false, outcome: 'PLAYED', playing: true }, '31': { base: -5, dnp: false, outcome: 'PLAYED' } }, games: { E2026_193: { home: 26, away: 25 } } });
+    expect(await json(await call('GET', '/api/public/live-scores'))).toEqual({ turn: 1, players: { '12': 13.2, '31': -5 }, games: { E2026_193: { home: 26, away: 25 } } });
+    expect(turnScores).toHaveBeenCalledWith(7);
+  });
+
+  it('is empty while the Turn is open', async () => {
+    vi.mocked(turnScores).mockClear();
+    expect(await json(await call('GET', '/api/public/live-scores'))).toEqual({ turn: null, players: {}, games: {} });
+    expect(turnScores).not.toHaveBeenCalled();
+  });
+});
 
 describe('GET /api/public/game-state', () => {
   it('returns the status strip data without a session', async () => {
@@ -204,9 +222,9 @@ describe('GET /api/public/home', () => {
       where.date ? [{ gameCode: 'E2026_150' }] : [{ gameCode: 'E2026_150' }, { gameCode: 'E2026_149' }],
     );
     m('elgSeasonRoster').findMany.mockResolvedValue([
-      { playerCode: 'P1', teamCode: 'BAR', headshotUrl: 'https://media-cdn.cortextech.io/other-club.png' },
-      { playerCode: 'P1', teamCode: 'OLY', headshotUrl: 'https://media-cdn.cortextech.io/p1.png' },
-      { playerCode: 'P2', teamCode: 'PAN', headshotUrl: 'https://evil.example.com/p2.png' },
+      { playerCode: 'P1', teamCode: 'BAR', dorsal: '99' },
+      { playerCode: 'P1', teamCode: 'OLY', dorsal: '22' },
+      { playerCode: 'P2', teamCode: 'PAN', dorsal: 'x1' },
     ]);
     m('elgPlayerGameStat').findMany.mockImplementation(async ({ where }: { where: { gameCode: { in: string[] } } }) => {
       const lines = [
@@ -237,14 +255,54 @@ describe('GET /api/public/home', () => {
     const body = await json<{ leaders: { night: { date: string; score: unknown[]; points: unknown[]; rebounds: unknown[]; assists: unknown[] }; round: { number: number } & Record<'score' | 'points' | 'rebounds' | 'assists', { playerCode: string; value: number }[]> } }>(
       await call('GET', '/api/public/home'),
     );
-    const p1 = { playerCode: 'P1', surname: 'DORSEY', firstName: 'Tyler', teamTag: 'TVO', headshotUrl: 'https://media-cdn.cortextech.io/p1.png' };
-    const p2 = { playerCode: 'P2', surname: 'SLOUKAS', firstName: 'Kostas', teamTag: 'PAN', headshotUrl: null };
+    const p1 = { playerCode: 'P1', surname: 'DORSEY', firstName: 'Tyler', teamCode: 'OLY', teamTag: 'TVO', jerseyNumber: '22' };
+    const p2 = { playerCode: 'P2', surname: 'SLOUKAS', firstName: 'Kostas', teamCode: 'PAN', teamTag: 'PAN' };
     const list = (first: number, second: number) => [{ ...p1, value: first }, { ...p2, value: second }];
     expect(body.leaders.night).toEqual({ date: '2026-12-05', score: list(16.5, 4), points: list(10, 4), rebounds: list(5, 0), assists: list(3, 0) });
     // Round 15: P1 also lost game 149 on the road (15, no bonus): 16.5 + 15, and both games' points, rebounds and assists.
     const { round } = body.leaders;
     expect(round.number).toBe(15);
     expect([round.score, round.points, round.rebounds, round.assists].map((l) => l[0])).toEqual([31.5, 20, 10, 6].map((value) => ({ ...p1, value })));
+  });
+
+  it('counts the current Round from its first live numbers on, with its games of the night', async () => {
+    const tonight = { tipOffAt: new Date('2026-12-12T18:00:00Z'), date: new Date('2026-12-12T00:00:00Z'), confirmedDate: true, confirmedTime: true, played: false, statsSyncedAt: null, homeScore: null, awayScore: null };
+    m('turn').findMany.mockResolvedValue([
+      {
+        number: 1,
+        gameDate: new Date('2026-12-12T00:00:00Z'),
+        games: [
+          { outcome: 'PLAYED', game: { ...tonight, gameCode: 'E2026_151', home: team('OLY'), away: team('PAN') } },
+          { outcome: 'POSTPONED', game: { ...tonight, gameCode: 'E2026_152', home: team('RMB'), away: team('BAR') } },
+        ],
+      },
+    ]);
+    m('elgGame').findMany.mockResolvedValue([]);
+    m('elgPlayer').findMany.mockResolvedValue([{ code: 'P1', name: 'DORSEY, TYLER' }, { code: 'P2', name: 'SLOUKAS, KOSTAS' }]);
+    const line = (over: Record<string, unknown>) => ({
+      game_code: 'E2026_151', player_code: 'P1', is_home: true, time_played: 600, points: 12, total_rebounds: 3, assistances: 2, steals: 0, blocks_favour: 0, fouls_received: 0, turnovers: 0, blocks_against: 0,
+      fouls_commited: 0, field_goals_made_2: 6, field_goals_attempted_2: 6, field_goals_made_3: 0, field_goals_attempted_3: 0, free_throws_made: 0, free_throws_attempted: 0, ...over,
+    });
+    const asked: string[][] = [];
+    const raw = vi.spyOn(db as unknown as { $queryRaw: (sql: TemplateStringsArray, codes?: string[]) => Promise<unknown[]> }, '$queryRaw').mockImplementation(async (sql, codes) => {
+      if (codes) asked.push(codes);
+      if (sql.join('').includes('elg_live_stats')) return [line({}), line({ player_code: 'P2', is_home: false, points: 4, total_rebounds: 0, assistances: 0, field_goals_made_2: 2, field_goals_attempted_2: 2 }), line({ player_code: 'P3', time_played: 0 })];
+      return sql.join('').includes('elg_live_games') ? [{ game_code: 'E2026_151', home_score: 50, away_score: 40, overtimes: 0 }] : [];
+    });
+    try {
+      const { leaders, round } = await json<{ round: { turns: { games: { gameCode: string; live: boolean; homeScore: number | null; awayScore: number | null }[] }[] }; leaders: { night: { date: string; score: { playerCode: string; value: number }[] }; round: { number: number; score: { playerCode: string; value: number }[] } } }>(await call('GET', '/api/public/home'));
+      const top = (list: { playerCode: string; value: number }[]) => list.map((l) => [l.playerCode, l.value]);
+      // The games list: the score so far of the game that is on, none for the postponed one.
+      expect(round.turns[0]!.games.map((g) => [g.gameCode, g.live, g.homeScore, g.awayScore])).toEqual([['E2026_151', true, 50, 40], ['E2026_152', false, null, null]]);
+      // P1's side leads: PIR 17 and the bonus of 10%.
+      expect(leaders.round.number).toBe(16);
+      expect(top(leaders.round.score)).toEqual([['P1', 18.7], ['P2', 4]]);
+      expect(leaders.night.date).toBe('2026-12-12');
+      expect(top(leaders.night.score)).toEqual([['P1', 18.7], ['P2', 4]]);
+      expect(asked).toEqual([['E2026_151'], ['E2026_151']]);
+    } finally {
+      raw.mockRestore();
+    }
   });
 
   it('gives each category its own order', async () => {

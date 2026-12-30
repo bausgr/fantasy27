@@ -26,6 +26,8 @@ export interface TurnScores {
   final: boolean;
   /** By game player id (JSON keys are strings). */
   players: Record<string, PlayerTurnScore>;
+  /** The latest score of each game that has one, by game code (left out for a completed Turn). */
+  games?: Record<string, { home: number; away: number }>;
 }
 
 interface LiveLine {
@@ -50,6 +52,33 @@ interface LiveLine {
   free_throws_attempted: number;
 }
 
+interface LiveHead {
+  game_code: string;
+  home_score: number | null;
+  away_score: number | null;
+  overtimes: number;
+}
+
+/** The latest live snapshot of each of these games: its score and its players' lines (nothing for a game without one). */
+export async function latestSnapshots(codes: string[]): Promise<{ heads: LiveHead[]; lines: LiveLine[] }> {
+  const [heads, lines] = await Promise.all([
+    prisma.$queryRaw<LiveHead[]>`
+      SELECT DISTINCT ON (game_code) game_code, home_score, away_score, overtimes
+        FROM elg_live_games WHERE game_code = ANY(${codes}::text[])
+       ORDER BY game_code, fetched_at DESC`,
+    // Each game's latest snapshot only (a player missing from it has no line yet).
+    prisma.$queryRaw<LiveLine[]>`
+      WITH latest AS (
+        SELECT game_code, max(fetched_at) AS at FROM elg_live_stats WHERE game_code = ANY(${codes}::text[]) GROUP BY game_code
+      )
+      SELECT s.game_code, s.player_code, s.is_home, s.time_played, s.points, s.total_rebounds, s.assistances, s.steals,
+             s.blocks_favour, s.fouls_received, s.turnovers, s.blocks_against, s.fouls_commited, s.field_goals_made_2,
+             s.field_goals_attempted_2, s.field_goals_made_3, s.field_goals_attempted_3, s.free_throws_made, s.free_throws_attempted
+        FROM elg_live_stats s JOIN latest l ON l.game_code = s.game_code AND l.at = s.fetched_at`,
+  ]);
+  return { heads, lines };
+}
+
 async function finalScores(turnId: number): Promise<TurnScores> {
   const rows = await prisma.playerPerformance.findMany({ where: { turnId }, select: { playerId: true, baseScore: true, dnp: true, outcome: true } });
   const players: Record<string, PlayerTurnScore> = {};
@@ -72,22 +101,10 @@ async function liveScores(turnId: number, seasonCode: string): Promise<TurnScore
   // A player without minutes is DNP only once his game is final; from tip-off until then he has 0 so far.
   const finalGames = new Set(games.filter((g) => g.finalAt !== null).map((g) => g.gameCode));
   const codes = games.map((g) => g.gameCode);
-  const [heads, lines] = await Promise.all([
-    prisma.$queryRaw<{ game_code: string; home_score: number | null; away_score: number | null; overtimes: number }[]>`
-      SELECT DISTINCT ON (game_code) game_code, home_score, away_score, overtimes
-        FROM elg_live_games WHERE game_code = ANY(${codes}::text[])
-       ORDER BY game_code, fetched_at DESC`,
-    // Each game's latest snapshot only (a player missing from it has no line yet).
-    prisma.$queryRaw<LiveLine[]>`
-      WITH latest AS (
-        SELECT game_code, max(fetched_at) AS at FROM elg_live_stats WHERE game_code = ANY(${codes}::text[]) GROUP BY game_code
-      )
-      SELECT s.game_code, s.player_code, s.is_home, s.time_played, s.points, s.total_rebounds, s.assistances, s.steals,
-             s.blocks_favour, s.fouls_received, s.turnovers, s.blocks_against, s.fouls_commited, s.field_goals_made_2,
-             s.field_goals_attempted_2, s.field_goals_made_3, s.field_goals_attempted_3, s.free_throws_made, s.free_throws_attempted
-        FROM elg_live_stats s JOIN latest l ON l.game_code = s.game_code AND l.at = s.fetched_at`,
-  ]);
+  const { heads, lines } = await latestSnapshots(codes);
   const head = new Map(heads.map((h) => [h.game_code, h]));
+  const scores: NonNullable<TurnScores['games']> = {};
+  for (const h of heads) if (h.home_score !== null && h.away_score !== null) scores[h.game_code] = { home: h.home_score, away: h.away_score };
   // Tipped off: by its time, or by a live snapshot (the first one can come a few minutes after tip-off).
   const now = new Date();
   const started = games.filter((g) => head.has(g.gameCode) || (g.game.tipOffAt !== null && g.game.tipOffAt <= now));
@@ -139,7 +156,7 @@ async function liveScores(turnId: number, seasonCode: string): Promise<TurnScore
     const h = head.get(line.game_code);
     if (h) players[p.id] = { base: liveBase(line, h), dnp: false, outcome: 'PLAYED', playing: !finalGames.has(line.game_code) };
   }
-  return { turnId, final: false, players };
+  return { turnId, final: false, players, games: scores };
 }
 
 /** Two games of one Turn: the bases add up; DNP only when DNP in both; playing while either is on. */
@@ -147,7 +164,8 @@ function addGames(a: PlayerTurnScore, b: PlayerTurnScore): PlayerTurnScore {
   return { base: round1(a.base + b.base), dnp: a.dnp && b.dnp, outcome: 'PLAYED', playing: a.playing || b.playing };
 }
 
-function liveBase(line: LiveLine, h: { home_score: number | null; away_score: number | null }): number {
+/** The base score of a live line so far. */
+export function liveBase(line: LiveLine, h: { home_score: number | null; away_score: number | null }): number {
   const pir = pirFromStats({
     points: line.points,
     totalRebounds: line.total_rebounds,
