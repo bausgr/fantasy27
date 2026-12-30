@@ -163,6 +163,17 @@ describe('users guards', () => {
     expect(mocked('user').delete).not.toHaveBeenCalled();
   });
 
+  it('deletes a user after leaving their leagues, 404 for an unknown one', async () => {
+    db['leagueMember'] = model();
+    db['leagueMember'].findMany.mockResolvedValue([]);
+    Object.assign(db, { $transaction: vi.fn(async (fn: (tx: typeof db) => unknown) => fn(db)), $executeRaw: vi.fn(async () => 0) });
+    expect((await call('DELETE', '/api/users/2')).status).toBe(204);
+    expect(db['leagueMember'].findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 2, leftAt: null } }));
+    expect(mocked('user').delete).toHaveBeenCalledWith({ where: { id: 2 } });
+    mocked('user').delete.mockRejectedValue(knownError('P2025'));
+    expect((await call('DELETE', '/api/users/3')).status).toBe(404);
+  });
+
   it('keeps at least one active admin', async () => {
     mocked('user').findUnique.mockImplementation(async ({ where }: { where: { id: number } }) =>
       where.id === 1 ? ME : { id: 2, role: 'ADMIN', status: 'ACTIVE' },
@@ -439,6 +450,15 @@ describe('game settings', () => {
 });
 
 describe('rounds, turns and jobs', () => {
+  it('keeps a Round a league starts in', async () => {
+    db['league'] = model();
+    db['league'].count.mockResolvedValue(1);
+    const res = await call('DELETE', '/api/rounds/4');
+    expect(res.status).toBe(409);
+    expect((await errorBody(res)).error).toMatch(/league starts in this Round/);
+    expect(mocked('round').delete).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['POST', '/api/rounds/build', { season: 'E2026' }],
     ['PATCH', '/api/rounds/1', { name: 'Round 1' }],

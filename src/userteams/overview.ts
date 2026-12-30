@@ -6,6 +6,7 @@ import { LINEUP_SELECT, lineupFrom } from '../game/lineup.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { cached, shared } from '../lib/cache.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { teamLeagues } from '../leagues/standings.js';
 import { isAllowedImageUrl } from '../shared/images.js';
 import { teamTag, type LatestRound, type OverviewLeague, type TeamOverview } from '../shared/userteams.js';
 import { leagueInfo, leagueRank, leagueTotal, type LeagueKey } from './leagues.js';
@@ -125,9 +126,10 @@ async function mainLeagues(userId: number, team: UserteamRow): Promise<OverviewL
 }
 
 export async function loadOverview(userId: number, team: UserteamRow): Promise<TeamOverview> {
-  const [points, leagues, club] = await Promise.all([
+  const [points, leagues, personalLeagues, club] = await Promise.all([
     latestPoints(team),
     mainLeagues(userId, team),
+    teamLeagues(team.id),
     team.favouriteTeamCode ? prisma.elgTeam.findUnique({ where: { code: team.favouriteTeamCode }, select: { code: true, tvCode: true, crestUrl: true } }) : null,
   ]);
   return {
@@ -140,5 +142,6 @@ export async function loadOverview(userId: number, team: UserteamRow): Promise<T
     },
     ...points,
     leagues,
+    personalLeagues,
   };
 }

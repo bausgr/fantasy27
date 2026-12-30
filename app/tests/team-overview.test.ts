@@ -40,6 +40,7 @@ const overview = (over: Partial<TeamOverview> = {}): TeamOverview => ({
     { kind: 'country', code: 'GR', name: 'Greece', rank: 12534, total: 201455 },
     { kind: 'club', code: 'PAN', name: 'Panathinaikos', rank: 5202, total: 80120 },
   ],
+  personalLeagues: [],
   ...over,
 });
 const gameState = (status: GameStatus): GameState => ({

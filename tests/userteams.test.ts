@@ -191,9 +191,10 @@ const matches = (t: Team, where: Record<string, unknown>) =>
   });
 
 beforeEach(() => {
-  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgTeam', 'elgGame', 'elgPlayerGameStat', 'player', 'userteam', 'userteamRound', 'userteamSlot', 'userteamTurn', 'playerPerformance', 'contactMessage', 'elgPlayer', 'elgSeasonRoster', 'playerStatistic', 'elgLiveGame', 'elgLiveStat']) {
+  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgTeam', 'elgGame', 'elgPlayerGameStat', 'player', 'userteam', 'userteamRound', 'userteamSlot', 'userteamTurn', 'playerPerformance', 'contactMessage', 'elgPlayer', 'elgSeasonRoster', 'playerStatistic', 'elgLiveGame', 'elgLiveStat', 'league', 'leagueMember']) {
     db[name] = model();
   }
+  m('leagueMember').findMany.mockResolvedValue([]); // no private or public leagues: tests-db/leagues.test.ts
   m('elgGame').findMany.mockResolvedValue([]);
   clearMemoryCache();
   prices = new Map(GAME_PLAYERS.map(([id, , , price]) => [id, price]));
@@ -489,6 +490,7 @@ describe('GET /api/userteams/:id/overview', () => {
         { kind: 'country', code: 'GR', name: 'Greece', rank: 2, total: 3 },
         { kind: 'club', code: 'AAA', name: 'AAA Club', rank: 3, total: 3 },
       ],
+      personalLeagues: [],
     });
     expect(m('userteamRound').findMany.mock.calls[0]![0]).toMatchObject({ where: { userteamId: t.id, score: { not: null } }, orderBy: { round: { number: 'desc' } }, take: 2 });
   });

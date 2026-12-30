@@ -1,5 +1,6 @@
 // Userteam request schemas and response shapes, shared by the server and the player app. No server imports.
 import { z } from 'zod';
+import type { TeamLeague } from './leagues.js';
 import { SLOT_LAYOUT, type Draft, type Evaluation, type Role, type TeamStatus } from './team-rules.js';
 
 export const TEAM_NAME_MIN = 3;
@@ -382,6 +383,8 @@ export interface TeamOverview {
   seasonScore: number;
   /** Global, then the manager's country (left out when unknown), then the favourite club. */
   leagues: OverviewLeague[];
+  /** The private and public leagues the team is in (src/leagues/), oldest first. */
+  personalLeagues: TeamLeague[];
 }
 
 /** GET /api/userteams/:id/rounds/:number: the own team in one completed Round. */

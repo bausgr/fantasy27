@@ -94,6 +94,18 @@ describe('one failing claim in a tick', () => {
   });
 });
 
+describe('private and public leagues', () => {
+  it('get their members\' earlier points on the first tick of their first Round', async () => {
+    await game(24);
+    await c.query(`INSERT INTO leagues (season_code, name, name_key, visibility, owner_user_id, first_round_id, member_count, updated_at)
+                   SELECT 'E2026', 'Hoops', 'hoops', 'PUBLIC', u.id, r.id, 1, now() FROM users u, rounds r`);
+    await c.query(`INSERT INTO league_members (league_id, userteam_id, user_id) SELECT l.id, t.id, t.user_id FROM leagues l, userteams t`);
+    expect(await tick()).toMatchObject({ leagueMembers: 1, errors: [] });
+    expect(await one(c, 'SELECT points_before::float8 AS n FROM league_members')).toEqual({ n: 0 });
+    expect((await tick()).leagueMembers).toBeUndefined();
+  });
+});
+
 describe('a lock whose lineups fail', () => {
   it('stays closed, and the next tick stores them', async () => {
     const turn = await game(-0.01);

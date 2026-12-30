@@ -8,6 +8,7 @@ import { requireAuth } from '../auth/middleware.js';
 import { isSeasonTeam } from '../auth/season.js';
 import { revokeAllSessions, startSession } from '../auth/session.js';
 import { clearAuthCookies } from '../auth/tokens.js';
+import { leaveAllLeagues, lockUser } from '../leagues/members.js';
 import { runInBackground } from '../lib/background.js';
 import { sendEmail } from '../lib/email/index.js';
 import { AppError, Forbidden, Validation, parseOrThrow } from '../lib/errors.js';
@@ -124,7 +125,12 @@ accountRouter.delete('/', async (req, res) => {
     if (body.confirm !== 'DELETE') throw new Validation({ confirm: ['Type DELETE in capitals.'] });
   }
   // Refresh and email tokens and linked providers cascade; news and jobs keep their rows (author set null).
-  await prisma.user.delete({ where: { id: user.id } });
+  // Their leagues go on with a new owner (src/leagues/members.ts).
+  await prisma.$transaction(async (tx) => {
+    await lockUser(tx, user.id);
+    await leaveAllLeagues(tx, { userId: user.id });
+    await tx.user.delete({ where: { id: user.id } });
+  });
   clearAuthCookies(res);
   clearGoogleConfirmed(res);
   res.status(204).end();

@@ -10,7 +10,8 @@
 // starting point and must survive any number of resets (Chris, 2026-12-14; a test guards this). Teams (`teams`):
 // 'keep' = they stay (players, credits left, captain) with their scores zeroed and joined from Round 1; 'empty' = they
 // stay but lose every player, captain and save, with the game budget as budget and bank (never saved again, so a new
-// team's unlimited trades in Round 1; the season simulation, Chris 2026-12-18); 'delete' = removed. Lock times are not touched:
+// team's unlimited trades in Round 1; the season simulation, Chris 2026-12-18); 'delete' = removed, with the season's
+// private and public leagues (otherwise those stay and start at Round 1). Lock times are not touched:
 // Round 1's is in the past, so the engine locks it at the next tick. EuroLeague data (elg_*) stays, except the
 // live snapshots.
 import type { PrismaClient } from '../generated/prisma/client.js';
@@ -75,6 +76,7 @@ export async function resetSeason(db: Db, options: { teams: TeamsMode }): Promis
       // Teams: deleted (slots, Rounds and Turns cascade), emptied, or kept from Round 1 with no score.
       let teamsDeleted = 0;
       if (options.teams === 'delete') {
+        await tx.$executeRaw`DELETE FROM leagues WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season}`;
         teamsDeleted = await tx.$executeRaw`DELETE FROM userteams WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season}`;
       } else if (options.teams === 'empty') {
         await tx.$executeRaw`
@@ -90,6 +92,12 @@ export async function resetSeason(db: Db, options: { teams: TeamsMode }): Promis
           UPDATE userteams SET season_score = 0, global_rank = NULL,
                  joined_round_id = CASE WHEN first_saved_at IS NULL THEN NULL ELSE ${first.id}::int END
            WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season}`;
+      }
+      if (options.teams !== 'delete') {
+        await tx.$executeRaw`UPDATE leagues SET first_round_id = ${first.id}::int, updated_at = now() WHERE competition = ${DEFAULT_COMPETITION} AND season_code = ${season}`;
+        await tx.$executeRaw`
+          UPDATE league_members m SET points_before = 0 FROM leagues l
+           WHERE l.id = m.league_id AND l.competition = ${DEFAULT_COMPETITION} AND l.season_code = ${season}`;
       }
       const teamsKept = await tx.userteam.count({ where: { ...ACTIVE_TEAM, competition: DEFAULT_COMPETITION, seasonCode: season } });
 

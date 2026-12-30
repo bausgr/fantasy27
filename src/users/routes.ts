@@ -6,6 +6,7 @@ import { prisma } from '../db.js';
 import { requireAdmin, requireAuth } from '../auth/middleware.js';
 import { startSession } from '../auth/session.js';
 import { passwordField } from '../shared/accounts.js';
+import { leaveAllLeagues, lockUser } from '../leagues/members.js';
 import { idParam, isNotFound, isUniqueError, listQuery, pageInfo } from '../lib/http.js';
 
 export const usersRouter = Router();
@@ -187,7 +188,11 @@ usersRouter.delete('/:id', async (req, res) => {
     return;
   }
   try {
-    await prisma.user.delete({ where: { id: id.data } });
+    await prisma.$transaction(async (tx) => {
+      await lockUser(tx, id.data);
+      await leaveAllLeagues(tx, { userId: id.data });
+      await tx.user.delete({ where: { id: id.data } });
+    });
     res.status(204).end();
   } catch (err) {
     if (isNotFound(err)) {
