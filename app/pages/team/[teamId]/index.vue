@@ -75,8 +75,8 @@ const onDeleted = () => navigateTo('/', { replace: true });
             <template v-for="league in leagues" :key="league.kind">
               <li><LeagueRow :league="league" :club-tag="overview.team.favouriteTeamTag" :crest-url="overview.team.crestUrl" /></li>
               <li v-if="league.kind === 'global' && !hasCountry">
-                <NuxtLink to="/account" class="slab rounded-md border-dashed hover:border-(--orange) flex items-center gap-3 px-4 py-2.5 min-h-16">
-                  <span class="w-9 h-9 shrink-0 grid place-items-center bg-(--panel-2) display font-bold" aria-hidden="true">+</span>
+                <NuxtLink to="/account" class="team-box bg-(--panel) rounded-md flex items-center gap-3 px-4 py-2.5 min-h-16">
+                  <span class="w-9 h-9 shrink-0 grid place-items-center bg-(--panel-2) text-white display font-bold" aria-hidden="true">+</span>
                   <span class="min-w-0">
                     <span class="block display font-bold text-xl leading-tight">Add your country</span>
                     <span class="block text-sm text-(--muted)">Set it in My account to see your country's league.</span>
@@ -85,14 +85,14 @@ const onDeleted = () => navigateTo('/', { replace: true });
               </li>
             </template>
           </ul>
-          <div class="slab rounded-md px-4 py-4 mt-2">
+          <div class="bg-(--panel) rounded-md px-4 py-4 mt-2">
             <h3 class="display font-bold text-xl text-(--muted)">Trophy Cup</h3>
             <p class="text-sm text-(--muted) mt-0.5">Groups, then knockout games against other teams: coming later.</p>
           </div>
         </section>
         <section aria-labelledby="personal-leagues" class="min-w-0">
           <h2 id="personal-leagues" class="display font-bold text-2xl uppercase tracking-wide mb-3">Personal leagues</h2>
-          <div class="slab rounded-md px-4 py-4">
+          <div class="bg-(--panel) rounded-md px-4 py-4">
             <h3 class="display font-bold text-xl text-(--muted)">Play against your friends</h3>
             <p class="text-sm text-(--muted) mt-0.5">Create a league, join one with a code or join a public league: coming later.</p>
           </div>

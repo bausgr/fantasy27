@@ -11,14 +11,14 @@ const to = computed(() => (props.league.kind === 'global' ? '/rankings' : `/rank
 </script>
 
 <template>
-  <NuxtLink :to="to" class="slab rounded-md hover:border-(--orange) flex items-center gap-3 px-4 py-2.5 min-h-16 group">
+  <NuxtLink :to="to" class="team-box bg-(--panel) rounded-md flex items-center gap-3 px-4 py-2.5 min-h-16">
     <TeamCrest v-if="league.kind === 'club'" :code="clubTag ?? ''" :url="crestUrl" />
     <!-- The flag; the two letters where it can't load. -->
     <TeamCrest v-else-if="league.kind === 'country'" size="w-9 h-9 p-1.5" :code="league.code ?? ''" :url="league.code ? `/flags/${league.code.toLowerCase()}.svg` : null" />
-    <span v-else class="w-9 h-9 shrink-0 grid place-items-center bg-(--panel-2) display font-bold" aria-hidden="true">
+    <span v-else class="w-9 h-9 shrink-0 grid place-items-center bg-(--panel-2) text-white display font-bold" aria-hidden="true">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /></svg>
     </span>
-    <span class="display font-bold text-xl leading-tight min-w-0 flex-1 group-hover:text-(--orange)">{{ league.name }}</span>
+    <span class="display font-bold text-xl leading-tight min-w-0 flex-1">{{ league.name }}</span>
     <span class="text-right shrink-0">
       <span class="block num text-2xl leading-tight">
         <span class="sr-only">Your rank: </span>

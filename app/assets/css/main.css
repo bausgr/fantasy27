@@ -55,12 +55,12 @@ body {
   padding-right: 18px;
 }
 .slab { background: var(--panel); border: 1px solid var(--line); }
-/* Home's team boxes: dark on light while pointed at or focused. The variables carry the colours to everything inside;
+/* Home's team boxes and the team overview's leagues: dark on light while pointed at or focused. The variables carry the colours to everything inside;
    the darker blue keeps its contrast on the light box, the focus ring stays bright on the court. Touch screens have no hover. */
-.team-box { transition: background-color 150ms ease-out, border-color 150ms ease-out; }
-.team-box:focus-visible { --text: var(--ink); --muted: var(--muted-on-light); --orange: #006787; --good: #1b6b33; --bad: #b3261e; background: #e3e8eb; border-color: #e3e8eb; color: var(--ink); outline-color: #4cc9f0; }
+.team-box { transition: background-color 150ms ease-out; }
+.team-box:focus-visible { --text: var(--ink); --muted: var(--muted-on-light); --orange: #006787; --good: #1b6b33; --bad: #b3261e; background: #e3e8eb; color: var(--ink); outline-color: #4cc9f0; }
 @media (hover: hover) {
-  .team-box:hover { --text: var(--ink); --muted: var(--muted-on-light); --orange: #006787; --good: #1b6b33; --bad: #b3261e; background: #e3e8eb; border-color: #e3e8eb; color: var(--ink); }
+  .team-box:hover { --text: var(--ink); --muted: var(--muted-on-light); --orange: #006787; --good: #1b6b33; --bad: #b3261e; background: #e3e8eb; color: var(--ink); }
 }
 
 /* Parquet court. */

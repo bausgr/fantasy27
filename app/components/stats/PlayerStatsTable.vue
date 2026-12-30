@@ -6,7 +6,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'v
 import type { StatsPlayer } from '@shared/stats';
 import ColumnTip from '~/components/stats/ColumnTip.vue';
 import FormSparkline from '~/components/stats/FormSparkline.vue';
-import PlayerPhoto from '~/components/team/PlayerPhoto.vue';
 import { useMediaQuery } from '~/composables/useMediaQuery';
 import { displayName, minutesText } from '~/utils/team';
 import {
@@ -48,9 +47,9 @@ interface Col {
   title: string;
 }
 const PLAYER_COLS: Col[] = [
-  { key: 'fpt', label: 'FPT', title: 'Fantasy points' },
   { key: 'pos', label: 'POS', title: 'Position' },
   { key: 'club', label: 'TM', title: 'Team' },
+  { key: 'fpt', label: 'FPT', title: 'Fantasy points' },
   { key: 'price', label: 'CR', title: 'Quotation' },
   { key: 'plus', label: 'PLUS', title: 'Credits gained' },
   { key: 'vpc', label: 'FPT/CR', title: 'Fantasy points per credit' },
@@ -306,8 +305,7 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
             <tr v-for="(r, i) in shown" :key="r.player.id" class="border-t border-(--line) hover:bg-(--panel-2)/60">
               <td class="hidden md:table-cell px-3 py-1.5 text-(--muted) tabular-nums">{{ offset + i + 1 }}</td>
               <th scope="row" class="px-2 py-1.5 whitespace-nowrap font-normal sticky left-0 bg-(--panel) z-10">
-                <button type="button" class="flex items-center gap-2 text-left cursor-pointer hover:text-(--orange) min-h-9" @click="emit('open', r.player)">
-                  <PlayerPhoto :url="r.player.headshotUrl" :label="r.player.position" size="xs" />
+                <button type="button" class="flex items-center text-left cursor-pointer hover:text-(--orange) min-h-9" @click="emit('open', r.player)">
                   <span class="font-semibold">{{ short(r.player) }}</span>
                 </button>
               </th>

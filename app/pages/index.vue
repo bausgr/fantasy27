@@ -130,7 +130,7 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
                 v-for="t in userteams.teams"
                 :key="t.id"
                 :to="teamPath(t)"
-                class="slab rounded-md team-box min-h-17 overflow-hidden flex items-stretch"
+                class="bg-(--panel) rounded-md team-box min-h-17 overflow-hidden flex items-stretch"
               >
                 <!-- The jersey of the team's favourite club. -->
                 <span class="w-16 shrink-0 grid place-items-center bg-black/30">
@@ -141,12 +141,12 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
                   <span v-if="!t.saved" class="block text-sm text-(--muted)">Pick your players</span>
                 </span>
               </NuxtLink>
-              <CreateTeamLink v-if="userteams.list ? userteams.canCreate : userteams.error" class="slab rounded-md !bg-(--text) text-(--ink) border-dashed hover:!border-(--orange) px-5 py-2.5 flex flex-col gap-1">
+              <CreateTeamLink v-if="userteams.list ? userteams.canCreate : userteams.error" class="rounded-md bg-(--text) hover:bg-white text-(--ink) px-5 py-2.5 flex flex-col gap-1">
                 <span class="display font-bold text-2xl uppercase">+ Create team</span>
                 <span v-if="userteams.list" class="text-sm text-(--muted-on-light)">{{ userteams.teams.length }} of {{ userteams.maxTeams }} teams used.</span>
               </CreateTeamLink>
             </div>
-            <div v-else-if="session.checked" class="slab rounded-md bg-(--ink)/85 px-5 py-5">
+            <div v-else-if="session.checked" class="rounded-md bg-(--panel) px-5 py-5">
               <p class="display font-bold text-2xl uppercase">Play Classic fantasy</p>
               <p class="text-sm text-(--muted) mt-1">Build up to 2 teams of EuroLeague players and compete in the Global League.</p>
               <div class="mt-4 flex flex-wrap gap-3">
@@ -158,7 +158,7 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
         </section>
         <section aria-labelledby="draft-h" class="grid gap-3 content-start min-w-0">
           <h2 id="draft-h" class="display font-bold text-base uppercase tracking-wide min-h-8 flex items-center">Draft leagues</h2>
-          <div class="slab rounded-md bg-(--ink)/85 min-h-17 px-4 py-2 flex items-center gap-3 text-(--muted)">
+          <div class="rounded-md bg-(--panel) min-h-17 px-4 py-2 flex items-center gap-3 text-(--muted)">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" class="shrink-0" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
             <span>
               <span class="block display font-bold text-xl">Create/Join</span>
