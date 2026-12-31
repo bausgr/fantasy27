@@ -68,7 +68,7 @@ test('team builder: player card dialog by keyboard @desktop-only', async ({ page
 
   await page.getByRole('link', { name: 'Manage team' }).click();
   await expect(page).toHaveURL(/\/roster$/);
-  const open = page.getByRole('button', { name: /^Open .+ player card$/ }).first();
+  const open = page.getByRole('button', { name: /^Open .+ player card, / }).first();
   await expect(open).toBeVisible();
   await open.focus();
   await page.keyboard.press('Enter');

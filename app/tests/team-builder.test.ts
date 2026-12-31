@@ -386,7 +386,7 @@ describe('team builder', () => {
       const { drafts } = show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [G[3]!.id] }));
       const guard = await courtToken(G[3]!.id);
       expect(order()).toEqual([4, 7, 8, 10]);
-      await user.click(within(guard).getByRole('button', { name: /player card$/ }));
+      await user.click(within(guard).getByRole('button', { name: /player card, / }));
       await user.click(await screen.findByRole('button', { name: 'Substitute' }));
       await user.click(screen.getByRole('button', { name: `Bench C: swap with Player${C[1]!.id}` }));
       expect(order()).toEqual([10, 7, 8, 4]);
@@ -728,11 +728,11 @@ describe('team builder', () => {
     expect((await screen.findByRole('button', { name: `Buy Player${G[5]!.id} for 8.0 credits` })).hasAttribute('disabled')).toBe(true);
     expect(screen.getAllByRole('button', { name: /^Sell / }).every((b) => b.hasAttribute('disabled'))).toBe(true);
     // A starter who has played can make room for a player who hasn't.
-    const playedCard = screen.getAllByRole('button', { name: `Open Test Player${played} player card` })[0]!;
+    const playedCard = screen.getAllByRole('button', { name: new RegExp(`^Open Test Player${played} player card`) })[0]!;
     expect(playedCard.closest('[data-slot]')!.classList.contains('token-grab')).toBe(true);
 
     // The card's Move to lists only the allowed places: other guards, the 6th man; never a forward's place.
-    await user.click(screen.getAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` })[0]!);
+    await user.click(screen.getAllByRole('button', { name: new RegExp(`^Open Test Player${G[0]!.id} player card`) })[0]!);
     await user.click(await screen.findByRole('button', { name: 'Substitute' }));
     expect(await screen.findByRole('heading', { name: 'Move to' })).toBeTruthy();
     const moves = screen.getAllByRole('button', { name: /swap with/ }).map((b) => b.textContent);
@@ -890,7 +890,7 @@ describe('team builder, Phase 6', () => {
     show(savedState({ status: 'SUBS_OPEN', playedPlayerIds: [out] }), { ...scored, current: { ...scored.current!, live: false, slots } });
     await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('46.0'));
 
-    await user.click(screen.getAllByRole('button', { name: `Open Test Player${out} player card` })[0]!);
+    await user.click(screen.getAllByRole('button', { name: new RegExp(`^Open Test Player${out} player card`) })[0]!);
     await user.click(await screen.findByRole('button', { name: 'Substitute' }));
     await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
     await waitFor(() => expect(screen.getByTestId('round-score').textContent).toBe('41.5'));
@@ -942,7 +942,7 @@ describe('team builder, Phase 6', () => {
     const user = userEvent.setup();
     show(savedState({ status: 'SUBS_OPEN', draftsKept: false }));
     expect(await screen.findByText('Unsaved changes are lost if you leave this page.')).toBeTruthy();
-    await user.click((await screen.findAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: new RegExp(`^Open Test Player${G[0]!.id} player card`) }))[0]!);
     await user.click(await screen.findByRole('button', { name: 'Substitute' }));
     await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
     expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
@@ -959,7 +959,7 @@ describe('team builder, Phase 6', () => {
   describe('the warning in the last 5 minutes before the lock', () => {
     const lockIn = (ms: number) => ({ turn: { number: 2, lockAt: new Date(Date.now() + ms).toISOString() } });
     async function swapGuards(user: ReturnType<typeof userEvent.setup>) {
-      await user.click((await screen.findAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` }))[0]!);
+      await user.click((await screen.findAllByRole('button', { name: new RegExp(`^Open Test Player${G[0]!.id} player card`) }))[0]!);
       await user.click(await screen.findByRole('button', { name: 'Substitute' }));
       await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));
       expect(screen.getAllByText('Unsaved changes').length).toBeGreaterThan(0);
@@ -998,7 +998,7 @@ describe('team builder, Phase 6', () => {
   it('says so when a Save elsewhere replaces unsaved changes in the same window', async () => {
     const user = userEvent.setup();
     show(savedState({ status: 'SUBS_OPEN' }));
-    await user.click((await screen.findAllByRole('button', { name: `Open Test Player${G[0]!.id} player card` }))[0]!);
+    await user.click((await screen.findAllByRole('button', { name: new RegExp(`^Open Test Player${G[0]!.id} player card`) }))[0]!);
     server.use(http.put(url('/api/userteams/7/draft'), () => HttpResponse.json({ error: 'Your team was changed elsewhere. Reload it.' }, { status: 409 })));
     await user.click(await screen.findByRole('button', { name: 'Substitute' }));
     await user.click(await screen.findByRole('button', { name: `Bench G: swap with Player${G[3]!.id}` }));

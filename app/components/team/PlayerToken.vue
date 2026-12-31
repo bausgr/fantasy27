@@ -37,6 +37,9 @@ defineProps<{
 }>();
 /** Shows the injury badge: never for a head coach, nor for a player who left (his box says Inactive). */
 const isHurt = (player: TeamPlayerView, position: Position) => player.active && position !== 'HC' && player.availabilityStatus !== 'READY';
+/** The jersey button's name: it ends with what the jersey shows (club and number; a coach's shirt has no number), for voice control. */
+const cardLabel = (player: TeamPlayerView, position: Position) =>
+  `Open ${fullName(player)} player card, ${player.teamTag}${position !== 'HC' && player.jerseyNumber ? ` ${player.jerseyNumber}` : ''}`;
 const hasPoints = (score: { points: number | null; dnp: boolean } | undefined) => !!score && (score.dnp || score.points !== null);
 const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPlayerView]; find: [position: Position] }>();
 </script>
@@ -60,7 +63,7 @@ const emit = defineEmits<{ open: [player: TeamPlayerView]; sell: [player: TeamPl
       <button
         type="button"
         class="block rounded-t-lg cursor-pointer"
-        :aria-label="`Open ${fullName(player)} player card`"
+        :aria-label="cardLabel(player, place.position)"
         @click="emit('open', player)"
       >
         <ClubJersey :team-code="player.teamCode" :tag="player.teamTag" :number="player.jerseyNumber" :coach="place.position === 'HC'" :size="compact ? 'court' : 'lg'" class="drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]" />

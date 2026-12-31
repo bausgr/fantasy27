@@ -255,7 +255,7 @@ describe('another team, read-only', () => {
     slots: [
       { slot: 1, position: 'G', role: 'STARTER', player: p(1, 'G', 'WALKUP', { hot: true }), base: 15, points: 30, dnp: false, playing: true, earlier: null, roundPoints: 30, roundDnp: false },
       { slot: 5, position: 'F', role: 'STARTER', player: p(5, 'F', 'VEZENKOV'), base: null, points: 0, dnp: true, earlier: null, roundPoints: 0, roundDnp: true },
-      { slot: 9, position: 'C', role: 'STARTER', player: p(9, 'C', 'MILUTINOV', { teamCode: 'PAN', teamTag: 'PAO' }), base: null, points: null, dnp: false, earlier: null, roundPoints: null, roundDnp: false },
+      { slot: 9, position: 'C', role: 'STARTER', player: p(9, 'C', 'MILUTINOV', { teamCode: 'PAN', teamTag: 'PAO', jerseyNumber: '33' }), base: null, points: null, dnp: false, earlier: null, roundPoints: null, roundDnp: false },
       { slot: 3, position: 'G', role: 'SIXTH', player: p(3, 'G', 'DORSEY'), base: 8, points: 8, dnp: false, earlier: null, roundPoints: 8, roundDnp: false },
       { slot: 4, position: 'G', role: 'BENCH', player: p(4, 'G', 'LARENTZAKIS'), base: 4, points: 2, dnp: false, earlier: null, roundPoints: 2, roundDnp: false },
       { slot: 11, position: 'HC', role: 'COACH', player: p(11, 'HC', 'BARTZOKAS'), base: 10, points: 10, dnp: false, earlier: null, roundPoints: 10, roundDnp: false },
@@ -287,10 +287,10 @@ describe('another team, read-only', () => {
     const points = screen.getAllByTestId('token-points').map((t) => t.textContent?.replace(/\s+/g, ' ').trim());
     // Points sit in the name plate; a player who hasn't played yet shows his Turn and opponent instead (here his club has no game).
     expect(points).toEqual(['Round points: 30FPT', 'Round points: 0FPT', 'Round points: 8FPT', 'Round points: 10FPT', 'Round points: 2FPT']);
-    const milutinov = screen.getByRole('button', { name: 'Open Test Milutinov player card' }).closest('[data-slot]')!;
+    const milutinov = screen.getByRole('button', { name: 'Open Test Milutinov player card, PAO 33' }).closest('[data-slot]')!;
     expect(milutinov.textContent).toContain('No game');
     expect(milutinov.textContent).not.toContain('10.0');
-    expect(screen.getByRole('button', { name: 'Open Test Walkup player card' }).closest('[data-slot]')!.textContent).toContain('Test Walkup is on fire right now!');
+    expect(screen.getByRole('button', { name: 'Open Test Walkup player card, OLY' }).closest('[data-slot]')!.textContent).toContain('Test Walkup is on fire right now!');
     expect(screen.getByLabelText('Captain')).toBeTruthy();
     // Only the player whose game is on has the dot.
     expect(screen.getAllByTestId('playing-now').map((d) => d.closest('[data-slot]')!.getAttribute('data-slot'))).toEqual(['1']);
