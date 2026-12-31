@@ -1,0 +1,5 @@
+# Private files that new worktrees get a copy of (gitignore syntax)
+/CLAUDE.md
+/.claude/rules/
+/docs/architecture.md
+/docs/background-tasks.md
