@@ -130,7 +130,7 @@ interface TableRow {
   crest_url: string | null;
 }
 
-/** One page of the ranking, by total or by one Round. A search filters after the ranking: the rank is the place in the league. */
+/** One page of the ranking, by total or by one Round. A search (team or owner as shown, see `ownerName`) filters after the ranking: the rank is the place in the league. */
 async function table(leagueId: number, roundId: number | null, search: string | undefined, page: number): Promise<{ items: LeagueStanding[]; total: number }> {
   const ranked =
     roundId === null
@@ -149,7 +149,7 @@ async function table(leagueId: number, roundId: number | null, search: string | 
       SELECT r.member_id, r.team_id, r.rank, r.points, (count(*) OVER ())::int AS total
         FROM ranked r
         ${like === null ? Prisma.empty : Prisma.sql`JOIN userteams t ON t.id = r.team_id JOIN users o ON o.id = t.user_id
-       WHERE t.name ILIKE ${like} OR concat_ws(' ', o.first_name, o.last_name) ILIKE ${like}`}
+       WHERE t.name ILIKE ${like} OR coalesce(nullif(btrim(concat_ws(' ', o.first_name, o.last_name)), ''), o.name) ILIKE ${like}`}
        ORDER BY r.rank LIMIT ${LEAGUES_PAGE_SIZE}::int OFFSET ${(page - 1) * LEAGUES_PAGE_SIZE}::int)
     SELECT f.*, t.name, o.first_name, o.last_name, o.name AS user_name, e.code, e.tv_code, e.crest_url
       FROM found f JOIN userteams t ON t.id = f.team_id JOIN users o ON o.id = t.user_id

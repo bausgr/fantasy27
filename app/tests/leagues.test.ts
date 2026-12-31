@@ -142,6 +142,33 @@ describe('public leagues', () => {
     expect(asked.at(-1)!.get('hideFull')).toBe('true');
     expect(await screen.findByText(/No league matches/)).toBeTruthy();
   });
+
+  it('keeps the focus on the page buttons at the first and the last page, where they do nothing', async () => {
+    const asked: string[] = [];
+    server.use(
+      http.get(url('/api/public/leagues'), ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get('page') ?? 1);
+        asked.push(String(page));
+        return HttpResponse.json({ ...LIST, total: 60, page, pages: 2 });
+      }),
+    );
+    render(LeaguesPage);
+    const user = userEvent.setup();
+    const next = await screen.findByRole('button', { name: 'Next leagues' });
+    const previous = screen.getByRole('button', { name: 'Previous leagues' });
+    expect([next, previous].map((b) => b.getAttribute('aria-disabled'))).toEqual(['false', 'true']);
+    await user.click(previous); // nothing before the first page
+
+    next.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(next.getAttribute('aria-disabled')).toBe('true'));
+    expect(document.activeElement).toBe(next);
+    await user.keyboard('{Enter}'); // nothing after the last page
+    expect(asked).toEqual(['1', '2']);
+
+    await user.click(screen.getByRole('button', { name: 'First leagues' }));
+    await waitFor(() => expect(asked).toEqual(['1', '2', '1']));
+  });
 });
 
 describe('create a league', () => {

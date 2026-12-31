@@ -14,12 +14,16 @@ let c: Client;
 let w: World;
 let prisma: typeof import('../src/db.js').prisma;
 let refreshPopularity: typeof import('../src/game/popularity.js').refreshPopularity;
+let DELETE_LOCK_KEY: number;
+let TICK_LOCK_KEY: number;
 
 beforeAll(async () => {
   c = connect(url);
   await c.connect();
   ({ prisma } = await import('../src/db.js'));
   ({ refreshPopularity } = await import('../src/game/popularity.js'));
+  ({ DELETE_LOCK_KEY } = await import('../src/userteams/save.js'));
+  ({ TICK_LOCK_KEY } = await import('../src/engine/tick.js'));
 });
 afterAll(async () => {
   await prisma.$disconnect();
@@ -87,6 +91,18 @@ describe('refreshPopularity', () => {
     }
     expect(await pct(star)).toBe(0);
     expect(await refreshPopularity(prisma)).not.toBeNull(); // still due
+  });
+
+  it('runs while a team is being deleted or the tick makes its claims: their locks are not its own', async () => {
+    const { star } = await teams();
+    await c.query('BEGIN');
+    try {
+      for (const key of [DELETE_LOCK_KEY, TICK_LOCK_KEY]) await c.query('SELECT pg_advisory_xact_lock($1::bigint)', [key]);
+      expect(await refreshPopularity(prisma, { force: true })).not.toBeNull();
+    } finally {
+      await c.query('ROLLBACK');
+    }
+    expect(await pct(star)).toBe(33);
   });
 
   it('answers 0% while no team is saved', async () => {

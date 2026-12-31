@@ -445,6 +445,19 @@ describe('standings', () => {
     expect((await view(id, null, { search: 'nobody at all' })).total).toBe(0);
   });
 
+  it('finds an owner by the name it shows: the display name only without a first and last name', async () => {
+    const [owner, plain, blank, full] = (await teams(4)) as [Team, Team, Team, Team];
+    const { id } = await create(owner);
+    for (const t of [plain, blank, full]) await join(t, id);
+    await c.query(`UPDATE users SET name = 'Hoopmaster', first_name = NULL, last_name = NULL WHERE id = $1`, [plain.user]);
+    await c.query(`UPDATE users SET name = 'Hoopmaster', first_name = '', last_name = '' WHERE id = $1`, [blank.user]);
+    await c.query(`UPDATE users SET name = 'Hoopmaster', first_name = 'Nikos', last_name = 'Galis' WHERE id = $1`, [full.user]);
+    const found = await view(id, null, { search: 'hoopm' });
+    expect(found.items.map((x) => x.teamId).sort((x, y) => x - y)).toEqual([plain.id, blank.id]);
+    expect(found.items.every((x) => x.ownerName === 'Hoopmaster')).toBe(true);
+    expect((await view(id, null, { search: 'nikos galis' })).items.map((x) => x.teamId)).toEqual([full.id]);
+  });
+
   it('shows a private or hidden league to its members only, and the code to its owner only', async () => {
     const [owner, a, b] = await teams(3) as [Team, Team, Team];
     const closed = await create(owner, { visibility: 'PRIVATE' });

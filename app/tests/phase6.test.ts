@@ -216,6 +216,16 @@ describe('rankings', () => {
     await user.click(await screen.findByRole('button', { name: 'Next 50 teams' }));
     await waitFor(() => expect(pages.at(-1)).toBe('2'));
     expect(await screen.findByText('51–100 of 128,431')).toBeTruthy();
+
+    // At the last page the button keeps the focus and does nothing more.
+    const last = screen.getByRole('button', { name: 'Last teams' });
+    last.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(last.getAttribute('aria-disabled')).toBe('true'));
+    expect(document.activeElement).toBe(last);
+    const asked = pages.length;
+    await user.click(screen.getByRole('button', { name: 'Next 50 teams' }));
+    expect(pages).toHaveLength(asked);
   });
 });
 

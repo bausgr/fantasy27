@@ -64,7 +64,7 @@ const row = (t: TeamRow, rank: number | null, score: number | null): RankingRow 
   score,
 });
 
-/** Team name or the owner's name contains the search text. */
+/** Team name or the owner's name as shown (`ownerName`: the display name only without a first and last name) contains the search text. */
 const search = (q: string | undefined): Prisma.UserteamWhereInput =>
   q
     ? {
@@ -72,6 +72,7 @@ const search = (q: string | undefined): Prisma.UserteamWhereInput =>
           { name: { contains: q, mode: 'insensitive' } },
           { user: { firstName: { contains: q, mode: 'insensitive' } } },
           { user: { lastName: { contains: q, mode: 'insensitive' } } },
+          { user: { name: { contains: q, mode: 'insensitive' }, AND: [{ OR: [{ firstName: null }, { firstName: '' }] }, { OR: [{ lastName: null }, { lastName: '' }] }] } },
         ],
       }
     : {};

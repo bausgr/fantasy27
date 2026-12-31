@@ -25,7 +25,7 @@ export const LOCKED = 'The game is locked: no changes until this Turn\'s scores 
 export const DELETE_CLOSED = 'You can delete a team when trades are open.';
 
 /** Deletes wait for each other: each one moves the Global League ranks below it up by one (src/engine/tick.ts has key 1). */
-const DELETE_LOCK_KEY = 4_627_002;
+export const DELETE_LOCK_KEY = 4_627_002;
 
 /** 400 with the rule codes, so the page can show the sentence and mark the slot. */
 export class RuleError extends AppError {
