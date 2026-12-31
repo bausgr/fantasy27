@@ -5,7 +5,7 @@
   "description": "EuroLeague data sync, Vue admin panel and Nuxt player app for the Fantasy27 database.",
   "type": "module",
   "engines": {
-    "node": "22.x"
+    "node": "26.x"
   },
   "scripts": {
     "dev": "node scripts/run-both.mjs dev",
@@ -67,7 +67,7 @@
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.12",
     "@types/three": "0.188.0",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vue/test-utils": "^2.6.0",
