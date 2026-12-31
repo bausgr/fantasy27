@@ -107,6 +107,16 @@ body {
 @media (prefers-reduced-motion: no-preference) { .hero-scene { transition: opacity 700ms ease; } }
 .hero-pause { position: absolute; right: 10px; bottom: 2px; z-index: 1; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: rgba(16, 18, 20, 0.7); color: var(--text); }
 .hero-pause:hover { background: var(--panel-2); }
+/* Home's scrolling headlines (NewsLine.vue): two equal lists side by side, moved by one of them. */
+.news-line :focus-visible { outline-color: var(--ink); outline-offset: -4px; }
+.news-line-view { overflow: hidden; container-type: inline-size; }
+.news-line-track { flex: none; animation: news-line linear infinite; }
+.news-line-track > ul { min-width: 100cqw; }
+.news-line-track:hover, .news-line-track.is-paused { animation-play-state: paused; }
+/* Reached with the keyboard: it stands still at its start, and NewsLine.vue scrolls to the headline. Not on a mouse press: the link would jump away. */
+.news-line-track:has(:focus-visible) { animation: none; }
+@keyframes news-line { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .news-line-view { overflow-x: auto; } .news-line-track { animation: none; } }
 @media (min-width: 768px) { .hero-pause { bottom: 10px; } }
 
 /* The team overview's header: a brighter grey court (use with .court). */

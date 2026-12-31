@@ -56,6 +56,8 @@ afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   setActivePinia(createPinia());
   document.cookie = `csrf_token=${CSRF}; path=/`;
+  // Home's scrolling headlines.
+  server.use(http.get(url('/api/public/news'), () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 9, pages: 0 })));
 });
 afterEach(() => {
   cleanup(); // unmount before the shared game state is reset
@@ -348,7 +350,9 @@ describe('a page left open while a Turn is completed', () => {
   afterEach(() => vi.stubGlobal('useRoute', () => ({ params: { teamId: '42' }, query })));
 
   /** The next Round opens; the tab coming back makes the page read the game state at once. */
-  function complete() {
+  async function complete() {
+    // The page must know the old state first, or it can't tell that the game moved on.
+    await screen.findByTestId('check-banner');
     state = gameState({ round: { number: 17, name: 'Round 17', turnCount: 2 } });
     list = scored(80.2, 5);
     document.dispatchEvent(new Event('visibilitychange'));
@@ -370,7 +374,7 @@ describe('a page left open while a Turn is completed', () => {
     expect(await screen.findByText(/DORSEY/i)).toBeTruthy();
 
     leader = 'BROOKS';
-    complete();
+    await complete();
     expect(await screen.findByText(/BROOKS/i)).toBeTruthy();
   });
 
@@ -395,7 +399,7 @@ describe('a page left open while a Turn is completed', () => {
     expect(await screen.findByText('90.1')).toBeTruthy();
 
     score = 98.1;
-    complete();
+    await complete();
     expect(await screen.findByText('98.1')).toBeTruthy();
   });
 });

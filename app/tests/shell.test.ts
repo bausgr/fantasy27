@@ -133,7 +133,7 @@ describe('navigation', () => {
     expect(screen.getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
   });
 
-  it('lists the pages with Rankings after Standings, and no teams or Create team (they are on Home)', () => {
+  it('lists the pages in groups, and no teams or Create team (they are on Home)', () => {
     useUserteamsStore().list = {
       items: [{ id: 7, teamNumber: 1, name: 'Galis Fans', favouriteTeamCode: 'OLY', bank: 0.5, value: 104.5, saved: true, seasonScore: 0, globalRank: null, roundScore: null, roundRank: null, latestRound: null }],
       maxTeams: 2,
@@ -146,7 +146,7 @@ describe('navigation', () => {
     };
     render(MainNav, { props: { current: '/rankings' } });
 
-    expect(screen.getAllByRole('link').map((l) => l.textContent?.trim())).toEqual(['Home', 'Stats centre', 'Lineups', 'Injuries', 'News', 'Schedule', 'Standings', 'Rankings', 'Leagues', 'Rules', 'Prizes', 'Contact us']);
+    expect(screen.getAllByRole('link').map((l) => l.textContent?.trim())).toEqual(['Home', 'Rankings', 'Leagues', 'Prizes', 'Lineups', 'Injuries', 'Stats centre', 'Schedule', 'Standings', 'News', 'Rules', 'Contact us']);
     expect(screen.getByRole('link', { name: 'Rankings' }).getAttribute('aria-current')).toBe('page');
     expect(screen.queryByText('Classic fantasy')).toBeNull();
   });

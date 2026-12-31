@@ -1,11 +1,11 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/vue';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/vue';
 import { http, HttpResponse } from 'msw';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetGameState } from '~/composables/useGameState';
 import HomePage from '~/pages/index.vue';
 import { useSessionStore } from '~/stores/session';
-import type { GameState, HomeData, PublicGame } from '~/types/api';
+import type { GameState, HomeData, NewsCard, PublicGame } from '~/types/api';
 import { server, url } from './setup';
 
 const NOW = new Date('2026-12-15T15:00:00Z');
@@ -42,10 +42,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function show(state: GameState, user: { id: number; name: string; email: string; role: 'USER' } | null = null, home: HomeData = HOME) {
+function show(state: GameState, user: { id: number; name: string; email: string; role: 'USER' } | null = null, home: HomeData = HOME, news: NewsCard[] = []) {
   server.use(
     http.get(url('/api/public/game-state'), () => HttpResponse.json(state)),
     http.get(url('/api/public/home'), () => HttpResponse.json(home)),
+    http.get(url('/api/public/news'), () => HttpResponse.json({ items: news, total: news.length, page: 1, pageSize: 9, pages: 1 })),
   );
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -54,6 +55,28 @@ function show(state: GameState, user: { id: number; name: string; email: string;
   else session.$patch({ checked: true });
   return render(HomePage, { global: { plugins: [pinia] } });
 }
+
+describe('the scrolling headlines on Home', () => {
+  const news = ['One', 'Two'].map((title) => ({ slug: title.toLowerCase(), title, summary: '', imageUrl: null, publishedAt: NOW.toISOString() }));
+
+  it('links each headline once for the keyboard and screen readers, and can be paused', async () => {
+    show(gameState(), null, HOME, news);
+
+    const line = within(await screen.findByRole('region', { name: 'Headlines' }));
+    await line.findByRole('link', { name: 'One' });
+    expect(line.getAllByRole('link').map((l) => [l.textContent, l.getAttribute('href')])).toEqual([['News', '/news'], ['One', '/news/one'], ['Two', '/news/two']]);
+    // The copy that fills the gap: seen and clicked, but not read out or reached with Tab.
+    const copy = line.getAllByRole('link', { hidden: true }).slice(3);
+    expect(copy.map((l) => l.getAttribute('tabindex'))).toEqual(['-1', '-1']);
+    await fireEvent.click(line.getByRole('button', { name: 'Pause headlines' }));
+    expect(line.getByRole('button', { name: 'Play headlines' })).toBeTruthy();
+  });
+
+  it('is left out when there is no news', async () => {
+    show(gameState());
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Headlines' })).toBeNull());
+  });
+});
 
 describe('Leaders on Home', () => {
   it('lists the top players of each category, of the night or of the Round', async () => {
@@ -199,11 +222,11 @@ describe('home Round games', () => {
   const turn1 = { number: 1, gameDate: '2026-12-15', games: [game('E2026_1', 'OLY', 'PAN')] };
   const turn2 = { number: 2, gameDate: '2026-12-16', games: [game('E2026_2', 'BAR', 'PAR')] };
 
-  it('gives each Turn a column of its own on large screens, Turn 1 first, between Leaders and news in reading order', async () => {
+  it('gives each Turn a column of its own on large screens, Turn 1 first, after Leaders in reading order', async () => {
     show(gameState(), null, { ...HOME, round: { number: 17, name: 'Round 17', turns: [turn1, turn2] } });
 
     const games = await screen.findByRole('region', { name: 'Round 17 games' });
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Classic fantasy', 'Draft leagues', 'Leaders', 'Round 17 games', 'Latest news']);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(['Classic fantasy', 'Leaders', 'Round 17 games']);
     const [first, second] = within(games).getAllByRole('list');
     expect(within(first!).getByRole('listitem', { name: /^OLY full name against PAN full name/ })).toBeTruthy();
     expect(within(second!).getByRole('listitem', { name: /^BAR full name against PAR full name/ })).toBeTruthy();
