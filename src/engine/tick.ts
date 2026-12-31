@@ -4,7 +4,8 @@
 //   2. games on (Live games or Check results), live switch on, poll interval gone → claim a live poll by moving
 //      last_live_poll_at forward;
 //   3. a Round's first lock less than 24 h away → claim the next batch of Round reminders;
-//   4. injury scraper on, an open status (Trades open or Substitutions open) and its interval gone → claim a run.
+//   4. injury scraper on, an open status (Trades open or Substitutions open) and its interval gone → claim a run;
+//   4b. EuroLeague news on and its interval gone, in any status → claim a run.
 // After the lock (may take minutes, holds no transaction open):
 //   0. a closed Turn without all its lineups (closed just now, or a server stopped while storing them) → store them in
 //      portions and score the Round's earlier Turns again (about a minute at 150,000 teams, too long for the claims);
@@ -12,6 +13,7 @@
 //      without the lock);
 //   6. the claimed reminder emails, within a time budget;
 //   7. the claimed injury run;
+//   7b. the claimed news run: only started here, as a job, so a slow news site never holds up the next tick;
 //   8. members of private and public leagues without points_before, once the league's first Round is the current one
 //      (one UPDATE that usually finds nothing, src/leagues/rounds.ts).
 // Most ticks do nothing and take a few milliseconds. Only one server runs the claims at a time: they hold a Postgres
@@ -29,6 +31,7 @@ import { simulationRunning } from '../jobs/runner.js';
 import { scratchExists } from '../sim/liveness.js';
 import { allGamesFinal, pollLive, type LiveResult } from './live.js';
 import { runInjuries, type InjuryRunResult } from '../injuries/run.js';
+import { startNewsRun } from '../news/run.js';
 import { claimRoundReminders, deliverRoundReminders, type ReminderBatch } from './reminders.js';
 import { clearEngineCaches, closeTurn, storeLineups } from './sql.js';
 import { isLockedStatus, lockReached } from './status.js';
@@ -50,6 +53,8 @@ export interface TickResult {
   checkLiveScores?: boolean;
   reminders?: number;
   injuries?: InjuryRunResult;
+  /** A EuroLeague news run was started (a job: its result is on the News page). */
+  newsStarted?: boolean;
   /** League members whose points before the league's first Round were filled in. */
   leagueMembers?: number;
   errors: string[];
@@ -68,13 +73,15 @@ export interface TickClaims {
   status?: string;
   reminderBatch?: ReminderBatch;
   injuryDue?: boolean;
+  newsDue?: boolean;
   errors: string[];
 }
 
 export interface TickDeps {
   runInjuries: (db: Db) => Promise<InjuryRunResult>;
+  startNews: (db: Db) => Promise<boolean>;
 }
-const defaultDeps: TickDeps = { runInjuries: (d) => runInjuries(d) };
+const defaultDeps: TickDeps = { runInjuries: (d) => runInjuries(d), startNews: (d) => startNewsRun(d) };
 
 async function step<T>(name: string, errors: string[], run: () => Promise<T>): Promise<T | undefined> {
   try {
@@ -113,6 +120,8 @@ const loadSettings = (db: DbClient) =>
       lastLivePollAt: true,
       injuryScraperEnabled: true,
       injuryScraperMinutes: true,
+      newsFetchEnabled: true,
+      newsFetchMinutes: true,
       currentTurn: { select: { id: true, lockAt: true, status: true, lineupsAt: true } },
     },
   });
@@ -179,6 +188,20 @@ export async function tickClaims(db: DbClient, now: Date = new Date()): Promise<
     });
     if (injuryDue) claims.injuryDue = true;
   }
+
+  // 4b. EuroLeague news, in any status (Chris, 2026-12-31: nobody's team depends on it). Claimed like the injuries.
+  if (settings.newsFetchEnabled) {
+    const minutes = settings.newsFetchMinutes;
+    const newsDue = await claim(db, 'news', claims.errors, async () => {
+      const cutoff = new Date(now.getTime() - minutes * MINUTE + 5_000);
+      const { count } = await db.gameSettings.updateMany({
+        where: { competition: DEFAULT_COMPETITION, newsFetchEnabled: true, OR: [{ newsLastRunAt: null }, { newsLastRunAt: { lte: cutoff } }] },
+        data: { newsLastRunAt: now },
+      });
+      return count > 0;
+    });
+    if (newsDue) claims.newsDue = true;
+  }
   return claims;
 }
 
@@ -241,6 +264,8 @@ export async function tickAfterClaims(
     const injuries = await step('injuries', result.errors, () => deps.runInjuries(db));
     if (injuries) result.injuries = injuries;
   }
+  // 7b. EuroLeague news, in the background.
+  if (claims.newsDue && (await step('news', result.errors, () => deps.startNews(db)))) result.newsStarted = true;
   // 8. Leagues (last: nothing else waits for them).
   const filled = await step('leagues', result.errors, () => fillPointsBefore(db));
   if (filled) {
@@ -294,6 +319,7 @@ export function describeTick(result: TickResult): string | null {
   if (result.checkLiveScores) parts.push('all games final: Check results');
   if (result.reminders) parts.push(`${result.reminders} Round reminders`);
   if (result.injuries) parts.push(`injuries: ${result.injuries.rows} rows, ${result.injuries.changed} changed`);
+  if (result.newsStarted) parts.push('started a EuroLeague news run');
   if (result.leagueMembers) parts.push(`leagues: ${result.leagueMembers} members' earlier points`);
   if (result.errors.length > 0) parts.push(`errors: ${result.errors.join('; ')}`);
   return parts.length > 0 ? `Tick: ${parts.join(', ')}` : null;

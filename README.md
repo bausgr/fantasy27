@@ -100,7 +100,7 @@ An address Brevo refuses is skipped for that Round, so it never holds up the use
 
 ## Background tasks
 
-One ticker runs all nine tasks (every 15 seconds; on Vercel one scheduled call of `GET /api/cron/tick` a minute). Details, switches, manual jobs and the go-live checklist: `docs/background-tasks.md` (kept local, not on GitHub). Keep both lists the same.
+One ticker runs all ten tasks (every 15 seconds; on Vercel one scheduled call of `GET /api/cron/tick` a minute). Details, switches, manual jobs and the go-live checklist: `docs/background-tasks.md` (kept local, not on GitHub). Keep both lists the same.
 
 | # | Task | When |
 |---|---|---|
@@ -113,6 +113,7 @@ One ticker runs all nine tasks (every 15 seconds; on Vercel one scheduled call o
 | T7 | Clean-up of expired sessions, old email links and unverified sign-ups | Every hour |
 | T8 | Players' popularity | Every hour and after each lock |
 | T9 | Leagues: each team's points before the league's first Round | Every tick; writes only once that Round is the current one |
+| T10 | EuroLeague news | Every 240 minutes, at any time (setting on the News page, off at first) |
 
 ## Injury report
 
@@ -122,7 +123,7 @@ Game players' availability (the bar in the market, lineups and stats) comes from
 
 ## EuroLeague news
 
-**Get EuroLeague news** on the panel's News page adds the newest items (15) of the season's page on euroleaguebasketball.com (`src/news/`), published with their own dates. It runs only on that click, as a job. It saves the headline, the teaser, the date and the article's address, never the article text or its photos (EuroLeague's copyright), and leaves EuroCup items out. Only items that aren't here yet are added (the slug comes from the article's address), so edits and news written by hand stay. To hide an item, empty its "Publish at": a deleted one, or one whose slug was changed, comes back while it is still among the newest 15. A page that can't be read or looks different adds nothing.
+**Get EuroLeague news** on the panel's News page adds the newest items (15) of the season's page on euroleaguebasketball.com (`src/news/`), published with their own dates. It runs on that click or, when **Run automatically** is on there, at its interval (240 minutes at first), at any time, also while games are on; both as the same job. The page shows the last run and its error. It saves the headline, the teaser, the date and the article's address, never the article text or its photos (EuroLeague's copyright), and leaves EuroCup items out. Only items that aren't here yet are added (the slug comes from the article's address), so edits and news written by hand stay. To hide an item, empty its "Publish at": a deleted one, or one whose slug was changed, comes back while it is still among the newest 15. A page that can't be read or looks different adds nothing.
 
 ## Player accounts
 

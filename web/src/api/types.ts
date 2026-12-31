@@ -257,6 +257,11 @@ export interface GameSettings {
   injuryLastRunAt?: string | null;
   injuryError?: string | null;
   injurySourceUpdatedAt?: string | null;
+  /** EuroLeague news by itself (News page): the switch, the interval, the last run (good or not) and its error. */
+  newsFetchEnabled?: boolean;
+  newsFetchMinutes?: number;
+  newsLastRunAt?: string | null;
+  newsError?: string | null;
   /** Phase 6: live scores of the current Turn's games. */
   liveEnabled: boolean;
   livePollMinutes: number;

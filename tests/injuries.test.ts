@@ -383,7 +383,7 @@ describe('the tick: injuries', () => {
 
   it('runs the claimed run after the advisory lock and reports it', async () => {
     const run = vi.fn(async () => ({ clubs: 20, rows: 100, matched: 90, unmatched: 10, changed: 4, sourceUpdatedAt: null }));
-    const result = await runTick(asDb(), createFakeApi({}), () => NOW, { runInjuries: run });
+    const result = await runTick(asDb(), createFakeApi({}), () => NOW, { runInjuries: run, startNews: vi.fn() });
     expect(run).toHaveBeenCalledTimes(1);
     expect(result.injuries).toMatchObject({ changed: 4 });
     expect('injuryDue' in result).toBe(false);

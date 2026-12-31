@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue';
-import { api } from '@/api/client';
-import type { Job, News } from '@/api/types';
+import { onMounted, reactive, ref } from 'vue';
+import { api, ApiError } from '@/api/client';
+import type { GameSettings, Job, News } from '@/api/types';
 import ConfirmDialog from '@/components/ConfirmDialog.vue';
 import FormField from '@/components/FormField.vue';
 import FormMessage from '@/components/FormMessage.vue';
@@ -74,6 +74,7 @@ async function getEuroleagueNews() {
 }
 function fetched(job: Job) {
   fetching.value = false;
+  void loadSettings();
   if (job.status !== 'SUCCEEDED') {
     toast.show('Could not get the EuroLeague news. Nothing was changed.', 'error');
     return;
@@ -81,6 +82,42 @@ function fetched(job: Job) {
   const added = Number(job.result?.['added'] ?? 0);
   toast.show(added === 0 ? 'No new EuroLeague news.' : `${added} EuroLeague news ${added === 1 ? 'item' : 'items'} added.`);
   void reload();
+}
+
+// ---- By itself: the switch and the interval (game settings) ----
+const settings = ref<GameSettings | null>(null);
+const settingsError = ref<string | null>(null);
+// v-model on a number input gives a number (or '' when emptied; the server answers "Enter a number.").
+const auto = reactive<{ enabled: boolean; minutes: number | '' }>({ enabled: false, minutes: 240 });
+const savingAuto = ref(false);
+const minutesError = ref<string | null>(null);
+async function loadSettings(fillForm = false) {
+  try {
+    const loaded = await api<GameSettings>('/api/game-settings');
+    settings.value = loaded;
+    settingsError.value = null;
+    // Not after a run: the admin may be changing them.
+    if (!fillForm) return;
+    auto.enabled = loaded.newsFetchEnabled ?? false;
+    auto.minutes = loaded.newsFetchMinutes ?? 240;
+  } catch (err) {
+    settingsError.value = err instanceof Error ? err.message : 'Could not load the settings.';
+  }
+}
+onMounted(() => loadSettings(true));
+async function saveAuto() {
+  savingAuto.value = true;
+  minutesError.value = null;
+  try {
+    await api('/api/game-settings', { method: 'PATCH', body: { newsFetchEnabled: auto.enabled, newsFetchMinutes: auto.minutes } });
+    toast.show('EuroLeague news settings saved.');
+    await loadSettings(true);
+  } catch (err) {
+    if (err instanceof ApiError && err.fields['newsFetchMinutes']) minutesError.value = err.fields['newsFetchMinutes'][0] ?? 'Check the interval.';
+    else toast.show(err instanceof Error ? err.message : 'Could not save the settings.', 'error');
+  } finally {
+    savingAuto.value = false;
+  }
 }
 
 const deleting = ref<News | null>(null);
@@ -122,6 +159,37 @@ const isScheduled = (item: News) => item.publishedAt !== null && new Date(item.p
       </div>
       <button type="button" class="btn-secondary" :disabled="fetching" @click="getEuroleagueNews"><i class="fa-solid fa-download" aria-hidden="true"></i>Get EuroLeague news</button>
       <button type="button" class="btn-primary" @click="openForm(null)"><i class="fa-solid fa-plus" aria-hidden="true"></i>Add news</button>
+    </div>
+    <div class="grid gap-3 border-b border-slate-200 p-4">
+      <h2 class="text-sm font-semibold text-slate-900">EuroLeague news</h2>
+      <p v-if="settingsError" class="text-sm text-rose-800" role="alert">{{ settingsError }}</p>
+      <p v-else-if="settings && !settings.exists" class="text-sm text-slate-700">Save the game settings first.</p>
+      <template v-else-if="settings">
+        <form class="flex flex-wrap items-end gap-4" novalidate @submit.prevent="saveAuto">
+          <label class="flex h-10 items-center gap-2 text-sm text-slate-700">
+            <input v-model="auto.enabled" type="checkbox" class="h-4 w-4 rounded border-slate-400 accent-brand-700" />
+            Run automatically (at any time, also while games are on)
+          </label>
+          <div>
+            <label for="news-minutes" class="mb-1.5 block text-sm font-medium text-slate-700">Every (minutes)</label>
+            <input
+              id="news-minutes"
+              v-model="auto.minutes"
+              type="number"
+              min="5"
+              max="1440"
+              class="field w-28"
+              :aria-invalid="minutesError ? true : undefined"
+              :aria-describedby="minutesError ? 'news-minutes-error' : undefined"
+            />
+            <p v-if="minutesError" id="news-minutes-error" class="mt-1 text-xs text-rose-800">{{ minutesError }}</p>
+          </div>
+          <button type="submit" class="btn-secondary" :disabled="savingAuto">Save</button>
+          <p class="flex h-10 items-center text-sm text-slate-700">Last run: {{ settings.newsLastRunAt ? formatDateTime(settings.newsLastRunAt) : 'never' }}</p>
+        </form>
+        <p v-if="settings.newsError" class="text-sm text-rose-800">The last run failed: {{ settings.newsError }}</p>
+        <p class="text-sm text-slate-600">New items are published at once. To hide one, empty its “Publish at”: a deleted item comes back while it is still on EuroLeague's page.</p>
+      </template>
     </div>
     <div v-if="jobId !== null" class="border-b border-slate-200 p-4"><JobProgress :job-id="jobId" label="Get EuroLeague news" @finished="fetched" /></div>
     <div class="relative overflow-x-auto">

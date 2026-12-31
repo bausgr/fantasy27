@@ -29,6 +29,10 @@ const DEFAULTS = {
   sponsorUrl: null,
   injuryScraperEnabled: false,
   injuryScraperMinutes: 60,
+  newsFetchEnabled: false,
+  newsFetchMinutes: 240,
+  newsLastRunAt: null,
+  newsError: null,
   liveEnabled: true,
   livePollMinutes: 5,
   liveGraceMinutes: 30,
@@ -86,6 +90,8 @@ const settingsFields = z
     sponsorUrl: optionalHttpUrl(),
     injuryScraperEnabled: z.boolean(),
     injuryScraperMinutes: requiredInt(5, 1440),
+    newsFetchEnabled: z.boolean(),
+    newsFetchMinutes: requiredInt(5, 1440),
     // Live scores (Phase 6): the poller's switch, how often it fetches and how long a finished game keeps being
     // fetched before its final stats are written.
     liveEnabled: z.boolean(),

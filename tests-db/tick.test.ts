@@ -23,7 +23,7 @@ let runTick: typeof import('../src/engine/tick.js').runTick;
 const runInjuries = vi.fn(async () => ({ rows: 1, changed: 0 }) as never);
 // No network: the tests' Turns have no games, so nothing is fetched.
 const api = {} as EuroleagueApi;
-const tick = () => runTick(prisma, api, () => new Date(), { runInjuries });
+const tick = () => runTick(prisma, api, () => new Date(), { runInjuries, startNews: vi.fn() });
 
 const failFunction = () => c.query(`CREATE FUNCTION test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'test failure'; END $$`);
 
