@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Stats centre: Players (the official stats columns plus ours), Teams (club ratings as charts) and Difficulty
-// (what each club's next opponents allow to guards, forwards and centers), all from the season stats payload, loaded
-// in the browser and aggregated there. The Teams tab is #teams in the address, Difficulty is #difficulty.
+// Stats centre: Players (the official stats columns plus ours), Teams (club ratings as charts), Difficulty (what each
+// club's next opponents allow to guards, forwards and centers) and Suggestions (who to pick for the next Round, and why),
+// from the season stats payload, loaded in the browser and aggregated there. In the address: #teams, #difficulty, #suggestions.
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { StatsPlayer } from '@shared/stats';
 import type { TeamPlayerView } from '@shared/userteams';
 import DifficultyGrid from '~/components/stats/DifficultyGrid.vue';
 import PlayerStatsTable from '~/components/stats/PlayerStatsTable.vue';
+import SuggestionLists from '~/components/stats/SuggestionLists.vue';
 import TeamCharts from '~/components/stats/TeamCharts.vue';
 import PlayerCardDialog from '~/components/team/PlayerCardDialog.vue';
 import { useGameMoved } from '~/composables/useGameState';
@@ -16,11 +17,12 @@ import { cardPlayer } from '~/utils/stats';
 definePageMeta({ layout: 'app' });
 useHead({ title: 'Stats centre' });
 
-type Tab = 'players' | 'teams' | 'difficulty';
+type Tab = 'players' | 'teams' | 'difficulty' | 'suggestions';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'players', label: 'Players' },
   { key: 'teams', label: 'Teams' },
   { key: 'difficulty', label: 'Difficulty' },
+  { key: 'suggestions', label: 'Suggestions' },
 ];
 const store = useSeasonStatsStore();
 const stats = computed(() => store.stats);
@@ -40,6 +42,12 @@ watch(
 onMounted(() => {
   tab.value = fromHash(route.hash);
   void store.load();
+});
+
+// On a narrow phone the four tabs scroll: the open one stays in sight, also when a link opens it. (jsdom has no scrollIntoView.)
+watch(tab, async (key) => {
+  await nextTick();
+  document.getElementById(`tab-${key}`)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
 });
 
 async function select(next: Tab, focus = false) {
@@ -65,7 +73,7 @@ function open(p: StatsPlayer) {
   <div class="mx-auto max-w-[1400px] px-4 md:px-6 py-8">
     <!-- For screen readers only: the menu already shows where you are. -->
     <h1 class="sr-only">Stats centre</h1>
-    <div role="tablist" aria-label="Stats centre views" class="flex gap-1 mb-5" @keydown="onTabKey">
+    <div role="tablist" aria-label="Stats centre views" class="flex gap-1 p-1 -mx-1 -mt-1 mb-4 overflow-x-auto pc-scroll" @keydown="onTabKey">
       <button
         v-for="t in TABS"
         :id="`tab-${t.key}`"
@@ -75,7 +83,7 @@ function open(p: StatsPlayer) {
         aria-controls="stats-panel"
         :aria-selected="tab === t.key"
         :tabindex="tab === t.key ? 0 : -1"
-        class="chip tag px-5 !min-h-11 display text-lg"
+        class="chip tag shrink-0 scroll-mx-1 px-2.5 sm:px-5 !min-h-11 display text-base sm:text-lg"
         @click="select(t.key)"
       >
         {{ t.label }}
@@ -88,7 +96,8 @@ function open(p: StatsPlayer) {
       <template v-else>
         <PlayerStatsTable v-if="tab === 'players'" :stats="stats" @open="open" />
         <TeamCharts v-else-if="tab === 'teams'" :stats="stats" />
-        <DifficultyGrid v-else :stats="stats" />
+        <DifficultyGrid v-else-if="tab === 'difficulty'" :stats="stats" />
+        <SuggestionLists v-else :stats="stats" @open="card = $event" />
       </template>
     </div>
     <PlayerCardDialog :player="card" @close="card = null" />
