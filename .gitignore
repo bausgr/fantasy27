@@ -24,3 +24,5 @@ design/mockups/logo/*/*
 design/mockups/logo/*.html
 !design/mockups/logo/final/*
 !design/mockups/logo/fonts/*
+# Rules for Claude Code: kept local, not published (Chris, 2026-12-31)
+CLAUDE.md
