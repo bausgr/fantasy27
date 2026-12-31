@@ -25,7 +25,7 @@ Run everything from the project root. `$S` below stands for `.claude/skills/f27-
 |---|---|
 | `scripts/sql.mjs` | Runs SQL (inline or `-f file`) in a UTC session, prints rows as JSON. `--set name=value` fills `:name`. |
 | `scripts/backup.mjs <file.dump>` | `pg_dump` custom format. Read-only. |
-| `scripts/restore.mjs <file.dump> --yes` | `pg_restore --clean --if-exists --no-owner` in one transaction. Destructive. |
+| `scripts/restore.mjs <file.dump> --yes` | `pg_restore --clean --if-exists --no-owner` in one transaction, also over a database migrated after the backup (it drops the view `userteam_turn_slots` and `f27_old` first). Destructive. |
 | `scripts/user.mjs` / `--delete` | Creates / deletes `preview-user@example.com`; the random password goes to a file in the OS temp folder. |
 | `sql/setup.sql` | Prices back to the imported initial values (it stops if fewer than 200 have one; it never writes `initial_value`), the 8 managers and their teams, target Round moved to the future, replay of earlier Rounds. |
 | `sql/status.sql` | Status, current Turn, the target Rounds' Turn ids, lock times and final counts. Read-only. |
