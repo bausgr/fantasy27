@@ -12,6 +12,7 @@ import { seasonClubs } from '../engine/sync-routes.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
 import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { LINEUP_SELECT, lineupFrom } from '../game/lineup.js';
 import { tryRefreshPopularity } from '../game/popularity.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import type { JobReport, JobRun } from '../jobs/runner.js';
@@ -914,9 +915,9 @@ async function lastLocks(db: Db, roundId: number, ids: number[]): Promise<Map<nu
   const rows = await db.userteamTurn.findMany({
     where: { userteamId: { in: ids }, turn: { roundId, status: { in: ['LOCKED', 'COMPLETED'] } } },
     orderBy: { turn: { number: 'asc' } }, // a later Turn's replaces an earlier one's
-    select: { userteamId: true, lineup: true },
+    select: { userteamId: true, ...LINEUP_SELECT },
   });
-  return new Map(rows.map((r) => [r.userteamId, lockedLineup(r.lineup)]));
+  return new Map(rows.map((r) => [r.userteamId, lockedLineup(lineupFrom(r))]));
 }
 
 /** A team that decided to change something. */

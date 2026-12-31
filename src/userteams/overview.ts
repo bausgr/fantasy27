@@ -1,7 +1,8 @@
 // GET /api/userteams/:id/overview: the team overview page (rank, points, main leagues), and the live Round points it
 // shares with the list of own teams. The caller has checked that the team is the user's own.
 import { prisma } from '../db.js';
-import { lineupScores, turnScores, type Lineup } from '../engine/live-scores.js';
+import { lineupScores, turnScores } from '../engine/live-scores.js';
+import { LINEUP_SELECT, lineupFrom } from '../game/lineup.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { cached, shared } from '../lib/cache.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
@@ -27,10 +28,10 @@ export async function liveTurnTotals(teamIds: number[], turnId: number | null): 
   if (turn?.status !== 'LOCKED') return totals;
   const [scores, snapshots] = await Promise.all([
     turnScores(turnId),
-    prisma.userteamTurn.findMany({ where: { turnId, userteamId: { in: teamIds } }, select: { userteamId: true, lineup: true } }),
+    prisma.userteamTurn.findMany({ where: { turnId, userteamId: { in: teamIds } }, select: { userteamId: true, ...LINEUP_SELECT } }),
   ]);
   for (const snap of snapshots ?? []) {
-    const { total } = lineupScores(snap.lineup as unknown as Lineup, scores);
+    const { total } = lineupScores(lineupFrom(snap), scores);
     if (total !== null) totals.set(snap.userteamId, total);
   }
   return totals;

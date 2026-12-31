@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../src/db.js';
 import { closeTurn, lockTurn, storeLineups } from '../src/engine/sql.js';
-import { connect, one, pirLine, reset, rows, World, type Client } from './helpers.js';
+import { connect, one, pirLine, reset, rows, storedLineup, World, type Client, type StoredLineup } from './helpers.js';
 import { testPrisma } from './prisma.js';
 
 let c: Client;
@@ -68,23 +68,19 @@ describe('lock', () => {
     expect(snaps.some((s) => s.userteam_id === tooSmall || s.userteam_id === unsaved)).toBe(false);
 
     // The snapshot (and the Round base, the same without the formation) keeps slots, roles, captain and bank.
-    const { lineup } = await one<{ lineup: { slots: { slot: number; role: string; playerId: number }[]; captainPlayerId: number; formation: string; bank: number } }>(
-      c,
-      `SELECT lineup FROM userteam_turns WHERE userteam_id = $1 AND turn_id = $2`,
-      [team, t1],
-    );
+    const lineup = await storedLineup(c, team, t1);
     expect(lineup.slots).toHaveLength(11);
     expect(lineup.slots[0]).toMatchObject({ slot: 1, role: 'STARTER', playerId: squad[0] });
     expect(lineup).toMatchObject({ captainPlayerId: squad[0], formation: '2-2-1', bank: 2.5 });
     const { base } = await one<{ base: Record<string, unknown> }>(c, `SELECT base FROM userteam_rounds WHERE userteam_id = $1 AND round_id = $2`, [team, r1]);
-    expect(Object.keys(base).sort()).toEqual(['bank', 'captainPlayerId', 'slots']);
+    expect(base).toEqual({ slots: lineup.slots, captainPlayerId: lineup.captainPlayerId, bank: lineup.bank });
 
     // A second lock (the ticker again, or completion) changes nothing, even after the team changed.
     await c.query(`UPDATE userteams SET captain_player_id = $2 WHERE id = $1`, [team, squad[1]]);
     expect(await lock(t1)).toBe(0);
     const again = await one<{ captain: number }>(
       c,
-      `SELECT (lineup ->> 'captainPlayerId')::int AS captain FROM userteam_turns WHERE userteam_id = $1 AND turn_id = $2`,
+      `SELECT captain_player_id AS captain FROM userteam_turns WHERE userteam_id = $1 AND turn_id = $2`,
       [team, t1],
     );
     expect(again.captain).toBe(squad[0]);
@@ -102,7 +98,12 @@ describe('lock', () => {
 
 describe('the lock in steps', () => {
   const lineupsStored = async (turnId: number) => (await one<{ at: Date | null }>(c, `SELECT lineups_at AS at FROM turns WHERE id = $1`, [turnId])).at !== null;
-  const snapshots = (turnId: number) => rows(c, `SELECT userteam_id, lineup FROM userteam_turns WHERE turn_id = $1 ORDER BY userteam_id`, [turnId]);
+  const snapshots = async (turnId: number) => {
+    const stored = await rows<{ userteam_id: number }>(c, `SELECT userteam_id FROM userteam_turns WHERE turn_id = $1 ORDER BY userteam_id`, [turnId]);
+    const out: { userteam_id: number; lineup: StoredLineup }[] = [];
+    for (const { userteam_id } of stored) out.push({ userteam_id, lineup: await storedLineup(c, userteam_id, turnId) });
+    return out;
+  };
   const bases = (roundId: number) => rows(c, `SELECT userteam_id, base FROM userteam_rounds WHERE round_id = $1 ORDER BY userteam_id`, [roundId]);
 
   it('closes the Turn first, then stores the lineups in portions: the same rows as in one go', async () => {

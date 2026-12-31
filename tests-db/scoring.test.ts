@@ -156,8 +156,7 @@ describe('Turn points', () => {
     // The T1 snapshot still shows him on the bench.
     const t1Lineup = await one<{ role: string }>(
       c,
-      `SELECT e ->> 'role' AS role FROM userteam_turns ut, jsonb_array_elements(ut.lineup -> 'slots') e
-        WHERE ut.userteam_id = $1 AND ut.turn_id = $2 AND (e ->> 'playerId')::int = $3`,
+      `SELECT role FROM userteam_turn_slots WHERE userteam_id = $1 AND turn_id = $2 AND player_id = $3`,
       [team, t1, star],
     );
     expect(t1Lineup.role).toBe('BENCH');

@@ -5,6 +5,7 @@
 //   minutes has 0; before it he has no score. No ranks (those change only at completion). Cached 60 s per Turn
 //   (live:turn:{id}); cleared by every poll, lock and completion.
 import { prisma } from '../db.js';
+import type { Lineup, LineupSlot } from '../game/lineup.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
 import { baseScore, coachScore, lineupPoints, pirFromStats, round1, sideWon } from '../game/scoring.js';
 import { cached } from '../lib/cache.js';
@@ -194,20 +195,6 @@ export async function turnScores(turnId: number): Promise<TurnScores> {
     if (!turn) return { turnId, final: false, players: {} };
     return turn.status === 'COMPLETED' ? finalScores(turnId) : liveScores(turnId, turn.round.seasonCode);
   });
-}
-
-export interface LineupSlot {
-  slot: number;
-  position: string;
-  role: string;
-  playerId: number;
-}
-
-export interface Lineup {
-  slots: LineupSlot[];
-  captainPlayerId: number | null;
-  formation?: string;
-  bank?: number;
 }
 
 /** Each slot's points for a lineup snapshot, and the team total (null until a player of the team has a score). */
