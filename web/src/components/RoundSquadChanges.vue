@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { api } from '@/api/client';
-import type { ChangedPlayer, SquadChanges } from '@/api/types';
+import type { SquadChanges } from '@/api/types';
 import LoadState from '@/components/LoadState.vue';
 import PriceEntry from '@/components/PriceEntry.vue';
 import { useClubTag } from '@/composables/useTeams';
@@ -59,13 +59,11 @@ const others = computed(() => {
   const changes = data.value?.changes;
   if (!changes) return [];
   return [
-    { title: `${count(changes.left.length, 'player', 'players')} left`, players: changes.left },
-    { title: `${count(changes.moved.length, 'player', 'players')} changed club`, players: changes.moved },
-    { title: count(changes.coaches.length, 'new head coach', 'new head coaches'), players: changes.coaches },
+    { key: 'left', title: `${count(changes.left.length, 'player', 'players')} left`, who: 'Player', date: 'Left', players: changes.left },
+    { key: 'moved', title: `${count(changes.moved.length, 'player', 'players')} changed club`, who: 'Player', date: 'Joined', players: changes.moved },
+    { key: 'coaches', title: count(changes.coaches.length, 'new head coach', 'new head coaches'), who: 'Coach', date: 'Joined', players: changes.coaches },
   ].filter((group) => group.players.length > 0);
 });
-const describe = (p: ChangedPlayer) =>
-  `${p.name} (${p.fromTeamCode ? `${clubTag(p.fromTeamCode)} → ` : ''}${clubTag(p.teamCode)}${p.since ? `, ${formatDate(p.since)}` : ''})`;
 
 const emptyText = computed(() => {
   const value = data.value;
@@ -121,11 +119,32 @@ const emptyText = computed(() => {
         </tbody>
       </table>
     </div>
-    <div v-if="others.length" class="space-y-3 border-t border-slate-200 p-4 text-sm text-slate-700">
-      <div v-for="group in others" :key="group.title">
-        <h3 class="font-medium text-slate-900">{{ group.title }}</h3>
-        <p>{{ group.players.map(describe).join(', ') }}</p>
-      </div>
+    <div v-for="group in others" :key="group.key" class="relative overflow-x-auto border-t border-slate-200">
+      <table class="w-full text-sm sm:table-fixed">
+        <caption class="px-4 pt-3 pb-2 text-left font-medium text-slate-900">{{ group.title }}</caption>
+        <thead class="bg-slate-50">
+          <tr>
+            <th scope="col" class="th sm:w-2/5">{{ group.who }}</th>
+            <template v-if="group.key === 'moved'">
+              <th scope="col" class="th hidden sm:table-cell">From</th>
+              <th scope="col" class="th hidden sm:table-cell">To</th>
+            </template>
+            <th v-else scope="col" class="th hidden sm:table-cell">Club</th>
+            <th scope="col" class="th hidden sm:table-cell">{{ group.date }}</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <tr v-for="p in group.players" :key="p.playerCode">
+            <td class="td">
+              <RouterLink :to="`/players/${p.playerCode}`" class="font-medium text-slate-900 hover:text-brand-700">{{ p.name }}</RouterLink>
+              <p class="text-xs text-slate-600 sm:hidden"><template v-if="p.fromTeamCode">{{ clubTag(p.fromTeamCode) }} → </template>{{ clubTag(p.teamCode) }}<template v-if="p.since"> · {{ formatDate(p.since) }}</template></p>
+            </td>
+            <td v-if="group.key === 'moved'" class="td hidden sm:table-cell">{{ p.fromTeamCode ? clubTag(p.fromTeamCode) : '–' }}</td>
+            <td class="td hidden sm:table-cell">{{ clubTag(p.teamCode) }}</td>
+            <td class="td hidden sm:table-cell">{{ p.since ? formatDate(p.since) : '–' }}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
     <LoadState :loading="loading" :error="error" :empty="!joined.length && !others.length" :empty-text="emptyText" />
   </section>
