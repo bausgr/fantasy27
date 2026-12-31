@@ -6,7 +6,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { cached, clearMemoryCache } from '../src/lib/cache.js';
 import { createFetchPage } from '../src/lib/fetch-page.js';
 import { newsSlug, parseNewsArticle, parseNewsList } from '../src/news/parse.js';
-import { newsPageUrl, runNews } from '../src/news/run.js';
+import { newsPageUrl, runNews, startNewsRun } from '../src/news/run.js';
+import { tickAfterClaims, tickClaims } from '../src/engine/tick.js';
+import { createFakeApi } from './fakes.js';
 import { fixtureText, stubFrontend } from './helpers.js';
 
 const db = vi.hoisted(() => ({}) as Record<string, Record<string, ReturnType<typeof vi.fn>>>);
@@ -15,7 +17,7 @@ const asDb = () => db as never;
 
 beforeEach(() => {
   clearMemoryCache();
-  db.gameSettings = { findUnique: vi.fn(async () => ({ seasonCode: 'E2026' })) };
+  db.gameSettings = { findUnique: vi.fn(async () => ({ seasonCode: 'E2026' })), updateMany: vi.fn(async () => ({ count: 1 })) };
   db.news = {
     findMany: vi.fn(async () => []),
     createMany: vi.fn(async ({ data }: { data: unknown[] }) => ({ count: data.length })),
@@ -155,6 +157,71 @@ describe('runNews', () => {
     const fetchPage = createFetchPage('www.euroleaguebasketball.com', 'The news page', away as never);
     await expect(runNews(asDb(), { fetchPage })).rejects.toThrow('The news page moved to another site (127.0.0.1).');
     expect(away).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the last run on the News page', () => {
+  const NOW = new Date('2026-12-31T12:00:00Z');
+  it('stores the time and clears the error after a good run', async () => {
+    await runNews(asDb(), { fetchPage: site(), now: NOW });
+    expect(db.gameSettings!.updateMany).toHaveBeenCalledExactlyOnceWith({ where: { competition: 'E' }, data: { newsLastRunAt: NOW, newsError: null } });
+  });
+  it('stores the error of a failed run, and still fails', async () => {
+    await expect(runNews(asDb(), { fetchPage: async () => Promise.reject(new Error('HTTP 503\nmore')), now: NOW })).rejects.toThrow('HTTP 503');
+    expect(db.gameSettings!.updateMany).toHaveBeenCalledExactlyOnceWith({ where: { competition: 'E' }, data: { newsLastRunAt: NOW, newsError: 'HTTP 503' } });
+  });
+});
+
+describe('the tick: EuroLeague news', () => {
+  const NOW = new Date('2026-12-31T12:00:00Z');
+  let settings: Record<string, unknown>;
+  beforeEach(() => {
+    settings = {
+      status: 'TRADES_OPEN',
+      liveEnabled: false,
+      injuryScraperEnabled: false,
+      newsFetchEnabled: true,
+      newsFetchMinutes: 240,
+      currentTurn: { id: 7, lockAt: new Date(NOW.getTime() + 3_600_000), lineupsAt: null },
+    };
+    db.gameSettings!.findUnique!.mockImplementation(async ({ select }: { select: Record<string, unknown> }) => ('currentRound' in select ? null : settings));
+    const raw = db as unknown as Record<string, unknown>;
+    raw['$executeRaw'] = vi.fn(async () => 0);
+    raw['$queryRaw'] = vi.fn(async () => [{ n: 0 }]);
+  });
+
+  it('claims a run when the interval has passed', async () => {
+    expect((await tickClaims(asDb(), NOW)).newsDue).toBe(true);
+    expect(db.gameSettings!.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { competition: 'E', newsFetchEnabled: true, OR: [{ newsLastRunAt: null }, { newsLastRunAt: { lte: new Date(NOW.getTime() - 240 * 60_000 + 5_000) } }] },
+      data: { newsLastRunAt: NOW },
+    });
+  });
+  it.each(['GAME_LOCKED', 'CHECK_LIVE_SCORES', 'SUBS_OPEN'])('claims it in %s too', async (status) => {
+    settings = { ...settings, status, currentTurn: { id: 7, lockAt: new Date(NOW.getTime() + 3_600_000), lineupsAt: NOW } };
+    expect((await tickClaims(asDb(), NOW)).newsDue).toBe(true);
+  });
+  it('claims nothing when it is off, or when the interval has not passed', async () => {
+    db.gameSettings!.updateMany!.mockResolvedValue({ count: 0 });
+    expect((await tickClaims(asDb(), NOW)).newsDue).toBeUndefined();
+    db.gameSettings!.updateMany!.mockClear();
+    settings = { ...settings, newsFetchEnabled: false };
+    expect((await tickClaims(asDb(), NOW)).newsDue).toBeUndefined();
+    expect(db.gameSettings!.updateMany).not.toHaveBeenCalled();
+  });
+  it('only starts the claimed run, once', async () => {
+    db.leagueMember = { findMany: vi.fn(async () => []) };
+    const startNews = vi.fn(async () => true);
+    const deps = { runInjuries: vi.fn(), startNews };
+    expect((await tickAfterClaims(asDb(), createFakeApi({}), { newsDue: true, errors: [] }, NOW, deps)).newsStarted).toBe(true);
+    expect((await tickAfterClaims(asDb(), createFakeApi({}), { errors: [] }, NOW, deps)).newsStarted).toBeUndefined();
+    expect(startNews).toHaveBeenCalledTimes(1);
+  });
+  it('leaves it to a run that is already at work', async () => {
+    const { Prisma } = await import('../src/generated/prisma/client.js');
+    db.job!.create!.mockRejectedValue(new Prisma.PrismaClientKnownRequestError('Unique', { code: 'P2002', clientVersion: '7' }));
+    expect(await startNewsRun(asDb())).toBe(false);
+    expect(db.news!.findMany).not.toHaveBeenCalled();
   });
 });
 

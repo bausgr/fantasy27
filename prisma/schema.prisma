@@ -478,6 +478,13 @@ model GameSettings {
   injuryError           String?    @map("injury_error")
   /// The report's own update time (dateModified on the source page) at the last good run.
   injurySourceUpdatedAt DateTime?  @map("injury_source_updated_at") @db.Timestamptz(6)
+  /// EuroLeague news: fetched by itself at this interval, at any time (the News page's switch).
+  newsFetchEnabled      Boolean    @default(false) @map("news_fetch_enabled")
+  newsFetchMinutes      Int        @default(240) @map("news_fetch_minutes")
+  /// The last news run (successful or not, by itself or by hand).
+  newsLastRunAt         DateTime?  @map("news_last_run_at") @db.Timestamptz(6)
+  /// The last news run's error, cleared by the next good run.
+  newsError             String?    @map("news_error")
   /// Live scores: fetch the current Turn's live games while the game is locked.
   liveEnabled           Boolean    @default(true) @map("live_enabled")
   livePollMinutes       Int        @default(5) @map("live_poll_minutes")
