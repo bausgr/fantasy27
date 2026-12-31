@@ -120,22 +120,22 @@ const tableRows = (c: Chart) => [...rows.value].sort((a, b) => (c.lowerBetter ? 
         />
         <details class="mt-2">
           <summary class="cursor-pointer text-sm text-(--muted) hover:text-(--text) min-h-9 inline-flex items-center">Table view</summary>
-          <table class="w-full text-sm mt-2">
+          <table class="row-table row-light w-full text-sm mt-2">
             <caption class="sr-only">{{ c.title }}</caption>
             <thead>
               <tr class="text-left text-(--muted)">
-                <th scope="col" class="py-1">#</th>
+                <th scope="col" class="pl-3 py-1">#</th>
                 <th scope="col">Club</th>
                 <th v-for="k in c.keys" :key="k" scope="col" class="text-right">{{ LABEL[k] }}</th>
-                <th scope="col" class="text-right">Games</th>
+                <th scope="col" class="pr-3 text-right">Games</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="(r, i) in tableRows(c)" :key="r.club" class="border-t border-(--line)">
-                <td class="py-1 tabular-nums">{{ i + 1 }}</td>
+              <tr v-for="(r, i) in tableRows(c)" :key="r.club">
+                <td class="pl-3 py-1.5 tabular-nums">{{ i + 1 }}</td>
                 <th scope="row" class="font-normal text-left">{{ stats.clubs.get(r.club)?.shortName ?? r.club }}</th>
                 <td v-for="k in c.keys" :key="k" class="text-right tabular-nums">{{ fixed(r[k]) }}</td>
-                <td class="text-right tabular-nums">{{ r.games }}</td>
+                <td class="pr-3 text-right tabular-nums">{{ r.games }}</td>
               </tr>
             </tbody>
           </table>

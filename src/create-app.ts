@@ -19,6 +19,8 @@ import { gameSettingsRouter } from './game/settings-routes.js';
 import { gamesRouter } from './games/routes.js';
 import { injuriesAdminRouter } from './injuries/admin-routes.js';
 import { jobsRouter } from './jobs/routes.js';
+import { adminLeaguesRouter } from './leagues/admin-routes.js';
+import { leaguesRouter, publicLeaguesRouter } from './leagues/routes.js';
 import { baseUrl } from './lib/app-url.js';
 import { assertEmailConfig } from './lib/email/index.js';
 import { AppError } from './lib/errors.js';
@@ -73,7 +75,8 @@ export function createApp(options: AppOptions = {}) {
   const STATS_PATHS = ['/api/public/stats', '/api/public/standings', '/api/public/schedule'];
   const CRON_PATHS = ['/api/cron'];
   const EDIT_PATHS = ['/api/userteams/:id/draft', '/api/userteams/:id/save'];
-  app.use([...MARKET_PATHS, ...RANKINGS_PATHS, ...STATS_PATHS, ...CRON_PATHS, ...EDIT_PATHS], (_req, res, next) => {
+  const LEAGUES_PATHS = ['/api/leagues', '/api/public/leagues'];
+  app.use([...LEAGUES_PATHS, ...MARKET_PATHS, ...RANKINGS_PATHS, ...STATS_PATHS, ...CRON_PATHS, ...EDIT_PATHS], (_req, res, next) => {
     res.locals.ownLimiter = true;
     next();
   });
@@ -112,6 +115,8 @@ export function createApp(options: AppOptions = {}) {
   // Stats, Standings and Schedule (public; the season stats payload is the heaviest build on a cache miss): 60 a
   // minute per IP. A page reads each once, and the stats store keeps its copy fresh for 60 s.
   app.use(STATS_PATHS, createLimiter({ name: 'stats', windowMs: 60_000, limit: 60, memoryFallback: true }));
+  // Private and public leagues (a public list with a search box): 60 a minute per IP.
+  app.use(LEAGUES_PATHS, createLimiter({ name: 'leagues', windowMs: 60_000, limit: 60, memoryFallback: true }));
   app.use(CRON_PATHS, createLimiter({ name: 'cron', windowMs: 60_000, limit: 10 }));
   // Drafts are sent at most once a second while a player edits; saves are rare. One counter for both.
   app.use(EDIT_PATHS, createLimiter({ name: 'userteam-edit', windowMs: 60_000, limit: 120, memoryFallback: true }));
@@ -153,6 +158,22 @@ export function createApp(options: AppOptions = {}) {
   app.post('/api/account/password', passwordCheckLimiter);
   app.delete('/api/account', passwordCheckLimiter);
 
+  // Leagues, per user: 5 new ones an hour, and 10 wrong codes in 15 minutes, so codes can't be guessed.
+  const signedOut = (req: Request) => sessionUserKey(req) === '';
+  app.post('/api/leagues', createLimiter({ name: 'league-create', windowMs: 60 * 60_000, limit: 5, key: sessionUserKey, skip: signedOut, message: 'Too many new leagues. Try again in an hour.' }));
+  app.post(
+    '/api/leagues/join',
+    createLimiter({
+      name: 'league-code',
+      windowMs: QUARTER,
+      limit: 10,
+      key: sessionUserKey,
+      skip: signedOut,
+      countIf: (res) => res.locals.wrongCode === true,
+      message: 'Too many wrong codes. Try again in 15 minutes.',
+    }),
+  );
+
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
@@ -167,6 +188,9 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/public', marketRouter);
   app.use('/api/public', rankingsRouter);
   app.use('/api/public', statsRouter);
+  app.use('/api/public', publicLeaguesRouter);
+  app.use('/api/leagues', leaguesRouter);
+  app.use('/api/admin-leagues', adminLeaguesRouter);
   app.use('/api/userteam-views', teamViewRouter);
   app.use('/api/cron', cronRouter);
   app.use('/api/userteams', userteamsRouter);

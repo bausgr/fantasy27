@@ -84,25 +84,25 @@ const coachText = computed(() => {
       <p v-else-if="coach" class="text-(--muted)">{{ coachText }}</p>
       <p v-else-if="game.playing && !game.stats" class="text-(--muted)">He hasn't come on yet.</p>
       <p v-else-if="game.stats && shownActions.length === 0" class="text-(--muted)">Nothing that counts for points{{ game.playing ? ' yet' : '' }}.</p>
-      <table v-else-if="game.stats" class="w-full text-[15px]">
+      <table v-else-if="game.stats" class="row-table row-light w-full text-[15px]">
         <caption class="sr-only">How his fantasy points add up</caption>
         <thead>
           <tr class="text-xs uppercase text-(--muted)">
-            <th scope="col" class="text-left font-semibold pb-1">Action</th>
-            <th scope="col" class="text-right font-semibold pb-1 w-20">Number</th>
-            <th scope="col" class="text-right font-semibold pb-1 w-20">FPT</th>
+            <th scope="col" class="pl-3 text-left font-semibold">Action</th>
+            <th scope="col" class="text-right font-semibold w-20">Number</th>
+            <th scope="col" class="pr-3 text-right font-semibold w-20">FPT</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="a in shownActions" :key="a.key" class="border-t border-(--line)">
-            <th scope="row" class="py-2 text-left text-[13px] uppercase font-medium">{{ a.label }}</th>
+          <tr v-for="a in shownActions" :key="a.key">
+            <th scope="row" class="pl-3 py-2 text-left text-[13px] uppercase font-medium">{{ a.label }}</th>
             <td class="text-right">{{ game.stats[a.key] }}</td>
-            <td class="text-right font-semibold">{{ worth(game.stats[a.key], a.sign) }}</td>
+            <td class="pr-3 text-right font-semibold">{{ worth(game.stats[a.key], a.sign) }}</td>
           </tr>
-          <tr v-if="bonus" class="border-t border-(--line)">
-            <th scope="row" class="py-2 text-left text-[13px] uppercase font-medium">{{ game.playing ? 'Leading bonus (10%)' : 'Win bonus (10%)' }}</th>
+          <tr v-if="bonus">
+            <th scope="row" class="pl-3 py-2 text-left text-[13px] uppercase font-medium">{{ game.playing ? 'Leading bonus (10%)' : 'Win bonus (10%)' }}</th>
             <td />
-            <td class="text-right font-semibold">+{{ shortPoints(bonus) }}</td>
+            <td class="pr-3 text-right font-semibold">+{{ shortPoints(bonus) }}</td>
           </tr>
         </tbody>
       </table>

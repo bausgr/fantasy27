@@ -2,8 +2,12 @@
 // Team overview: the page between Home and the roster. The latest Round's rank and points, the game status, the team's
 // leagues, and the pencil (rename, delete). Ranks change when a Turn is completed; points also while games are on.
 import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
+import { LEAGUES_PER_TEAM } from '@shared/leagues';
 import type { TeamOverview } from '@shared/userteams';
 import FormAlert from '~/components/FormAlert.vue';
+import JoinBox from '~/components/leagues/JoinBox.vue';
+import JoinCodeDialog from '~/components/leagues/JoinCodeDialog.vue';
+import PersonalLeagueRow from '~/components/leagues/PersonalLeagueRow.vue';
 import EditTeamDialog from '~/components/team/EditTeamDialog.vue';
 import LeagueRow from '~/components/team/LeagueRow.vue';
 import TeamSummaryCard from '~/components/team/TeamSummaryCard.vue';
@@ -22,6 +26,7 @@ const error = ref('');
 /** Read out after a rename: the dialog closes and the name changes without a word otherwise. */
 const announcement = ref('');
 const editDialog = useTemplateRef<InstanceType<typeof EditTeamDialog>>('editDialog');
+const joinDialog = useTemplateRef<InstanceType<typeof JoinCodeDialog>>('joinDialog');
 const { state: game, refresh } = useGameState();
 
 useHead({ title: () => overview.value?.team.name ?? 'My team' });
@@ -50,6 +55,7 @@ function onRenamed(name: string) {
   if (overview.value) overview.value = { ...overview.value, team: { ...overview.value.team, name } };
   announcement.value = 'Team name saved.';
 }
+const onJoined = (leagueId: number) => navigateTo(`/leagues/${leagueId}`);
 const onDeleted = () => navigateTo('/', { replace: true });
 </script>
 
@@ -68,7 +74,8 @@ const onDeleted = () => navigateTo('/', { replace: true });
         </div>
       </section>
 
-      <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-8 grid gap-8 lg:grid-cols-2 items-start">
+      <!-- Large screens: main leagues, personal leagues and the create / join box side by side (Chris, 2026-12-31). -->
+      <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-8 grid gap-8 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_16rem] items-start">
         <section aria-labelledby="main-leagues" class="min-w-0">
           <h2 id="main-leagues" class="display font-bold text-2xl uppercase tracking-wide mb-3">Main leagues</h2>
           <ul class="grid gap-2">
@@ -90,12 +97,19 @@ const onDeleted = () => navigateTo('/', { replace: true });
             <p class="text-sm text-(--muted) mt-0.5">Groups, then knockout games against other teams: coming later.</p>
           </div>
         </section>
-        <section aria-labelledby="personal-leagues" class="min-w-0">
-          <h2 id="personal-leagues" class="display font-bold text-2xl uppercase tracking-wide mb-3">Personal leagues</h2>
-          <div class="bg-(--panel) rounded-md px-4 py-4">
-            <h3 class="display font-bold text-xl text-(--muted)">Play against your friends</h3>
-            <p class="text-sm text-(--muted) mt-0.5">Create a league, join one with a code or join a public league: coming later.</p>
+        <section aria-labelledby="personal-leagues" class="min-w-0 xl:col-span-2 xl:grid xl:grid-cols-subgrid">
+          <div class="flex items-baseline justify-between gap-3 mb-3">
+            <h2 id="personal-leagues" class="display font-bold text-2xl uppercase tracking-wide">Personal leagues</h2>
+            <p v-if="overview.team.saved" class="text-sm text-(--muted) tabular-nums">{{ overview.personalLeagues.length }} of {{ LEAGUES_PER_TEAM }}</p>
           </div>
+          <p v-if="!overview.team.saved" class="bg-(--panel) rounded-md px-4 py-4 text-(--muted)">Save your team first. Then you can create a league for your friends, or join one.</p>
+          <template v-else>
+            <JoinBox class="xl:col-start-2 xl:row-start-2 xl:self-start" :team-id="overview.team.id" @join="joinDialog?.open()" />
+            <ul v-if="overview.personalLeagues.length" class="grid gap-2 mt-2 xl:mt-0 xl:col-start-1 xl:row-start-2">
+              <li v-for="league in overview.personalLeagues" :key="league.id"><PersonalLeagueRow :league="league" /></li>
+            </ul>
+            <p v-else class="bg-(--panel) rounded-md px-4 py-4 mt-2 xl:mt-0 xl:col-start-1 xl:row-start-2 xl:self-start text-(--muted)">You aren't in a personal league yet. Create one for your friends, or join one.</p>
+          </template>
         </section>
       </div>
 
@@ -108,6 +122,7 @@ const onDeleted = () => navigateTo('/', { replace: true });
         @renamed="onRenamed"
         @deleted="onDeleted"
       />
+      <JoinCodeDialog v-if="overview.team.saved" ref="joinDialog" :team-id="overview.team.id" :team-name="overview.team.name" @joined="onJoined" />
     </template>
   </div>
 </template>

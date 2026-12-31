@@ -103,7 +103,7 @@ const stat = (over: Record<string, unknown>) => ({
 });
 
 beforeEach(() => {
-  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgGame', 'elgPlayerGameStat', 'elgPlayer', 'elgSeasonRoster', 'news', 'prize', 'contentSection', 'contactMessage']) db[name] = model();
+  for (const name of ['user', 'gameSettings', 'round', 'turn', 'turnGame', 'elgGame', 'elgPlayerGameStat', 'elgPlayer', 'elgSeasonRoster', 'news', 'prize', 'contentSection', 'contactMessage', 'league']) db[name] = model();
   db.$transaction = vi.fn(async (ops: unknown[]) => Promise.all(ops));
   m('turnGame').count.mockResolvedValue(0); // live games of the current Turn (Phase 6)
   clearMemoryCache();
@@ -587,6 +587,7 @@ describe('public cache after admin writes', () => {
   });
 
   it('clears it when a Round is deleted', async () => {
+    m('league').count.mockResolvedValue(0);
     m('round').delete.mockResolvedValue({});
     expect(await reloadsAfter(() => call('DELETE', '/api/rounds/1', undefined, [adminCookie]), 204)).toBe(true);
   });

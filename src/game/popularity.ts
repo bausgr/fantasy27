@@ -8,8 +8,8 @@ import { invalidate } from '../lib/cache.js';
 import { DEFAULT_COMPETITION } from './rules.js';
 
 export const POPULARITY_EVERY_MS = 60 * 60_000;
-/** The advisory lock key of a refresh (any fixed bigint; the tick has 4627001). */
-const POPULARITY_LOCK_KEY = 4_627_002;
+/** The advisory lock key of a refresh (any fixed bigint; taken: 4627001 the tick, 4627002 deleting a team, 4627003 leagues). */
+const POPULARITY_LOCK_KEY = 4_627_004;
 
 export interface PopularityResult {
   /** Players whose number changed. */

@@ -53,19 +53,19 @@ watch(data, async () => {
       <section v-for="s in sections" :id="s.anchor" :key="s.anchor" :aria-labelledby="`${s.anchor}-h`" class="scroll-mt-24">
         <h2 :id="`${s.anchor}-h`" class="display font-bold text-3xl mb-2">{{ s.heading }}</h2>
         <TextBlocks :text="s.body" class="text-(--text)/90" />
-        <div v-if="s.anchor === 'scoring' && data" class="slab relative overflow-x-auto my-3">
-          <table class="w-full text-sm">
+        <div v-if="s.anchor === 'scoring' && data" class="relative overflow-x-auto my-3">
+          <table class="row-table w-full text-sm">
             <caption class="sr-only">Player actions and points</caption>
             <thead><tr class="text-left text-(--muted)"><th scope="col" class="px-3 py-2">Action</th><th scope="col" class="px-3 py-2 text-right">Points</th></tr></thead>
             <tbody>
-              <tr v-for="row in data.tables.pir" :key="row.action" class="border-t border-(--line)">
+              <tr v-for="row in data.tables.pir" :key="row.action">
                 <td class="px-3 py-1.5">{{ row.action }}</td><td class="px-3 py-1.5 text-right tabular-nums">{{ signed(row.points) }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div v-if="s.anchor === 'coach' && data" class="slab relative overflow-x-auto my-3">
-          <table class="w-full text-sm">
+        <div v-if="s.anchor === 'coach' && data" class="relative overflow-x-auto my-3">
+          <table class="row-table w-full text-sm">
             <caption class="sr-only">Coach points by result</caption>
             <thead>
               <tr class="text-left text-(--muted)">
@@ -73,7 +73,7 @@ watch(data, async () => {
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in data.tables.coach" :key="row.result" class="border-t border-(--line)">
+              <tr v-for="row in data.tables.coach" :key="row.result">
                 <td class="px-3 py-1.5">{{ row.result }}</td>
                 <td class="px-3 py-1.5 text-right tabular-nums">{{ signed(row.win) }}</td>
                 <td class="px-3 py-1.5 text-right tabular-nums">{{ signed(row.loss) }}</td>

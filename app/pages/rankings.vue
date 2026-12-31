@@ -121,6 +121,11 @@ function pickRound(e: Event) {
   round.value = Number((e.target as HTMLSelectElement).value) || null;
   page.value = 1;
 }
+/** At the ends the page buttons do nothing but stay focusable (aria-disabled), or the keyboard focus would be lost. */
+function goTo(n: number) {
+  if (data.value && n >= 1 && n <= data.value.pages) page.value = n;
+}
+const PAGER_BTN = 'btn btn-ghost rounded-lg !min-h-11 !px-3 sm:!px-4 aria-disabled:opacity-40 aria-disabled:cursor-not-allowed';
 const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
 </script>
 
@@ -158,7 +163,7 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
       </div>
       <div v-if="scope === 'round' && data?.rounds.length">
         <label class="sr-only" for="rk-round">Round</label>
-        <select id="rk-round" class="field !w-auto !min-h-11 display font-bold" :value="data.round?.number ?? ''" @change="pickRound">
+        <select id="rk-round" class="field rounded-lg !w-auto !min-h-11 display font-bold" :value="data.round?.number ?? ''" @change="pickRound">
           <option v-for="r in data.rounds" :key="r.number" :value="r.number">
             {{ r.name }}{{ r.number === data.round?.number && data.round.provisional ? ' (provisional)' : '' }}
           </option>
@@ -166,16 +171,16 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
       </div>
       <div class="ml-auto w-full sm:w-72">
         <label class="sr-only" for="rk-q">Search teams or managers</label>
-        <input id="rk-q" v-model="query" type="search" class="field" placeholder="Search teams or managers" maxlength="24" autocomplete="off" />
+        <input id="rk-q" v-model="query" type="search" class="field rounded-lg" placeholder="Search teams or managers" maxlength="24" autocomplete="off" />
       </div>
     </div>
 
     <div id="rk-panel" role="tabpanel" :aria-labelledby="`tab-${scope}`" class="grid gap-3">
-      <section aria-label="Ranking" class="slab overflow-hidden">
-        <p v-if="notFound" class="px-4 py-6" role="alert">This league does not exist.</p>
-        <p v-else-if="error" class="px-4 py-6" role="alert">{{ error }}</p>
-        <p v-else-if="loading && !data" class="px-4 py-6 text-(--muted)" role="status">Loading the ranking…</p>
-        <table v-else-if="data" class="w-full text-sm table-fixed sm:table-auto">
+      <section aria-label="Ranking">
+        <p v-if="notFound" class="slab px-4 py-6" role="alert">This league does not exist.</p>
+        <p v-else-if="error" class="slab px-4 py-6" role="alert">{{ error }}</p>
+        <p v-else-if="loading && !data" class="slab px-4 py-6 text-(--muted)" role="status">Loading the ranking…</p>
+        <table v-else-if="data" class="row-table row-hover w-full text-sm table-fixed sm:table-auto">
           <caption class="sr-only">
             {{ data.scope === 'season' ? `${leagueName}, season ranking` : `${leagueName}, ${roundLabel || 'Round'} ranking` }}
           </caption>
@@ -192,7 +197,7 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
                 {{ search ? 'No team matches this search. Try another name.' : 'No teams yet.' }}
               </td>
             </tr>
-            <tr v-for="r in data.items" :key="r.teamId" class="border-t border-(--line) hover:bg-(--panel-2)/60" :class="{ 'rank-me': ownIds.has(r.teamId) }">
+            <tr v-for="r in data.items" :key="r.teamId" :class="{ 'rank-me': ownIds.has(r.teamId) }">
               <td class="pl-3 sm:pl-4 pr-1 sm:pr-2 py-2">
                 <span class="num text-xl sm:text-2xl" :class="(r.rank !== null && medal(r.rank)) || 'text-(--muted)'">
                   <template v-if="r.rank !== null">{{ formatRank(r.rank) }}</template>
@@ -217,17 +222,17 @@ const medal = (rank: number) => (rank <= 3 ? `medal-${rank}` : '');
 
     <div class="flex flex-wrap items-center justify-end gap-3 mt-4">
       <nav v-if="data && data.pages > 1" aria-label="Pages" class="flex items-center gap-1 sm:gap-2">
-        <button type="button" class="btn btn-ghost !min-h-11 !px-3 sm:!px-4" :disabled="data.page <= 1" aria-label="First 50 teams" @click="page = 1">
+        <button type="button" :class="PAGER_BTN" :aria-disabled="data.page <= 1" aria-label="First 50 teams" @click="goTo(1)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 6l-6 6 6 6M7 6v12" /></svg>
         </button>
-        <button type="button" class="btn btn-ghost !min-h-11 !px-3 sm:!px-4" :disabled="data.page <= 1" aria-label="Previous 50 teams" @click="page--">
+        <button type="button" :class="PAGER_BTN" :aria-disabled="data.page <= 1" aria-label="Previous 50 teams" @click="goTo(page - 1)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
         </button>
         <span class="text-sm tabular-nums min-w-28 sm:min-w-40 text-center" aria-live="polite">{{ pageText }}</span>
-        <button type="button" class="btn btn-ghost !min-h-11 !px-3 sm:!px-4" :disabled="data.page >= data.pages" aria-label="Next 50 teams" @click="page++">
+        <button type="button" :class="PAGER_BTN" :aria-disabled="data.page >= data.pages" aria-label="Next 50 teams" @click="goTo(page + 1)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
         </button>
-        <button type="button" class="btn btn-ghost !min-h-11 !px-3 sm:!px-4" :disabled="data.page >= data.pages" aria-label="Last teams" @click="page = data.pages">
+        <button type="button" :class="PAGER_BTN" :aria-disabled="data.page >= data.pages" aria-label="Last teams" @click="goTo(data.pages)">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l6 6-6 6M17 6v12" /></svg>
         </button>
       </nav>

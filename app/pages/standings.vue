@@ -48,24 +48,24 @@ const pct = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
     <p v-if="error" role="alert" class="slab p-6 text-(--bad) font-semibold">{{ error }}</p>
     <p v-else-if="loading && !data" role="status" class="slab p-6 text-(--muted)">Loading the standings…</p>
     <template v-else-if="data">
-      <div class="slab relative overflow-x-auto scroll-x" tabindex="0" role="region" aria-label="Standings table, scrolls sideways">
-        <table class="w-full text-sm border-collapse">
+      <div class="relative overflow-x-auto scroll-x" tabindex="0" role="region" aria-label="Standings table, scrolls sideways">
+        <table class="row-table row-hover w-full text-sm">
           <caption class="sr-only">
             EuroLeague standings: games played, wins, losses, win percentage, points for and against, home, away and overtime records, last 10 games, streak
           </caption>
           <thead>
             <tr class="text-left text-(--muted)">
               <th scope="col" class="px-3 py-2 w-10">#</th>
-              <th scope="col" class="px-3 py-2 sticky left-0 bg-(--panel) z-10">Club</th>
+              <th scope="col" class="px-3 py-2 sticky left-0 bg-(--ink) z-10">Club</th>
               <th v-for="[abbr, title] in COLUMNS" :key="abbr" scope="col" class="px-2 py-2 text-right whitespace-nowrap">
                 <abbr :title="title" class="no-underline">{{ abbr }}</abbr>
               </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in data.rows" :key="r.club" class="border-t border-(--line) hover:bg-(--panel-2)/60">
+            <tr v-for="r in data.rows" :key="r.club">
               <td class="px-3 py-2 border-l-4 num text-lg" :class="zone(r.rank)">{{ r.rank }}<span v-if="zoneName(r.rank)" class="sr-only">, {{ zoneName(r.rank) }}</span></td>
-              <th scope="row" class="px-3 py-2 font-normal sticky left-0 bg-(--panel) z-10">
+              <th scope="row" class="px-3 py-2 font-normal sticky left-0 z-10">
                 <span class="flex items-center gap-2 whitespace-nowrap">
                   <TeamCrest :code="clubTag(clubs, r.club)" :url="clubs.get(r.club)?.crestUrl ?? null" size="w-7 h-7" />
                   <span class="display font-bold text-base">{{ clubs.get(r.club)?.shortName ?? r.club }}</span>

@@ -71,6 +71,8 @@ model User {
   contentEdits      ContentSection[]
   userteams         Userteam[]
   roundReminderLogs RoundReminderLog[]
+  ownedLeagues      League[]
+  leagueMembers     LeagueMember[]
 
   @@map("users")
 }
@@ -523,6 +525,7 @@ model Round {
   performances   PlayerPerformance[]
   statistics     PlayerStatistic[]
   reminderLogs   RoundReminderLog[]
+  leaguesFrom    League[]
 
   @@unique([competition, seasonCode, number])
   @@map("rounds")
@@ -871,6 +874,7 @@ model Userteam {
   slots         UserteamSlot[]
   rounds        UserteamRound[]
   turns         UserteamTurn[]
+  leagueMembers LeagueMember[]
 
   @@unique([userId, competition, seasonCode, teamNumber], where: raw("deactivated_at IS NULL"))
   @@unique([competition, seasonCode, nameKey], where: raw("deactivated_at IS NULL"))
@@ -1010,4 +1014,75 @@ model InjuryAlias {
   @@unique([competition, teamCode, nameKey])
   @@index([playerId])
   @@map("injury_aliases")
+}
+
+enum LeagueVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+enum LeagueMode {
+  CLASSIC
+  H2H
+}
+
+/// A private or public league of teams (src/leagues/). Not the country and club leagues: those are filters.
+/// Points = userteams.season_score - league_members.points_before.
+model League {
+  id           Int              @id @default(autoincrement())
+  competition  String           @default("E")
+  seasonCode   String           @map("season_code")
+  name         String
+  /// teamNameKey(name): unique per season among public leagues that aren't deleted.
+  nameKey      String           @map("name_key")
+  visibility   LeagueVisibility
+  mode         LeagueMode       @default(CLASSIC)
+  /// Always an active member; null only once the league is deleted.
+  ownerUserId  Int?             @map("owner_user_id")
+  /// The current Round or a later one when picked; changeable until its first lock.
+  firstRoundId Int              @map("first_round_id")
+  /// null = no maximum.
+  maxTeams     Int?             @map("max_teams")
+  memberCount  Int              @default(0) @map("member_count")
+  /// Private leagues only (CHECK), 10 characters without the dash.
+  joinCode     String?          @unique @map("join_code")
+  /// Public leagues: hidden by the admin (not listed, can't be joined; members still see it).
+  hiddenAt     DateTime?        @map("hidden_at")
+  deletedAt    DateTime?        @map("deleted_at")
+  createdAt    DateTime         @default(now()) @map("created_at")
+  /// Part of the standings' cache key: every change of the members or the settings moves it.
+  updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at")
+
+  owner      User?          @relation(fields: [ownerUserId], references: [id], onDelete: SetNull)
+  firstRound Round          @relation(fields: [firstRoundId], references: [id], onDelete: Restrict)
+  members    LeagueMember[]
+
+  @@unique([competition, seasonCode, nameKey], map: "leagues_public_name_key", where: raw("visibility = 'PUBLIC' AND deleted_at IS NULL"))
+  @@index([competition, seasonCode, memberCount(sort: Desc), id], map: "leagues_public_list_idx", where: raw("visibility = 'PUBLIC' AND deleted_at IS NULL AND hidden_at IS NULL"))
+  @@map("leagues")
+}
+
+/// One team's stay in a league; leaving keeps the row (left_at), so a removed user can't come back.
+model LeagueMember {
+  id            Int       @id @default(autoincrement())
+  leagueId      Int       @map("league_id")
+  userteamId    Int?      @map("userteam_id")
+  userId        Int?      @map("user_id")
+  createdLeague Boolean   @default(false) @map("created_league")
+  /// The team's points in the Rounds before the league's first one; null until that Round is the current one.
+  pointsBefore  Decimal?  @map("points_before") @db.Decimal(7, 1)
+  joinedAt      DateTime  @default(now()) @map("joined_at")
+  leftAt        DateTime? @map("left_at")
+  /// Set with left_at when the owner removed the team.
+  removedAt     DateTime? @map("removed_at")
+
+  league   League    @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  userteam Userteam? @relation(fields: [userteamId], references: [id], onDelete: SetNull)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([leagueId, userId], map: "league_members_one_team_key", where: raw("left_at IS NULL"))
+  @@index([userteamId], map: "league_members_team_idx", where: raw("left_at IS NULL"))
+  @@index([userId], map: "league_members_user_idx")
+  @@index([leagueId], map: "league_members_to_fill_idx", where: raw("points_before IS NULL AND left_at IS NULL"))
+  @@map("league_members")
 }

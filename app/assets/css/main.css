@@ -63,6 +63,25 @@ body {
   .team-box:hover { --text: var(--ink); --muted: var(--muted-on-light); --orange: #006787; --good: #1b6b33; --bad: #b3261e; background: #e3e8eb; color: var(--ink); }
 }
 
+/* Leagues. The choice cards of the create form: the whole card is the radio's label. */
+.choice { display: flex; gap: 0.75rem; padding: 0.85rem 1rem; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.choice:hover { border-color: var(--muted); }
+.choice:has(input:checked) { border-color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
+.choice:has(input:focus-visible) { outline: 3px solid var(--orange); outline-offset: 2px; }
+.choice input { appearance: none; flex: none; width: 20px; height: 20px; margin-top: 2px; border-radius: 99px; border: 2px solid var(--muted); outline: 0; }
+.choice input:checked { border: 6px solid var(--orange); }
+/* The league page's Manage / Options menu. */
+.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 15; width: 15rem; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+.menu button { display: flex; align-items: center; gap: 0.65rem; width: 100%; min-height: 44px; padding: 0 0.75rem; font-weight: 600; text-align: left; border-radius: 4px; cursor: pointer; }
+.menu button:hover { background: var(--grey-hover); }
+/* Create / join box on the team overview: the accent reversed, so it stands out from the dark rows (Chris, 2026-12-31). */
+.join-box { background: var(--orange); color: var(--on-orange); }
+.join-box .join-main { background: var(--ink); color: var(--text); border: 1px solid var(--ink); }
+.join-box .join-main:hover { background: var(--panel-2); }
+.join-box .join-second { background: transparent; color: var(--on-orange); border: 2px solid var(--on-orange); }
+.join-box .join-second:hover { background: var(--on-orange); color: var(--text); }
+.join-box :focus-visible { outline-color: var(--ink); }
+
 /* Parquet court. */
 .court {
   background:
@@ -88,6 +107,16 @@ body {
 @media (prefers-reduced-motion: no-preference) { .hero-scene { transition: opacity 700ms ease; } }
 .hero-pause { position: absolute; right: 10px; bottom: 2px; z-index: 1; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: rgba(16, 18, 20, 0.7); color: var(--text); }
 .hero-pause:hover { background: var(--panel-2); }
+/* Home's scrolling headlines (NewsLine.vue): two equal lists side by side, moved by one of them. */
+.news-line :focus-visible { outline-color: var(--ink); outline-offset: -4px; }
+.news-line-view { overflow: hidden; container-type: inline-size; }
+.news-line-track { flex: none; animation: news-line linear infinite; }
+.news-line-track > ul { min-width: 100cqw; }
+.news-line-track:hover, .news-line-track.is-paused { animation-play-state: paused; }
+/* Reached with the keyboard: it stands still at its start, and NewsLine.vue scrolls to the headline. Not on a mouse press: the link would jump away. */
+.news-line-track:has(:focus-visible) { animation: none; }
+@keyframes news-line { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .news-line-view { overflow-x: auto; } .news-line-track { animation: none; } }
 @media (min-width: 768px) { .hero-pause { bottom: 10px; } }
 
 /* The team overview's header: a brighter grey court (use with .court). */
@@ -295,7 +324,20 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 .venue { display: inline-flex; align-items: center; gap: 0.2rem; }
 /* The player's own teams: a blue-grey lighter than the other rows, with lighter muted text to match. */
 .rank-me { --muted: #ccd3d8; background: #2c4450; box-shadow: inset 3px 0 0 var(--orange); }
-tr.rank-me:hover { background: #33505e; }
+
+/* Tables: every row is a box of its own (Chris, 2026-12-31): a gap between the rows, rounded ends, no lines and no frame
+   around the table. The cells carry the colour, so columns that stay put while the rest scrolls cover it.
+   row-hover: rows that react to the pointer. row-light: a table inside a panel, one step lighter than the panel. */
+.row-table { --row: var(--panel); --row-hover: color-mix(in srgb, var(--panel-2) 60%, var(--panel)); border-collapse: separate; border-spacing: 0 6px; }
+.row-table.row-light { --row: var(--panel-2); --row-hover: var(--raise); }
+.row-table > tbody > tr > * { background-color: var(--row); }
+.row-table > tbody > tr > :first-child { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+.row-table > tbody > tr > :last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+.row-table > tbody > tr.rank-me { --row: #2c4450; --row-hover: #33505e; background: none; box-shadow: none; }
+.row-table > tbody > tr.rank-me > :first-child { box-shadow: inset 3px 0 0 var(--orange); }
+@media (hover: hover) { .row-table.row-hover > tbody > tr:hover > * { background-color: var(--row-hover); } }
+/* A column that stands out a little (FPT in the player stats). */
+.row-table > tbody > tr > .row-mark { background-image: linear-gradient(color-mix(in srgb, var(--panel-2) 60%, transparent) 0 0); }
 .medal-1 { color: #f2c14e; } .medal-2 { color: #d9d4cc; } .medal-3 { color: #e0915a; }
 dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(20rem, 100vw); max-width: none; }
 
@@ -382,10 +424,10 @@ dialog.player-card { overflow: hidden; max-width: min(540px, calc(100vw - 24px))
 .pc-table.pc-wide { cursor: grab; user-select: none; }
 .pc-table.pc-grabbed { cursor: grabbing; }
 .pc-table.pc-wide:not(.pc-grabbed) :is(.pc-col-round, .pc-col-vs) { cursor: default; }
-.pc-table .pc-col-round, .pc-table .pc-col-vs { position: sticky; background: var(--panel); }
+.pc-table .pc-col-round, .pc-table .pc-col-vs { position: sticky; }
+.pc-table thead :is(.pc-col-round, .pc-col-vs) { background: var(--ink); }
 .pc-table .pc-col-round { left: 0; width: 46px; min-width: 46px; }
-.pc-table .pc-col-vs { left: 46px; box-shadow: 1px 0 0 var(--line); }
-.pc-table tbody tr:hover > * { background: var(--panel-2); }
+.pc-table .pc-col-vs { left: 46px; }
 @media (max-width: 639px) {
   dialog.player-card { margin: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
   .pc-body { height: 100%; max-height: none; overflow-y: auto; border-radius: 0; }

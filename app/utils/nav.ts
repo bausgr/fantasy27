@@ -1,5 +1,5 @@
-// The app shell's navigation (the mockup's order; Rankings moved up from Classic fantasy, Chris 2026-12-25).
-export type NavIcon = 'home' | 'stats' | 'lineups' | 'injuries' | 'news' | 'schedule' | 'standings' | 'rules' | 'prizes' | 'contact' | 'team' | 'more' | 'plus' | 'rankings';
+// The app shell's navigation, in groups by subject (Chris, 2026-12-31).
+export type NavIcon = 'home' | 'stats' | 'lineups' | 'injuries' | 'news' | 'schedule' | 'standings' | 'rules' | 'prizes' | 'contact' | 'team' | 'more' | 'plus' | 'rankings' | 'leagues';
 
 export interface NavItem {
   to: string;
@@ -7,18 +7,40 @@ export interface NavItem {
   icon: NavIcon;
 }
 
-export const MAIN_NAV: readonly NavItem[] = [
-  { to: '/', label: 'Home', icon: 'home' },
-  { to: '/stats', label: 'Stats centre', icon: 'stats' },
-  { to: '/lineups', label: 'Lineups', icon: 'lineups' },
-  { to: '/injuries', label: 'Injuries', icon: 'injuries' },
-  { to: '/news', label: 'News', icon: 'news' },
-  { to: '/schedule', label: 'Schedule', icon: 'schedule' },
-  { to: '/standings', label: 'Standings', icon: 'standings' },
-  { to: '/rankings', label: 'Rankings', icon: 'rankings' },
-  { to: '/rules', label: 'Rules', icon: 'rules' },
-  { to: '/prizes', label: 'Prizes', icon: 'prizes' },
-  { to: '/contact', label: 'Contact us', icon: 'contact' },
+export interface NavGroup {
+  /** Shown above the group; Home stands alone, without one. */
+  title: string | null;
+  items: readonly NavItem[];
+}
+
+export const MAIN_NAV: readonly NavGroup[] = [
+  { title: null, items: [{ to: '/', label: 'Home', icon: 'home' }] },
+  {
+    title: 'Fantasy',
+    items: [
+      { to: '/rankings', label: 'Rankings', icon: 'rankings' },
+      { to: '/leagues', label: 'Leagues', icon: 'leagues' },
+      { to: '/prizes', label: 'Prizes', icon: 'prizes' },
+    ],
+  },
+  {
+    title: 'EuroLeague',
+    items: [
+      { to: '/lineups', label: 'Lineups', icon: 'lineups' },
+      { to: '/injuries', label: 'Injuries', icon: 'injuries' },
+      { to: '/stats', label: 'Stats centre', icon: 'stats' },
+      { to: '/schedule', label: 'Schedule', icon: 'schedule' },
+      { to: '/standings', label: 'Standings', icon: 'standings' },
+      { to: '/news', label: 'News', icon: 'news' },
+    ],
+  },
+  {
+    title: 'Help',
+    items: [
+      { to: '/rules', label: 'Rules', icon: 'rules' },
+      { to: '/contact', label: 'Contact us', icon: 'contact' },
+    ],
+  },
 ];
 
 /** The phone's bottom bar (More opens the drawer with the rest); short names, the buttons are small. */

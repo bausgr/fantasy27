@@ -166,6 +166,7 @@ const SCORED = 'This has scores, rankings or statistics already, so it can\'t be
 roundsRouter.delete('/:id', async (req, res) => {
   const id = idParam.safeParse(req.params.id);
   if (!id.success) throw new NotFound('Round not found.');
+  if ((await prisma.league.count({ where: { firstRoundId: id.data } })) > 0) throw new Conflict('A league starts in this Round, so it can\'t be deleted.');
   try {
     await prisma.round.delete({ where: { id: id.data } });
   } catch (err) {

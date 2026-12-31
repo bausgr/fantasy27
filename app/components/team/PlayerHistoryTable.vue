@@ -35,8 +35,8 @@ const tone = (change: number | null) => (change === null || change === 0 ? 'text
 </script>
 
 <template>
-  <div ref="scroller" class="slab pc-scroll overflow-x-auto" tabindex="0" role="region" aria-label="Round by Round stats">
-    <table class="pc-table w-full text-sm tabular-nums" :class="{ 'pc-wide': wide, 'pc-grabbed': grabbed }" v-on="dragEvents">
+  <div ref="scroller" class="pc-scroll overflow-x-auto" tabindex="0" role="region" aria-label="Round by Round stats">
+    <table class="pc-table row-table row-hover w-full text-sm tabular-nums" :class="{ 'pc-wide': wide, 'pc-grabbed': grabbed }" v-on="dragEvents">
       <caption class="sr-only">Round by Round: opponent, price, price change, fantasy points and stats</caption>
       <thead>
         <tr>
@@ -52,7 +52,7 @@ const tone = (change: number | null) => (change === null || change === 0 ? 'text
         </tr>
       </thead>
       <tbody>
-        <tr v-for="g in games" :key="g.gameCode" class="border-t border-(--line)">
+        <tr v-for="g in games" :key="g.gameCode">
           <td class="pc-col-round">{{ g.round }}</td>
           <th scope="row" class="pc-col-vs">
             <button type="button" class="min-h-6 text-(--text) text-sm hover:text-(--orange) cursor-pointer" :aria-label="`Round ${g.round} ${g.home ? 'vs' : '@'} ${g.opponent.tag}: open the game`" @click="emit('open', g.gameCode)">

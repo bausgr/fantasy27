@@ -623,7 +623,18 @@ describe('GET /api/public/rankings', () => {
     await call('GET', '/api/public/rankings?q=galis');
     await call('GET', '/api/public/rankings?q=galis');
     expect(m('userteam').findMany).toHaveBeenCalledTimes(3);
-    expect(m('userteam').findMany.mock.calls[2]![0].where.OR).toHaveLength(3);
+    expect(m('userteam').findMany.mock.calls[2]![0].where.OR).toHaveLength(4);
+  });
+
+  it('searches the display name only of owners without a first and last name, as the page shows them', async () => {
+    await call('GET', '/api/public/rankings?q=galis');
+    const like = { contains: 'galis', mode: 'insensitive' };
+    expect(m('userteam').findMany.mock.calls[0]![0].where.OR).toEqual([
+      { name: like },
+      { user: { firstName: like } },
+      { user: { lastName: like } },
+      { user: { name: like, AND: [{ OR: [{ firstName: null }, { firstName: '' }] }, { OR: [{ lastName: null }, { lastName: '' }] }] } },
+    ]);
   });
 
   it('drops LIKE wildcards from the search; a search of wildcards only is no search', async () => {
@@ -678,7 +689,7 @@ describe('GET /api/public/rankings for one league', () => {
     expect(body).toMatchObject({ league: { kind: 'country', code: 'GR', name: 'Greece' }, items: [{ teamId: 4, rank: 7, score: 410.5 }] });
     const where = m('userteam').findMany.mock.calls[0]![0].where;
     expect(where).toMatchObject({ seasonCode: 'E2026', deactivatedAt: null, user: { countryCode: 'GR' } });
-    expect(where.OR).toHaveLength(3);
+    expect(where.OR).toHaveLength(4);
   });
 
   it('lists a club\'s teams, by season and by Round', async () => {

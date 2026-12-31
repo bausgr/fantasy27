@@ -11,7 +11,9 @@
 //   5. the claimed live poll, then every game of the Turn final → Check results (a conditional update, safe
 //      without the lock);
 //   6. the claimed reminder emails, within a time budget;
-//   7. the claimed injury run.
+//   7. the claimed injury run;
+//   8. members of private and public leagues without points_before, once the league's first Round is the current one
+//      (one UPDATE that usually finds nothing, src/leagues/rounds.ts).
 // Most ticks do nothing and take a few milliseconds. Only one server runs the claims at a time: they hold a Postgres
 // transaction-level advisory lock, and a second server's tick finds it taken and skips. Each claim is a conditional
 // write: a claimed reminder batch or injury run is never started twice. The next live poll is due one interval after
@@ -21,6 +23,8 @@
 import type { Db, DbClient } from '../db.js';
 import type { EuroleagueApi } from '../euroleague/client.js';
 import { DEFAULT_COMPETITION } from '../game/rules.js';
+import { fillPointsBefore } from '../leagues/rounds.js';
+import { invalidate } from '../lib/cache.js';
 import { simulationRunning } from '../jobs/runner.js';
 import { scratchExists } from '../sim/liveness.js';
 import { allGamesFinal, pollLive, type LiveResult } from './live.js';
@@ -46,6 +50,8 @@ export interface TickResult {
   checkLiveScores?: boolean;
   reminders?: number;
   injuries?: InjuryRunResult;
+  /** League members whose points before the league's first Round were filled in. */
+  leagueMembers?: number;
   errors: string[];
 }
 
@@ -235,6 +241,12 @@ export async function tickAfterClaims(
     const injuries = await step('injuries', result.errors, () => deps.runInjuries(db));
     if (injuries) result.injuries = injuries;
   }
+  // 8. Leagues (last: nothing else waits for them).
+  const filled = await step('leagues', result.errors, () => fillPointsBefore(db));
+  if (filled) {
+    result.leagueMembers = filled;
+    await invalidate('rank:league:');
+  }
   return result;
 }
 
@@ -282,6 +294,7 @@ export function describeTick(result: TickResult): string | null {
   if (result.checkLiveScores) parts.push('all games final: Check results');
   if (result.reminders) parts.push(`${result.reminders} Round reminders`);
   if (result.injuries) parts.push(`injuries: ${result.injuries.rows} rows, ${result.injuries.changed} changed`);
+  if (result.leagueMembers) parts.push(`leagues: ${result.leagueMembers} members' earlier points`);
   if (result.errors.length > 0) parts.push(`errors: ${result.errors.join('; ')}`);
   return parts.length > 0 ? `Tick: ${parts.join(', ')}` : null;
 }

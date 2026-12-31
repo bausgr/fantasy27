@@ -21,7 +21,7 @@ const model = () => ({
   delete: vi.fn(),
   deleteMany: vi.fn(),
 });
-const db = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof model>> & { $transaction?: ReturnType<typeof vi.fn> });
+const db = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof model>> & { $transaction?: ReturnType<typeof vi.fn>; $executeRaw?: ReturnType<typeof vi.fn> });
 vi.mock('../src/db.js', () => ({ prisma: db }));
 // The real runInBackground, wrapped so a test can wait for the work that runs after a 202.
 vi.mock('../src/lib/background.js', async (importOriginal) => {
@@ -52,8 +52,10 @@ afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
 let logged: string[];
 beforeEach(() => {
-  for (const name of ['user', 'refreshToken', 'emailToken', 'oAuthAccount', 'gameSettings', 'elgTeam']) db[name] = model();
-  db.$transaction = vi.fn(async (ops: unknown[]) => Promise.all(ops));
+  for (const name of ['user', 'refreshToken', 'emailToken', 'oAuthAccount', 'gameSettings', 'elgTeam', 'leagueMember']) db[name] = model();
+  db.$transaction = vi.fn(async (ops: unknown) => (typeof ops === 'function' ? (ops as (tx: unknown) => unknown)(db) : Promise.all(ops as unknown[])));
+  db.$executeRaw = vi.fn(async () => 0);
+  db['leagueMember']!.findMany.mockResolvedValue([]); // in no league: tests-db/leagues.test.ts
   background.mockClear();
   clearMemoryCache();
   db['gameSettings']!.findUnique.mockResolvedValue({ seasonCode: 'E2026' });

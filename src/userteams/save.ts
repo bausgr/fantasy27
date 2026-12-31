@@ -8,6 +8,7 @@ import { deleteDraft, draftTtl, setDraft, windowKey } from '../game/drafts.js';
 import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { invalidate } from '../lib/cache.js';
+import { leaveAllLeagues, lockUser } from '../leagues/members.js';
 import { AppError, Conflict, NotFound, Validation } from '../lib/errors.js';
 import { isUniqueError } from '../lib/http.js';
 import { effectiveStatus } from '../engine/status.js';
@@ -24,7 +25,7 @@ export const LOCKED = 'The game is locked: no changes until this Turn\'s scores 
 export const DELETE_CLOSED = 'You can delete a team when trades are open.';
 
 /** Deletes wait for each other: each one moves the Global League ranks below it up by one (src/engine/tick.ts has key 1). */
-const DELETE_LOCK_KEY = 4_627_002;
+export const DELETE_LOCK_KEY = 4_627_002;
 
 /** 400 with the rule codes, so the page can show the sentence and mark the slot. */
 export class RuleError extends AppError {
@@ -113,7 +114,7 @@ async function currentWindow(tx: Prisma.TransactionClient) {
 
 /**
  * "Delete team": the team is deactivated (Chris, 2026-12-24). Its row and history stay, no page shows it, its name and
- * place are free, and the teams ranked below it in the Global League move up. `confirm` is the name as typed.
+ * place are free, the teams ranked below it in the Global League move up, and it leaves its private and public leagues. `confirm` is the name as typed.
  */
 export async function deactivateTeam(userId: number, teamId: number, confirm: string): Promise<void> {
   const team = await findOwnTeam(userId, teamId);
@@ -121,12 +122,14 @@ export async function deactivateTeam(userId: number, teamId: number, confirm: st
   if (confirm !== team.name) throw new Validation({ confirm: ['The name does not match.'] });
 
   await prisma.$transaction(async (tx) => {
+    await lockUser(tx, userId);
     const current = await currentWindow(tx);
     if (!current || current.status !== 'TRADES_OPEN' || current.lock_reached) throw new Conflict(DELETE_CLOSED);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DELETE_LOCK_KEY}::bigint)`;
     // Read again under the lock: another delete may have moved this team up.
     const now = await tx.userteam.findFirst({ where: { id: team.id, userId, ...ACTIVE_TEAM }, select: { globalRank: true } });
     if (!now) throw new NotFound('Team not found.');
+    await leaveAllLeagues(tx, { userteamId: team.id });
     await tx.userteam.update({ where: { id: team.id }, data: { deactivatedAt: new Date(), globalRank: null } });
     if (now.globalRank !== null) {
       await tx.userteam.updateMany({

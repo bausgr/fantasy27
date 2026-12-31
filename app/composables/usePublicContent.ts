@@ -2,7 +2,8 @@
 import { onMounted, ref, shallowRef, watch, type Ref } from 'vue';
 import { ApiError, apiRequest } from '~/composables/useApi';
 
-export function usePublicContent<T>(path: () => string) {
+/** `before` runs once before the first load (e.g. the session check, when the path depends on who is signed in). */
+export function usePublicContent<T>(path: () => string, before?: () => Promise<unknown>) {
   const data = shallowRef<T | null>(null);
   const loading = ref(true);
   const error = ref('');
@@ -28,10 +29,22 @@ export function usePublicContent<T>(path: () => string) {
     }
   }
 
-  onMounted(() => {
-    void load();
-    watch(path, () => void load());
-  });
+  if (before) {
+    let ready = false;
+    onMounted(async () => {
+      await before();
+      ready = true;
+      void load();
+    });
+    watch(path, () => {
+      if (ready) void load();
+    });
+  } else {
+    onMounted(() => {
+      void load();
+      watch(path, () => void load());
+    });
+  }
 
   return { data: data as Ref<T | null>, loading, error, notFound, reload: () => load(), refresh: () => load(true) };
 }

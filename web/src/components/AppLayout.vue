@@ -41,6 +41,7 @@ const NAV = [
     label: 'Player app',
     items: [
       { to: '/userteams', label: 'Userteams', icon: 'fa-people-group' },
+      { to: '/leagues', label: 'Leagues', icon: 'fa-ranking-star' },
       { to: '/messages', label: 'Messages', icon: 'fa-envelope' },
       { to: '/rules', label: 'Rules text', icon: 'fa-book' },
     ],
