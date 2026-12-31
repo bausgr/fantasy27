@@ -1,6 +1,6 @@
 ---
 name: f27-dry-run
-description: Browser dry run of the Fantasy27 Turn/Round engine on the local database with 8 fake managers and a throwaway player account. Prices start from the imported initial values (never overwritten), the engine replays the Rounds before a chosen one, then a real past Round is played live in the browser (lock at the exact second, live scores, Check results, Complete Turn, Substitutions open, Complete Turn and Round, next Round trades open), with independent SQL checks of the scores and prices, and a backup and restore. Use this whenever Chris wants to test or retest the game flow, the live scores, the Turn engine, Round completion, prices or rankings "for real", to "play a Round", "simulate a Round", "test with fake players/managers/teams", "do the dry run again", or check a change to the engine, the team page or the scores in the running app, even if he doesn't say "dry run".
+description: Browser dry run of the Fantasy27 Turn/Round engine on the local database - fake managers play one past Round live in the browser (lock, live scores, Turn and Round completion), with SQL checks, backup and restore. Use it to play or retest one Round, or to check a change to the engine, live scores, prices, rankings or team page in the running app. For a whole season, use f27-season-sim.
 ---
 
 # Fantasy27 dry run with 8 fake managers
@@ -13,9 +13,9 @@ local database, with history behind it so rankings and prices mean something. It
 can't: the exact-second lock with no reload, the ticker, the live poller against the real API, the admin Turn
 control, and what a player actually sees at each status.
 
-It rewrites a lot of local data (prices, results, lock times, tip-offs). So it always starts from a backup and
-ends by restoring it, and Chris approves both the run and the restore (CLAUDE.md: destructive SQL and restores
-need his yes). Everything here works on the local database only; the scripts refuse any other host.
+It rewrites a lot of data (prices, results, lock times, tip-offs) and needs an empty season. **So it runs only on a
+separate local copy of the database, never on `fantasy27`**: that one holds the real game and the 100,000 load users
+(`@load.example.com`), which Chris keeps for good. Chris approves the run and every restore. Everything here works on the local database only; the scripts refuse any other host.
 
 ## Tools in this folder
 
@@ -43,11 +43,21 @@ or the throwaway password into chat.
 ### 1. Agree on it and back up
 
 Ask Chris which Round to play (the "target": a past Round whose games have final stats, with a next Round in
-the season) and get his OK for the dry run (it changes local data). Then back up outside the repo:
+the season) and get Chris's OK for the dry run. Then back up `fantasy27` outside the repo (read-only):
 
 ```bash
 node $S/scripts/backup.mjs "C:/Claude Code/fantasy27-backups/fantasy27-<YYYY-MM-DD>-before-dry-run.dump"
 ```
+
+Agree with Chris how to create the copy (for example `fantasy27_dryrun`), load this backup into it, and point both
+these scripts and the dev server at it. The connection settings are Chris's to change. Then check, and check again before
+every step that writes:
+
+```bash
+node $S/scripts/sql.mjs "SELECT current_database()"
+```
+
+If it prints `fantasy27`, or there is no copy, stop.
 
 The game players' initial values (imported 2026-12-14 from the official site) must survive every run: the setup
 and the Reset never write `initial_value`, and you restore only the backup taken in this step. Never restore a
@@ -56,10 +66,10 @@ dump older than 2026-12-14 (it has no initial values); if that ever happens, re-
 
 ### 2. Clean season
 
-`setup.sql` stops if the season already has results or the managers exist. If it does, use the admin
+On the copy only. `setup.sql` stops if the season already has results or the managers exist. If it does, use the admin
 **Testing → Reset to Round 1** page (type RESET; choose "Delete every team" if needed; the link
 shows only with `ALLOW_GAME_RESET=true` in Chris's `.env`, so ask him to add it if it's missing), or
-restore a clean backup, and run `cleanup.sql`. Stop the dev server before the setup, so the ticker doesn't
+restore a clean backup into the copy, and run `cleanup.sql`. Stop the dev server before the setup, so the ticker doesn't
 lock or poll halfway (the Reset leaves Round 1 locking at the next tick).
 
 ### 3. Set up and replay
@@ -73,10 +83,10 @@ player account with `node $S/scripts/user.mjs`.
 
 ### 4. Browser walk
 
-Start the preview (`fantasy27-dev` in `.claude/launch.json`). Find the Turn ids with `status.sql`, and move
+Run `npm run dev -- --no-watch` in the background and open http://localhost:3000 in a Chrome tab. Find the Turn ids with `status.sql`, and move
 Turn 1 close: `move-turn.sql --set turn=<T1 id> --set minutes=3 --set gap=1`, and Turn 2 well after Turn 1's last
 tip-off plus the grace minute. Wait a minute after any direct SQL before you judge the page (60 s caches), or
-restart the preview.
+restart the dev server.
 
 Walk it as the throwaway player (password from the file `user.mjs` printed), in this order, with screenshots at
 desktop 1440×900 and phone 390×844 where the look matters:
@@ -109,13 +119,14 @@ the check before the engine and read both: the last mismatch was the check using
 ### 6. Report, clean up, restore
 
 Tell Chris what passed, what didn't, and which oddities are dry-run artifacts (below), with the screenshots.
-Then `user.mjs --delete` and `cleanup.sql`, stop the preview, and **ask** before restoring:
+Then `user.mjs --delete` and `cleanup.sql`, stop the dev server, and **ask** Chris whether to drop the copy or restore it
+for another run (check `current_database()` first):
 
 ```bash
 node $S/scripts/restore.mjs "<the backup>.dump" --yes
 ```
 
-After the restore, a quick `status.sql` shows the season back where it was.
+At the end Chris points the connection settings back at `fantasy27`.
 
 ## Things that look like bugs but aren't
 

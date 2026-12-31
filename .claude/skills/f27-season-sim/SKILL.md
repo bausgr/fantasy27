@@ -1,6 +1,6 @@
 ---
 name: f27-season-sim
-description: Season simulation of Fantasy27 on the local database - resets the game to Round 1 (every team emptied, budget 100), then plays every Round and Turn up to where the real game stands with 10 simulated users plus the admins (2 teams each), the real box scores, real trades and swaps through the app's own save code, the engine's lock and completion, and independent score and price checks; ends with the real lock times back (e.g. Round 18 Turn 2 Substitutions open). Use this whenever Chris wants to "simulate the season", "run the simulation", "play the season to the current Round", "fill the game with fake teams", test the app "from Round 1 to now", look at every page with a full season of data, or check rankings, prices and team pages after many Rounds, even if he doesn't say "simulation". For one Round played live in the browser (exact-second lock, live scores), use the f27-dry-run skill instead.
+description: Season simulation of Fantasy27 on the local database - resets the game to Round 1 (every team emptied), then plays every Round up to where the real game stands with simulated teams, real box scores and independent score and price checks. Use it to fill the game with a season of data, or to check rankings, prices and pages over many Rounds. For one Round played live in the browser, use f27-dry-run.
 ---
 
 # Fantasy27 season simulation
@@ -104,7 +104,7 @@ is a bug), teams over the club limit (after a mid-season switch; allowed), check
 - **Checks** recount every Turn's team scores and every Round's prices from the raw box scores
   (`src/sim/checks.ts`, the engine's rules: win bonus +10% of |PIR|, coach bands, starting captain x2, bench
   x0.5, postponed game = season average). Anything but `OK` is an engine bug or a check bug: investigate.
-- **Ended at** must be where the real game stands (on 2026-12-18: Round 18 Turn 2, Substitutions open).
+- **Ended at** must be where the real game stands.
 - **Warnings**: a Turn whose lock has passed but whose games have no final stats means the sync hasn't got them
   yet (run it again later); "a previous run had stopped halfway" means its originals were restored first.
 
