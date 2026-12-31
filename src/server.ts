@@ -37,7 +37,8 @@ function builtFrontend(app: Express): void {
   app.use('/admin', express.static(webDir, { index: false }));
   // Client-side routes (e.g. /admin/players/009846) all load the SPA shell.
   app.get(/^\/admin\/.*/, (_req, res) => {
-    res.sendFile(path.join(webDir, 'index.html'));
+    // With `root`: an absolute path answers 404 when the project itself is in a dot folder (a git worktree in .claude).
+    res.sendFile('index.html', { root: webDir });
   });
 }
 

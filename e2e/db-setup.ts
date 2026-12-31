@@ -1,8 +1,10 @@
 // Rebuilds the e2e database before a Playwright run (npm run test:e2e / test:e2e:prod run it first):
-//   1. pg_dump of the dev database (read-only for it) → pg_restore --clean into E2E_DATABASE_URL;
+//   1. pg_dump of the dev database (read-only for it; without the schema f27_old, the lineups as they were before the
+//      migration compact_lineups: several GB that no page reads) → pg_restore --clean into E2E_DATABASE_URL;
 //   2. a fixed game state: the current Round's open Turns move so the next lock is 7 days ahead, Trades open,
 //      live polling and the injury scraper off (the e2e servers run without the ticker anyway);
-//   3. the e2e accounts (e2e/accounts.ts), verified, argon2id like the app.
+//   3. the e2e accounts (e2e/accounts.ts), verified, argon2id like the app;
+//   4. ANALYZE: a restored database has no table statistics, and with 150,000 teams the pages are too slow without them.
 // Refuses anything but a localhost database whose name ends in _e2e, and never prints a connection string.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -65,7 +67,7 @@ if (source.host === target.host && source.pathname === target.pathname) fail('E2
 const dir = mkdtempSync(join(tmpdir(), 'f27-e2e-'));
 try {
   const dump = join(dir, 'dev.dump');
-  run('pg_dump.exe', ['--format=custom', '--no-owner', `--file=${dump}`], source);
+  run('pg_dump.exe', ['--format=custom', '--no-owner', '--exclude-schema=f27_old', `--file=${dump}`], source);
   run('pg_restore.exe', ['--clean', '--if-exists', '--no-owner', '--single-transaction', `--dbname=${targetName}`, dump], target);
 } finally {
   rmSync(dir, { recursive: true, force: true });
@@ -133,6 +135,7 @@ try {
     );
   }
   await db.query('COMMIT');
+  await db.query('ANALYZE');
 } catch (error) {
   await db.query('ROLLBACK');
   throw error;

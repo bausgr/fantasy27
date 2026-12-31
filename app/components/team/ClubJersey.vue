@@ -48,6 +48,8 @@ const TRIM = 'M17 2C18 12 16 20 8.5 25M47 2C46 12 48 20 55.5 25M24.5 1C25 9.5 27
       <g :fill="kit.ink" :stroke="halo" stroke-linejoin="round" paint-order="stroke">
         <template v-if="number">
           <text x="32" y="27" font-size="12" stroke-width="3">{{ tag }}</text>
+          <!-- Two words, "OLY 12", as in the name of the button around it. -->
+          {{ ' ' }}
           <text x="32" y="49" font-size="21" stroke-width="4">{{ number }}</text>
         </template>
         <text v-else x="32" y="41" font-size="17" stroke-width="4.5">{{ tag }}</text>
