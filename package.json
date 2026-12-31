@@ -22,6 +22,7 @@
     "test:e2e:prod": "tsx e2e/db-setup.ts && node scripts/e2e-prod.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
+    "db:studio": "prisma studio --port 5555 --browser none",
     "db:seed": "prisma db seed",
     "postinstall": "prisma generate",
     "dev:api": "tsx watch --clear-screen=false --ignore \"web/**\" --ignore \"app/**\" src/server.ts",
