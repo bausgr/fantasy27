@@ -454,6 +454,19 @@ export interface UserteamRow {
   createdAt: string;
 }
 
+/** /api/admin-leagues: a private or public league of the current season. The join code is never sent. */
+export interface LeagueRow {
+  id: number;
+  name: string;
+  visibility: 'PRIVATE' | 'PUBLIC';
+  owner: { id: number; name: string; email: string } | null;
+  firstRound: number | null;
+  teams: number;
+  maxTeams: number | null;
+  state: 'OPEN' | 'STARTED' | 'HIDDEN';
+  createdAt: string;
+}
+
 export interface UserteamDetail {
   id: number;
   name: string;

@@ -60,6 +60,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
           { path: 'prizes', name: 'prizes', component: () => import('@/pages/PrizesPage.vue'), meta: { title: 'Prizes' } },
           { path: 'rules', name: 'rules', component: () => import('@/pages/RulesPage.vue'), meta: { title: 'Rules text' } },
           { path: 'userteams', name: 'userteams', component: () => import('@/pages/UserteamsPage.vue'), meta: { title: 'Userteams' } },
+          { path: 'leagues', name: 'leagues', component: () => import('@/pages/LeaguesPage.vue'), meta: { title: 'Leagues' } },
           { path: 'messages', name: 'messages', component: () => import('@/pages/MessagesPage.vue'), meta: { title: 'Messages' } },
           { path: 'jobs', name: 'jobs', component: () => import('@/pages/JobsPage.vue'), meta: { title: 'Jobs' } },
           { path: 'users', name: 'users', component: () => import('@/pages/UsersPage.vue'), meta: { title: 'Users' } },
