@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leagues mockup | Fantasy Land</title>
+<!-- The player site's own CSS and fonts, so the mockup always has the current look. Tailwind runs in the browser (needs a connection). -->
+<link rel="stylesheet" href="../../../node_modules/@fontsource/ibm-plex-sans/400.css">
+<link rel="stylesheet" href="../../../node_modules/@fontsource/ibm-plex-sans/600.css">
+<link rel="stylesheet" href="../../../node_modules/@fontsource/ibm-plex-sans/700.css">
+<link rel="stylesheet" href="../../../node_modules/@fontsource/ibm-plex-sans-condensed/600.css">
+<link rel="stylesheet" href="../../../node_modules/@fontsource/ibm-plex-sans-condensed/700.css">
+<link rel="stylesheet" href="../../../node_modules/@fontsource/ibm-plex-sans-condensed/700-italic.css">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
+<link rel="stylesheet" href="../../../app/assets/css/main.css">
+<style>
+/* New for the leagues; moves to main.css when built. */
+.choice { display: flex; gap: .75rem; padding: .85rem 1rem; background: var(--ink); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.choice:hover { border-color: var(--muted); }
+.choice:has(input:checked) { border-color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
+.choice:has(input:focus-visible) { outline: 3px solid var(--orange); outline-offset: 2px; }
+.choice input { appearance: none; flex: none; width: 20px; height: 20px; margin-top: 2px; border-radius: 99px; border: 2px solid var(--muted); outline: 0; }
+.choice input:checked { border: 6px solid var(--orange); }
+.kind { display: inline-flex; align-items: center; gap: .3rem; font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 15; width: 15rem; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.menu button { display: flex; align-items: center; gap: .65rem; width: 100%; min-height: 44px; padding: 0 .75rem; font-weight: 600; text-align: left; border-radius: 4px; cursor: pointer; }
+.menu button:hover { background: var(--grey-hover); }
+/* Create / join box: the accent reversed, so it stands out from the dark rows. */
+.join-box { background: var(--orange); color: var(--on-orange); }
+.join-box .join-main { background: var(--ink); color: var(--text); border: 1px solid var(--ink); }
+.join-box .join-main:hover { background: var(--panel-2); }
+.join-box .join-second { background: transparent; color: var(--on-orange); border: 2px solid var(--on-orange); }
+.join-box .join-second:hover { background: var(--on-orange); color: var(--text); }
+.join-box :focus-visible { outline-color: var(--ink); }
+</style>
+</head>
+<body>
+<aside class="sidebar hidden lg:flex flex-col fixed inset-y-0 left-0 z-30 border-r border-(--line)" aria-label="Sidebar">
+  <div class="h-16 flex items-center px-4 border-b border-(--line)"><a href="#/team"><img src="../../../public/logo.svg" alt="Fantasy Land" class="h-10 w-auto max-w-none"></a></div>
+  <nav aria-label="Main" class="flex-1 overflow-y-auto py-3"><ul class="grid gap-0.5" id="nav"></ul></nav>
+  <div class="border-t border-(--line) flex items-center gap-3 px-4 py-3"><span class="w-10 h-10 rounded-full bg-(--orange) text-(--on-orange) grid place-items-center display font-extrabold" aria-hidden="true">AK</span><span><span class="block font-semibold">Alex Kostas</span><span class="block text-xs text-(--muted)">My account</span></span></div>
+</aside>
+<div class="lg:pl-64 min-h-dvh flex flex-col">
+  <div class="bg-[#f2b53c] text-black px-4 md:px-6 py-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold" id="bar"></div>
+  <header class="border-b border-(--line) bg-(--ink) sticky top-0 z-20"><div class="mx-auto max-w-[1360px] px-4 md:px-6 h-16 flex items-center gap-4">
+    <a href="#/team" class="lg:hidden shrink-0"><img src="../../../public/logo-mark.svg" alt="Fantasy Land" class="h-10 w-10"></a><div id="strip" class="flex-1 flex items-stretch gap-1 text-sm display font-bold uppercase tracking-wide [&>span]:rounded-lg [&>span]:px-3 [&>span]:py-1.5"></div>
+  </div></header>
+  <main id="main" tabindex="-1" class="flex-1 pb-24 lg:pb-10"></main>
+</div>
+<nav aria-label="Main, phone" id="phone" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-(--panel) border-t border-(--line) grid grid-cols-5"></nav>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+<div id="toast" role="status" class="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-40"></div>
+<script src="data.js"></script><script src="app.js"></script>
+</body></html>
