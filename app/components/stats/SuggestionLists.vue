@@ -126,10 +126,10 @@ function toggle(key: ListKey) {
             <div class="min-w-0">
               <div class="flex items-start justify-between gap-3">
                 <!-- ::after makes the whole row open the pop-up. -->
-                <button type="button" class="min-w-0 text-left cursor-pointer display text-xl leading-tight uppercase after:absolute after:inset-0 after:rounded-[10px]" @click="$emit('open', s.player)">
-                  <span class="font-bold">{{ displayName(s.player.surname) }}</span> {{ displayName(s.player.firstName) }}
+                <button type="button" class="min-w-0 text-left cursor-pointer display font-normal text-base leading-tight uppercase after:absolute after:inset-0 after:rounded-[10px]" @click="$emit('open', s.player)">
+                  <span class="font-bold text-[17px]">{{ displayName(s.player.surname) }}</span> {{ displayName(s.player.firstName) }}
                 </button>
-                <span class="shrink-0 whitespace-nowrap display font-bold text-xl leading-tight">{{ s.player.price?.toFixed(1) }} <span class="text-xs font-semibold text-(--muted)">CR</span></span>
+                <span class="shrink-0 whitespace-nowrap display font-bold text-[17px] leading-tight">{{ s.player.price?.toFixed(1) }} <span class="text-xs font-semibold text-(--muted)">CR</span></span>
               </div>
               <p class="mt-0.5 text-sm text-(--muted) flex flex-wrap gap-x-1.5">
                 <span>{{ POSITION[s.player.position] }}, {{ s.club }}</span>
@@ -141,7 +141,13 @@ function toggle(key: ListKey) {
                 </span>
               </p>
               <ul class="mt-2 grid gap-0.5 leading-snug" aria-label="Why">
-                <li v-for="(reason, i) in s.reasons" :key="reason" :class="i ? 'text-(--muted)' : 'font-semibold'">{{ reason }}</li>
+                <li v-for="(reason, i) in s.reasons" :key="reason" class="flex items-start gap-2" :class="{ 'text-(--muted)': i > 0 }">
+                  <svg width="16" height="16" viewBox="0 0 16 16" class="mt-[3px] shrink-0 text-(--orange)" aria-hidden="true">
+                    <circle cx="8" cy="8" r="8" fill="currentColor" opacity="0.18" />
+                    <path d="m4.8 8.3 2.2 2.2 4.3-4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>{{ reason }}</span>
+                </li>
               </ul>
               <p v-if="s.player.position !== 'HC' && s.player.availabilityStatus !== 'READY'" class="mt-2 text-sm flex items-start gap-2">
                 <span class="w-4 h-4 mt-0.5 shrink-0 rounded-sm grid place-items-center text-white" :class="CROSS[s.player.availabilityStatus] ?? 'bg-[#ffb347]'">
