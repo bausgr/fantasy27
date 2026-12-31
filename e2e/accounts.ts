@@ -23,6 +23,9 @@ export function e2ePassword(): string {
 
 export const E2E_ADMIN = { email: 'e2e-admin@example.com', firstName: 'Ada', lastName: 'Admin', role: 'ADMIN' } as const;
 export const E2E_PLAYER = { email: 'e2e-player@example.com', firstName: 'Petra', lastName: 'Player', role: 'USER' } as const;
+// The league spec's own two players: it runs before team.spec, so it mustn't give E2E_PLAYER a team.
+export const E2E_LEAGUE_OWNER = { email: 'e2e-league-owner@example.com', firstName: 'Olga', lastName: 'Owner', role: 'USER' } as const;
+export const E2E_LEAGUE_MEMBER = { email: 'e2e-league-member@example.com', firstName: 'Manos', lastName: 'Member', role: 'USER' } as const;
 
 /** Addresses the sign-up spec makes up (one per run); the setup deletes them with the other e2e accounts. */
 export const SIGNUP_EMAIL_PREFIX = 'e2e-signup-';

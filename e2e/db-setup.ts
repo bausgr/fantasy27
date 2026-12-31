@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { hash } from '@node-rs/argon2';
 import dotenv from 'dotenv';
 import pg from 'pg';
-import { E2E_ADMIN, E2E_PLAYER, newE2ePassword, SIGNUP_EMAIL_PREFIX } from './accounts.js';
+import { E2E_ADMIN, E2E_LEAGUE_MEMBER, E2E_LEAGUE_OWNER, E2E_PLAYER, newE2ePassword, SIGNUP_EMAIL_PREFIX } from './accounts.js';
 
 dotenv.config({ quiet: true });
 
@@ -77,6 +77,9 @@ const db = new pg.Client({ connectionString: target.toString(), options: '-c Tim
 await db.connect();
 try {
   await db.query('BEGIN');
+  // A season simulation's scratch schema makes leagues read-only and hides results. pg_restore --clean keeps one that
+  // an earlier copy brought along (the new dump has nothing to replace it with), so it goes here.
+  await db.query('DROP SCHEMA IF EXISTS f27_sim CASCADE');
   // The Round to play: the current one, or (game not started) the first whose lock is still ahead, else the first.
   // Its Turns that aren't completed open again, shifted so the first lock is 7 days ahead (their games move with
   // them, so nobody counts as having played).
@@ -124,9 +127,10 @@ try {
   await db.query('UPDATE users SET password_hash = NULL');
 
   // Fresh e2e accounts (their teams and tokens go with them).
-  await db.query(`DELETE FROM users WHERE email IN ($1, $2) OR email LIKE $3`, [E2E_ADMIN.email, E2E_PLAYER.email, `${SIGNUP_EMAIL_PREFIX}%`]);
+  const accounts = [E2E_ADMIN, E2E_PLAYER, E2E_LEAGUE_OWNER, E2E_LEAGUE_MEMBER];
+  await db.query(`DELETE FROM users WHERE email = ANY($1) OR email LIKE $2`, [accounts.map((a) => a.email), `${SIGNUP_EMAIL_PREFIX}%`]);
   const passwordHash = await hash(newE2ePassword());
-  for (const a of [E2E_ADMIN, E2E_PLAYER]) {
+  for (const a of accounts) {
     await db.query(
       `INSERT INTO users (name, email, password_hash, role, status, first_name, last_name, country_code, favourite_team_code,
                           terms_accepted_at, email_verified_at, created_at, updated_at)

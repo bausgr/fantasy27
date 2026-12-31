@@ -39,3 +39,21 @@ export function newVerifyToken(email: string): Promise<string> {
     return token;
   });
 }
+
+/**
+ * A session for one of the e2e accounts without the sign-in form: the app's sign-in limit (10 per 15 minutes per IP)
+ * is used up by the other specs. Returns the raw refresh token (stored as SHA-256, as the server does).
+ */
+export function newRefreshToken(email: string): Promise<string> {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  return withDb(async (db) => {
+    const { rowCount } = await db.query(
+      `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, created_at)
+       SELECT id, $2, now() + interval '1 day', now() FROM users WHERE email = $1`,
+      [email, tokenHash],
+    );
+    if (rowCount !== 1) throw new Error(`No user ${email} in the e2e database.`);
+    return token;
+  });
+}
