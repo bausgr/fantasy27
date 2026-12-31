@@ -19,14 +19,13 @@ export async function checkTurn(db: DbClient, turnId: number): Promise<{ teams: 
        WHERE tg.turn_id = ${turnId}
     ),
     slot AS (
-      SELECT ut.userteam_id, (s->>'playerId')::int AS pid, s->>'role' AS role,
-             (last.lineup->>'captainPlayerId')::int = (s->>'playerId')::int AS cap
+      SELECT ut.userteam_id, s.player_id AS pid, s.role, s.is_captain AS cap
         FROM userteam_turns ut
         JOIN turns t ON t.id = ut.turn_id
-       CROSS JOIN LATERAL (SELECT ul.lineup FROM userteam_turns ul JOIN turns tl ON tl.id = ul.turn_id
+       CROSS JOIN LATERAL (SELECT ul.turn_id FROM userteam_turns ul JOIN turns tl ON tl.id = ul.turn_id
                             WHERE ul.userteam_id = ut.userteam_id AND tl.round_id = t.round_id
                             ORDER BY tl.number DESC LIMIT 1) last
-       CROSS JOIN LATERAL jsonb_array_elements(last.lineup->'slots') s
+        JOIN userteam_turn_slots s ON s.userteam_id = ut.userteam_id AND s.turn_id = last.turn_id
        WHERE ut.turn_id = ${turnId}
     ),
     pl AS (

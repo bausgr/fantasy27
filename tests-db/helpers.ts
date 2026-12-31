@@ -234,3 +234,28 @@ export class World {
 
 /** numeric columns come back as strings; null stays null. */
 export const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+/** A locked lineup as one object, the way it was stored before its slots became columns. */
+export interface StoredLineup {
+  slots: { slot: number; position: string; role: string; playerId: number }[];
+  captainPlayerId: number | null;
+  formation: string;
+  bank: number;
+}
+
+/** Reads a locked lineup through the view userteam_turn_slots. */
+export async function storedLineup(c: Client, userteamId: number, turnId: number): Promise<StoredLineup> {
+  const slots = await rows<StoredLineup['slots'][number] & { captain: boolean }>(
+    c,
+    `SELECT slot, position, role, player_id AS "playerId", is_captain AS captain FROM userteam_turn_slots WHERE userteam_id = $1 AND turn_id = $2 ORDER BY slot`,
+    [userteamId, turnId],
+  );
+  const { bank } = await one<{ bank: string }>(c, 'SELECT bank FROM userteam_turns WHERE userteam_id = $1 AND turn_id = $2', [userteamId, turnId]);
+  const starters = (position: string) => slots.filter((s) => s.position === position && s.role === 'STARTER').length;
+  return {
+    slots: slots.map(({ slot, position, role, playerId }) => ({ slot, position, role, playerId })),
+    captainPlayerId: slots.find((s) => s.captain)?.playerId ?? null,
+    formation: ['G', 'F', 'C'].map(starters).join('-'),
+    bank: Number(bank),
+  };
+}

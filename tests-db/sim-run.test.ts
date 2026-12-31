@@ -177,10 +177,10 @@ describe('the season simulation', () => {
                    WHERE r.status = 'COMPLETED'),
             played AS (SELECT t.t1, unnest(ARRAY[g.home_code, g.away_code]) AS club
                          FROM t JOIN turn_games tg ON tg.turn_id = t.t1 JOIN elg_games g ON g.game_code = tg.game_code),
-            l1 AS (SELECT t.t1, ut.userteam_id, (s->>'playerId')::int AS pid, s->>'role' AS role
-                     FROM t JOIN userteam_turns ut ON ut.turn_id = t.t1, jsonb_array_elements(ut.lineup->'slots') s),
-            l2 AS (SELECT t.t1, ut.userteam_id, (s->>'playerId')::int AS pid, s->>'role' AS role
-                     FROM t JOIN userteam_turns ut ON ut.turn_id = t.t2, jsonb_array_elements(ut.lineup->'slots') s)
+            l1 AS (SELECT t.t1, ut.userteam_id, ut.player_id AS pid, ut.role
+                     FROM t JOIN userteam_turn_slots ut ON ut.turn_id = t.t1),
+            l2 AS (SELECT t.t1, ut.userteam_id, ut.player_id AS pid, ut.role
+                     FROM t JOIN userteam_turn_slots ut ON ut.turn_id = t.t2)
        SELECT l1.userteam_id, l1.pid FROM l1 JOIN l2 USING (t1, userteam_id, pid) JOIN players p ON p.id = l1.pid
         WHERE p.position <> 'HC' AND p.team_code IN (SELECT club FROM played WHERE played.t1 = l1.t1) AND array_position(ARRAY['STARTER','SIXTH','BENCH'], l2.role) < array_position(ARRAY['STARTER','SIXTH','BENCH'], l1.role)`,
     );
@@ -233,7 +233,7 @@ describe('the season simulation', () => {
     const dep = await one<{ id: number; active: boolean; price: string | null }>(c, `SELECT id, active, price FROM players WHERE player_code = 'DEP'`);
     expect(dep).toMatchObject({ active: false, price: null });
     expect(await rows(c, `SELECT 1 FROM userteam_slots WHERE player_id = $1`, [dep.id])).toEqual([]);
-    expect(await rows(c, `SELECT 1 FROM userteam_turns ut, jsonb_array_elements(ut.lineup->'slots') s WHERE (s->>'playerId')::int = $1`, [dep.id])).toEqual([]);
+    expect(await rows(c, `SELECT 1 FROM userteam_turn_slots WHERE player_id = $1`, [dep.id])).toEqual([]);
     expect(report.unpriced).toEqual(['DEP DEP']);
   });
 
@@ -415,8 +415,8 @@ describe('the season simulation', () => {
     const lockedSlots = (turn: string) =>
       rows(
         c,
-        `SELECT userteam_id AS id, (SELECT jsonb_agg(jsonb_build_array((s->>'slot')::int, s->>'role', (s->>'playerId')::int) ORDER BY (s->>'slot')::int) FROM jsonb_array_elements(lineup->'slots') s) AS slots
-           FROM userteam_turns WHERE turn_id = $1 ORDER BY userteam_id`,
+        `SELECT userteam_id AS id, jsonb_agg(jsonb_build_array(slot, role, player_id) ORDER BY slot) AS slots
+           FROM userteam_turn_slots WHERE turn_id = $1 GROUP BY userteam_id ORDER BY userteam_id`,
         [turns[turn]],
       );
     const slotsOf = (teams: unknown) => (teams as TeamRow[]).map(({ id, slots }) => ({ id, slots }));

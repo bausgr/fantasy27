@@ -4,6 +4,7 @@ import { prisma } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { ACTIVE_TEAM, AVAILABILITY_LABEL, DEFAULT_COMPETITION, EUROLEAGUE } from '../game/rules.js';
 import { num } from '../game/fields.js';
+import { LINEUP_SELECT, lineupFrom, type Lineup } from '../game/lineup.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { splitName } from '../public/game-routes.js';
 import { isAllowedImageUrl } from '../shared/images.js';
@@ -104,9 +105,8 @@ export interface LockedLineup {
   captainId: number | null;
 }
 
-/** From the lineup stored at a lock (`userteam_turns.lineup`). */
-export function lockedLineup(stored: unknown): LockedLineup {
-  const lineup = stored as { slots: { playerId: number; role: Role }[]; captainPlayerId?: number | null } | null | undefined;
+/** From the lineup stored at a lock. */
+export function lockedLineup(lineup: Lineup | null): LockedLineup {
   return { roles: new Map((lineup?.slots ?? []).map((s) => [s.playerId, s.role])), captainId: lineup?.captainPlayerId ?? null };
 }
 
@@ -114,9 +114,9 @@ async function lineupAtLastLock(userteamId: number, roundId: number): Promise<Lo
   const last = await prisma.userteamTurn.findFirst({
     where: { userteamId, turn: { roundId, status: { in: ['LOCKED', 'COMPLETED'] } } },
     orderBy: { turn: { number: 'desc' } },
-    select: { lineup: true },
+    select: LINEUP_SELECT,
   });
-  return lockedLineup(last?.lineup);
+  return lockedLineup(last ? lineupFrom(last) : null);
 }
 
 /**
@@ -129,11 +129,10 @@ export async function creditsChange(userteamId: number, setup: TeamSetup): Promi
   const last = await prisma.userteamTurn.findFirst({
     where: { userteamId, turn: { status: 'COMPLETED', round: { seasonCode: setup.settings.seasonCode, number: setup.round.number - 1 } } },
     orderBy: { turn: { number: 'desc' } },
-    select: { lineup: true, turn: { select: { roundId: true } } },
+    select: { ...LINEUP_SELECT, turn: { select: { roundId: true } } },
   });
   if (!last) return null;
-  const lineup = last.lineup as unknown as { slots: { playerId: number }[] };
-  return squadPriceChange(last.turn.roundId, lineup.slots.map((s) => s.playerId));
+  return squadPriceChange(last.turn.roundId, lineupFrom(last).slots.map((s) => s.playerId));
 }
 
 /** The sum of a squad's price changes in a completed Round; null when that Round kept no prices for it. */

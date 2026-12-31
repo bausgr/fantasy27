@@ -5,8 +5,9 @@
 import { Router } from 'express';
 import { requireAuth } from '../auth/middleware.js';
 import { prisma } from '../db.js';
+import { LINEUP_SELECT, lineupFrom } from '../game/lineup.js';
 import { ACTIVE_TEAM } from '../game/rules.js';
-import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
+import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores } from '../engine/live-scores.js';
 import { NotFound } from '../lib/errors.js';
 import { idParam } from '../lib/http.js';
 import { isAllowedImageUrl } from '../shared/images.js';
@@ -43,7 +44,7 @@ teamViewRouter.get('/:id', async (req, res) => {
     where: { userteamId: team.id, turn: { status: { in: ['LOCKED', 'COMPLETED'] } } },
     orderBy: [{ turn: { round: { number: 'desc' } } }, { turn: { number: 'desc' } }],
     select: {
-      lineup: true,
+      ...LINEUP_SELECT,
       score: true,
       turn: { select: { id: true, number: true, status: true, round: { select: { id: true, number: true, name: true } } } },
     },
@@ -64,7 +65,7 @@ teamViewRouter.get('/:id', async (req, res) => {
     return;
   }
 
-  const lineup = snapshot.lineup as unknown as Lineup;
+  const lineup = lineupFrom(snapshot);
   const [scores, { views }, roundRow, earlier] = await Promise.all([
     turnScores(snapshot.turn.id),
     loadPlayers(team.seasonCode, lineup.slots.map((s) => s.playerId)),

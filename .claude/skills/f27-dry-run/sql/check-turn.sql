@@ -4,12 +4,12 @@ WITH tg AS (
   SELECT g.game_code, g.home_code h, g.away_code a, g.home_score hs, g.away_score aws, coalesce(g.overtimes,0) ot
     FROM turn_games t JOIN elg_games g ON g.game_code = t.game_code WHERE t.turn_id = :turn AND t.outcome = 'PLAYED'),
 slot AS (
-  SELECT ut.userteam_id, (s->>'playerId')::int pid, s->>'role' role, (last.lineup->>'captainPlayerId')::int = (s->>'playerId')::int cap
+  SELECT ut.userteam_id, s.player_id pid, s.role, s.is_captain cap
     FROM userteam_turns ut JOIN turns t ON t.id = ut.turn_id
    -- the team's latest lineup in the Round decides (a player benched after he played counts half)
-   CROSS JOIN LATERAL (SELECT ul.lineup FROM userteam_turns ul JOIN turns tl ON tl.id = ul.turn_id
+   CROSS JOIN LATERAL (SELECT ul.turn_id FROM userteam_turns ul JOIN turns tl ON tl.id = ul.turn_id
                         WHERE ul.userteam_id = ut.userteam_id AND tl.round_id = t.round_id ORDER BY tl.number DESC LIMIT 1) last
-   CROSS JOIN LATERAL jsonb_array_elements(last.lineup->'slots') s WHERE ut.turn_id = :turn),
+    JOIN userteam_turn_slots s ON s.userteam_id = ut.userteam_id AND s.turn_id = last.turn_id WHERE ut.turn_id = :turn),
 pl AS (
   SELECT sl.*, p.player_code, p.team_code, p.position FROM slot sl JOIN players p ON p.id = sl.pid),
 game AS (

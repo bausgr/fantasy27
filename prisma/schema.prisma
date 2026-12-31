@@ -920,16 +920,30 @@ model UserteamRound {
 }
 
 /// A userteam's lineup at a Turn's lock (written by f27_store_lineups) and its score for that Turn. Other players
-/// see this snapshot, never the live team. lineup = { slots: [{ slot, position, role, playerId }],
-/// captainPlayerId, formation, bank }.
+/// see this snapshot, never the live team. One column per slot (1-11); the slot gives the position and the roles the
+/// formation. Read it through src/game/lineup.ts, in SQL through the view userteam_turn_slots (11 rows per lineup).
 model UserteamTurn {
-  userteamId Int       @map("userteam_id")
-  turnId     Int       @map("turn_id")
-  lineup     Json
+  userteamId      Int       @map("userteam_id")
+  turnId          Int       @map("turn_id")
+  g1              Int
+  g2              Int
+  g3              Int
+  g4              Int
+  f1              Int
+  f2              Int
+  f3              Int
+  f4              Int
+  c1              Int
+  c2              Int
+  hc              Int
+  captainPlayerId Int?      @map("captain_player_id")
+  /// One letter per slot: S starter, 6 sixth man, B bench, C coach (a CHECK in the migration).
+  roles           String
+  bank            Decimal   @db.Decimal(4, 1)
   /// null until the Turn is completed.
-  score      Decimal?  @db.Decimal(6, 1)
-  scoredAt   DateTime? @map("scored_at") @db.Timestamptz(6)
-  createdAt  DateTime  @default(now()) @map("created_at")
+  score           Decimal?  @db.Decimal(6, 1)
+  scoredAt        DateTime? @map("scored_at") @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @map("created_at")
 
   userteam Userteam @relation(fields: [userteamId], references: [id], onDelete: Cascade)
   turn     Turn     @relation(fields: [turnId], references: [id], onDelete: Restrict)

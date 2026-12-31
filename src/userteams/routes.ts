@@ -6,6 +6,7 @@ import { prisma } from '../db.js';
 import { requireAuth } from '../auth/middleware.js';
 import { isSeasonTeam } from '../auth/season.js';
 import { deleteDraft, draftsEnabled, getDraft, windowKey } from '../game/drafts.js';
+import { LINEUP_SELECT, lineupFrom } from '../game/lineup.js';
 import { ACTIVE_TEAM, DEFAULT_COMPETITION } from '../game/rules.js';
 import { loadGameSettings } from '../game/settings-routes.js';
 import { invalidate } from '../lib/cache.js';
@@ -14,7 +15,7 @@ import { idParam, isUniqueError } from '../lib/http.js';
 import { effectiveStatus } from '../engine/status.js';
 import { evaluate, isLockedStatus, type Draft, type Evaluation } from '../shared/team-rules.js';
 import { createTeamSchema, deleteTeamSchema, draftSchema, MAX_TEAMS, renameTeamSchema, teamNameKey, teamTag, type SaveResult, type TeamRound, type TeamScores, type UserteamList, type UserteamState, type UserteamSummary } from '../shared/userteams.js';
-import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores, type Lineup } from '../engine/live-scores.js';
+import { earlierTurnPoints, lineupScores, roundPointsOf, turnScores } from '../engine/live-scores.js';
 import { buildContext, creditsChange, findOwnTeam, lateJoin, isSaved, loadPlayers, playedRounds, roundInfo, seasonPlayers, squadPriceChange, teamSetup, type RoundBase, type UserteamRow } from './state.js';
 import { leagueTotal } from './leagues.js';
 import { globalRankBefore, LATEST_ROUND, latestWithLive, liveTurnTotals, loadOverview, roundWithLive, seasonWithLive } from './overview.js';
@@ -237,7 +238,7 @@ userteamsRouter.get('/:id/scores', async (req, res) => {
     prisma.turn.findMany({
       where: { roundId },
       orderBy: { number: 'asc' },
-      select: { id: true, number: true, status: true, userteamTurns: { where: { userteamId: team.id }, select: { lineup: true, score: true } } },
+      select: { id: true, number: true, status: true, userteamTurns: { where: { userteamId: team.id }, select: { ...LINEUP_SELECT, score: true } } },
     }),
     prisma.userteamRound.findUnique({ where: { userteamId_roundId: { userteamId: team.id, roundId } }, select: { score: true, rank: true, final: true } }),
   ]);
@@ -247,7 +248,7 @@ userteamsRouter.get('/:id/scores', async (req, res) => {
   let current: TeamScores['current'] = null;
   let liveTotal: number | null = null;
   if (latest && snapshot) {
-    const lineup = snapshot.lineup as unknown as Lineup;
+    const lineup = lineupFrom(snapshot);
     const [scores, { views }, earlier] = await Promise.all([
       turnScores(latest.id),
       loadPlayers(team.seasonCode, lineup.slots.map((s) => s.playerId)),
@@ -306,13 +307,13 @@ userteamsRouter.get('/:id/rounds/:number', async (req, res) => {
     prisma.turn.findMany({
       where: { roundId: played.roundId, status: 'COMPLETED' },
       orderBy: { number: 'asc' },
-      select: { id: true, number: true, userteamTurns: { where: { userteamId: team.id }, select: { lineup: true } } },
+      select: { id: true, number: true, userteamTurns: { where: { userteamId: team.id }, select: LINEUP_SELECT } },
     }),
     playedRounds(team.id, team.seasonCode),
   ]);
   const last = turns.filter((t) => t.userteamTurns.length > 0).at(-1);
   if (!last) throw new NotFound('This team has no lineup in that Round.');
-  const lineup = last.userteamTurns[0]!.lineup as unknown as Lineup;
+  const lineup = lineupFrom(last.userteamTurns[0]!);
   const playerIds = lineup.slots.map((s) => s.playerId);
   const [scores, { views }, earlier, change] = await Promise.all([
     turnScores(last.id),
