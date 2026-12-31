@@ -11,7 +11,7 @@ defineExpose({ open: () => dialog.value?.showModal(), close: () => dialog.value?
 
 <template>
   <dialog ref="dialog" :aria-labelledby="titleId" @close="emit('close')" @click.self="dialog?.close()">
-    <div class="slab p-6 grid gap-4 max-w-[480px] mx-auto">
+    <div class="bg-(--panel) rounded-[10px] p-6 grid gap-4 max-w-[480px] mx-auto">
       <h2 :id="titleId" class="display font-bold text-3xl leading-tight break-words">{{ title }}</h2>
       <slot />
     </div>

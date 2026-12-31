@@ -127,29 +127,29 @@ async function remove() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-6">
+  <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-8">
     <template v-if="!data">
       <LeagueHead title="League" :back="{ to: '/leagues', text: 'Public leagues' }" />
-      <div v-if="notFound" class="slab px-4 py-6 grid gap-4 justify-items-start" role="alert">
+      <div v-if="notFound" class="bg-(--panel) rounded-[10px] px-4 py-6 grid gap-4 justify-items-start" role="alert">
         <p>No league found. It may be private, or deleted.</p>
-        <NuxtLink v-if="!session.user" :to="`/login?next=${encodeURIComponent(route.fullPath)}`" class="btn btn-orange rounded-md">Sign in to see your leagues</NuxtLink>
+        <NuxtLink v-if="!session.user" :to="`/login?next=${encodeURIComponent(route.fullPath)}`" class="btn btn-orange tag">Sign in to see your leagues</NuxtLink>
       </div>
-      <p v-else-if="error" class="slab px-4 py-6" role="alert">{{ error }}</p>
-      <p v-else class="slab px-4 py-6 text-(--muted)" role="status">Loading the league…</p>
+      <p v-else-if="error" class="bg-(--panel) rounded-[10px] px-4 py-6" role="alert">{{ error }}</p>
+      <p v-else class="bg-(--panel) rounded-[10px] px-4 py-6 text-(--muted)" role="status">Loading the league…</p>
     </template>
     <template v-else>
       <LeagueHead :title="data.name" :back="back">
         {{ subtitle }}
         <template #actions>
-          <button v-if="data.code" type="button" class="btn btn-ghost rounded-md !px-3" aria-label="Invite" aria-haspopup="dialog" @click="invite?.open()"><LeagueIcon name="invite" /><span class="max-sm:hidden">Invite</span></button>
+          <button v-if="data.code" type="button" class="btn btn-ghost rounded-lg max-sm:!px-3" aria-label="Invite" aria-haspopup="dialog" @click="invite?.open()"><LeagueIcon name="invite" /><span class="max-sm:hidden">Invite</span></button>
           <LeagueMenu v-if="you" :owner="you.owner" @choose="choose" />
           <span v-else-if="isFull(data)" class="font-semibold text-(--muted) self-center">Full</span>
-          <button v-else type="button" class="btn btn-orange rounded-md" @click="join">Join league</button>
+          <button v-else type="button" class="btn btn-orange tag" @click="join">Join league</button>
         </template>
       </LeagueHead>
 
-      <p v-if="!data.started" class="slab !border-l-4 !border-l-(--orange) px-4 py-3 mb-5">The league starts in Round {{ data.firstRound }}. Every team starts from 0 points.</p>
-      <dl v-if="you && data.started" class="grid grid-cols-3 gap-px bg-(--line) border border-(--line) mb-5">
+      <p v-if="!data.started" class="bg-(--panel) rounded-[10px] border-l-4 border-(--orange) px-4 py-3 mb-5">The league starts in Round {{ data.firstRound }}. Every team starts from 0 points.</p>
+      <dl v-if="you && data.started" class="grid grid-cols-3 gap-px bg-(--line) rounded-[10px] overflow-hidden mb-5">
         <div class="bg-(--panel) px-3 sm:px-4 py-3">
           <dt class="text-xs text-(--muted)">Your rank</dt>
           <dd class="num text-2xl sm:text-3xl">{{ you.rank === null ? '–' : formatRank(you.rank) }}<span class="text-base text-(--muted) not-italic font-normal"> of {{ formatRank(data.teams) }}</span></dd>
@@ -183,33 +183,33 @@ async function remove() {
         </div>
         <div v-if="scope === 'round' && data.rounds.length">
           <label class="sr-only" for="lg-view-round">Round</label>
-          <select id="lg-view-round" class="field !w-auto !min-h-11 display font-bold" :value="data.round?.number ?? ''" @change="pickRound">
+          <select id="lg-view-round" class="field rounded-lg !w-auto !min-h-11 display font-bold" :value="data.round?.number ?? ''" @change="pickRound">
             <option v-for="r in data.rounds" :key="r.number" :value="r.number">{{ r.name }}{{ r.number === data.round?.number && data.round.provisional ? ' (provisional)' : '' }}</option>
           </select>
         </div>
         <div class="ml-auto w-full sm:w-72">
           <label class="sr-only" for="lg-view-q">Search teams or managers</label>
-          <input id="lg-view-q" v-model="query" type="search" class="field" placeholder="Search teams or managers" maxlength="30" autocomplete="off" />
+          <input id="lg-view-q" v-model="query" type="search" class="field rounded-lg" placeholder="Search teams or managers" maxlength="30" autocomplete="off" />
         </div>
       </div>
 
       <div id="lg-panel" :role="data.rounds.length ? 'tabpanel' : undefined" :aria-labelledby="data.rounds.length ? `tab-${scope}` : undefined">
-        <section class="slab overflow-hidden" aria-label="League ranking">
-          <table class="w-full text-sm table-fixed sm:table-auto">
+        <section aria-label="League ranking">
+          <table class="row-table row-hover w-full text-sm table-fixed sm:table-auto">
             <caption class="sr-only">{{ data.name }}, {{ data.scope === 'total' ? 'total points' : (data.round?.name ?? 'Round') }}</caption>
             <thead>
               <tr class="text-left text-(--muted) text-xs uppercase tracking-wider">
-                <th scope="col" class="pl-3 sm:pl-4 py-2 w-[4.6rem] sm:w-24">Rank</th>
+                <th scope="col" class="pl-3 sm:pl-4 pr-1 sm:pr-2 py-2 w-[4.6rem] sm:w-24">Rank</th>
                 <th scope="col" class="px-2 py-2">Team</th>
-                <th scope="col" class="pr-3 sm:pr-4 py-2 text-right w-24 sm:w-32">Points</th>
+                <th scope="col" class="pl-1 sm:pl-2 pr-3 sm:pr-4 py-2 text-right w-[5.4rem] sm:w-28">Points</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="!data.items.length">
                 <td colspan="3" class="px-4 py-8 text-(--muted)">{{ search ? 'No team matches this search. Try another name.' : 'No teams here.' }}</td>
               </tr>
-              <tr v-for="r in data.items" :key="r.memberId" class="border-t border-(--line)" :class="r.memberId === you?.memberId ? 'rank-me' : 'hover:bg-(--panel-2)/60'">
-                <td class="pl-3 sm:pl-4 py-2 num text-xl sm:text-2xl" :class="data.started ? medal(r.rank) : 'text-(--muted)'">
+              <tr v-for="r in data.items" :key="r.memberId" :class="{ 'rank-me': r.memberId === you?.memberId }">
+                <td class="pl-3 sm:pl-4 pr-1 sm:pr-2 py-2 num text-xl sm:text-2xl" :class="data.started ? medal(r.rank) : 'text-(--muted)'">
                   <template v-if="data.started">{{ formatRank(r.rank) }}</template>
                   <template v-else><span aria-hidden="true">–</span><span class="sr-only">Not ranked yet</span></template>
                 </td>
@@ -222,14 +222,13 @@ async function remove() {
                     </span>
                   </NuxtLink>
                 </td>
-                <td class="pr-3 sm:pr-4 text-right num text-xl sm:text-2xl">{{ formatScore(r.points) }}</td>
+                <td class="pl-1 sm:pl-2 pr-3 sm:pr-4 py-2 text-right num text-xl sm:text-2xl">{{ formatScore(r.points) }}</td>
               </tr>
             </tbody>
           </table>
         </section>
       </div>
       <LeaguePager v-model="page" class="mt-4" :info="data" things="teams" />
-      <p class="text-sm text-(--muted) mt-3">Updated when a Turn is completed.</p>
 
       <template v-if="you">
         <LeagueCodeDialog v-if="data.code" ref="invite" mode="invite" :league-id="data.id" :name="data.name" :code="data.code" @renewed="refresh" />

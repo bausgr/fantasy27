@@ -89,15 +89,15 @@ async function remove() {
     <template v-if="target">
       <p>The team leaves the league and can't join it again.</p>
       <div class="flex flex-wrap justify-end gap-3 mt-1">
-        <button id="remove-back" type="button" class="btn btn-ghost" @click="target = null">Back</button>
-        <button type="button" class="btn btn-danger" :disabled="busy" @click="remove">Remove team</button>
+        <button id="remove-back" type="button" class="btn btn-ghost rounded-lg" @click="target = null">Back</button>
+        <button type="button" class="btn btn-danger rounded-lg" :disabled="busy" @click="remove">Remove team</button>
       </div>
     </template>
     <template v-else>
       <p class="text-(--muted)">A removed team can't join this league again.</p>
       <div>
         <label class="sr-only" for="remove-q">Search teams or managers</label>
-        <input id="remove-q" v-model="query" type="search" class="field" placeholder="Search teams or managers" maxlength="30" autocomplete="off" @input="onSearch" />
+        <input id="remove-q" v-model="query" type="search" class="field rounded-lg" placeholder="Search teams or managers" maxlength="30" autocomplete="off" @input="onSearch" />
       </div>
       <p v-if="!data && !error" role="status" class="text-(--muted)">Loading the teams…</p>
       <p v-else-if="data && !others.length" class="text-(--muted)">{{ query.trim() ? 'No other team matches.' : 'No other teams yet.' }}</p>
@@ -108,11 +108,11 @@ async function remove() {
             <span class="block display font-bold text-lg leading-tight truncate">{{ m.name }}</span>
             <span class="block text-xs text-(--muted) truncate">{{ m.ownerName }}</span>
           </span>
-          <button type="button" class="btn btn-ghost" :aria-label="`Remove ${m.name}`" @click="ask(m)">Remove</button>
+          <button type="button" class="btn btn-ghost rounded-lg" :aria-label="`Remove ${m.name}`" @click="ask(m)">Remove</button>
         </li>
       </ul>
       <LeaguePager v-if="data" v-model="page" :info="data" things="teams" @update:model-value="load" />
-      <div class="flex justify-end mt-1"><button type="button" class="btn btn-ghost" @click="frame?.close()">Close</button></div>
+      <div class="flex justify-end mt-1"><button type="button" class="btn btn-ghost rounded-lg" @click="frame?.close()">Close</button></div>
     </template>
   </LeagueDialog>
 </template>

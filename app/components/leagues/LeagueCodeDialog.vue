@@ -45,7 +45,7 @@ async function renew() {
     </template>
     <p v-else class="break-words"><b>{{ name }}</b> is created. Every player can now find it in Public leagues.</p>
     <div class="flex justify-end mt-1">
-      <button type="button" class="btn" :class="code ? 'btn-ghost' : 'btn-orange'" @click="emit('done')">Go to the league</button>
+      <button type="button" class="btn rounded-lg" :class="code ? 'btn-ghost' : 'btn-orange'" @click="emit('done')">Go to the league</button>
     </div>
   </LeagueDialog>
   <LeagueDialog v-else ref="frame" title="Invite">
@@ -55,8 +55,8 @@ async function renew() {
     <p role="status" class="text-sm font-semibold empty:hidden">{{ message }}</p>
     <div class="border-t border-(--line) pt-4 flex flex-wrap items-center justify-between gap-3">
       <p class="text-sm text-(--muted) flex-1 basis-52">Did the code reach the wrong people? A new one stops the old one. Teams already in the league stay.</p>
-      <button type="button" class="btn btn-ghost" :disabled="busy" @click="renew">New code</button>
+      <button type="button" class="btn btn-ghost rounded-lg" :disabled="busy" @click="renew">New code</button>
     </div>
-    <div class="flex justify-end mt-1"><button type="button" class="btn btn-ghost" @click="frame?.close()">Close</button></div>
+    <div class="flex justify-end mt-1"><button type="button" class="btn btn-ghost rounded-lg" @click="frame?.close()">Close</button></div>
   </LeagueDialog>
 </template>

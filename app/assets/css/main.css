@@ -314,7 +314,20 @@ dialog::backdrop { background: rgba(6, 8, 10, 0.78); }
 .venue { display: inline-flex; align-items: center; gap: 0.2rem; }
 /* The player's own teams: a blue-grey lighter than the other rows, with lighter muted text to match. */
 .rank-me { --muted: #ccd3d8; background: #2c4450; box-shadow: inset 3px 0 0 var(--orange); }
-tr.rank-me:hover { background: #33505e; }
+
+/* Tables: every row is a box of its own (Chris, 2026-12-31): a gap between the rows, rounded ends, no lines and no frame
+   around the table. The cells carry the colour, so columns that stay put while the rest scrolls cover it.
+   row-hover: rows that react to the pointer. row-light: a table inside a panel, one step lighter than the panel. */
+.row-table { --row: var(--panel); --row-hover: color-mix(in srgb, var(--panel-2) 60%, var(--panel)); border-collapse: separate; border-spacing: 0 6px; }
+.row-table.row-light { --row: var(--panel-2); --row-hover: var(--raise); }
+.row-table > tbody > tr > * { background-color: var(--row); }
+.row-table > tbody > tr > :first-child { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+.row-table > tbody > tr > :last-child { border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
+.row-table > tbody > tr.rank-me { --row: #2c4450; --row-hover: #33505e; background: none; box-shadow: none; }
+.row-table > tbody > tr.rank-me > :first-child { box-shadow: inset 3px 0 0 var(--orange); }
+@media (hover: hover) { .row-table.row-hover > tbody > tr:hover > * { background-color: var(--row-hover); } }
+/* A column that stands out a little (FPT in the player stats). */
+.row-table > tbody > tr > .row-mark { background-image: linear-gradient(color-mix(in srgb, var(--panel-2) 60%, transparent) 0 0); }
 .medal-1 { color: #f2c14e; } .medal-2 { color: #d9d4cc; } .medal-3 { color: #e0915a; }
 dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(20rem, 100vw); max-width: none; }
 
@@ -401,10 +414,10 @@ dialog.player-card { overflow: hidden; max-width: min(540px, calc(100vw - 24px))
 .pc-table.pc-wide { cursor: grab; user-select: none; }
 .pc-table.pc-grabbed { cursor: grabbing; }
 .pc-table.pc-wide:not(.pc-grabbed) :is(.pc-col-round, .pc-col-vs) { cursor: default; }
-.pc-table .pc-col-round, .pc-table .pc-col-vs { position: sticky; background: var(--panel); }
+.pc-table .pc-col-round, .pc-table .pc-col-vs { position: sticky; }
+.pc-table thead :is(.pc-col-round, .pc-col-vs) { background: var(--ink); }
 .pc-table .pc-col-round { left: 0; width: 46px; min-width: 46px; }
-.pc-table .pc-col-vs { left: 46px; box-shadow: 1px 0 0 var(--line); }
-.pc-table tbody tr:hover > * { background: var(--panel-2); }
+.pc-table .pc-col-vs { left: 46px; }
 @media (max-width: 639px) {
   dialog.player-card { margin: 0; width: 100vw; max-width: none; height: 100dvh; max-height: none; border-radius: 0; }
   .pc-body { height: 100%; max-height: none; overflow-y: auto; border-radius: 0; }

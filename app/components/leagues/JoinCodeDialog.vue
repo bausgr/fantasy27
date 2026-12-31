@@ -54,7 +54,7 @@ async function join() {
         <input
           id="league-code"
           v-model="code"
-          class="field !text-xl display font-bold uppercase tracking-widest"
+          class="field rounded-lg !text-xl display font-bold uppercase tracking-widest"
           placeholder="XXXXX-XXXXX"
           maxlength="20"
           autocomplete="off"
@@ -65,8 +65,8 @@ async function join() {
         />
       </FormField>
       <div class="flex flex-wrap justify-end gap-3 mt-1">
-        <button type="button" class="btn btn-ghost" @click="frame?.close()">Cancel</button>
-        <button type="submit" class="btn btn-orange" :disabled="busy">{{ busy ? 'Joining…' : 'Join league' }}</button>
+        <button type="button" class="btn btn-ghost rounded-lg" @click="frame?.close()">Cancel</button>
+        <button type="submit" class="btn btn-orange rounded-lg" :disabled="busy">{{ busy ? 'Joining…' : 'Join league' }}</button>
       </div>
     </form>
   </LeagueDialog>

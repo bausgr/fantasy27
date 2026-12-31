@@ -77,19 +77,19 @@ const crest = (code: string) => props.stats.clubs.get(code)?.crestUrl ?? null;
           <li v-for="b in DIFFICULTY_BANDS" :key="b" class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm" :class="BAND_CLASS[b]" aria-hidden="true"></span>{{ b }}</li>
           <li>@ = away</li>
         </ul>
-        <div class="slab rounded-[10px] relative overflow-x-auto scroll-x">
-          <table class="w-full text-sm border-collapse">
+        <div class="relative overflow-x-auto scroll-x">
+          <table class="row-table w-full text-sm">
             <caption class="sr-only">Opponents of each club in the next {{ view.rounds.length }} Rounds, with the FPT each allows per game to {{ posName }}</caption>
             <thead>
               <tr class="text-left text-(--muted) uppercase">
-                <th scope="col" class="px-3 py-2 font-semibold sticky left-0 bg-(--panel) z-10">Team</th>
+                <th scope="col" class="px-3 py-2 font-semibold sticky left-0 bg-(--ink) z-10">Team</th>
                 <th v-for="rd in view.rounds" :key="rd" scope="col" class="px-1 py-2 font-semibold text-center display text-base">R{{ rd }}</th>
                 <th scope="col" class="px-3 py-2 font-semibold text-right">Average</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="r in view.rows" :key="r.club" class="border-t border-(--line)">
-                <th scope="row" class="px-3 py-1.5 font-normal sticky left-0 bg-(--panel) z-10">
+              <tr v-for="r in view.rows" :key="r.club">
+                <th scope="row" class="px-3 py-1.5 font-normal sticky left-0 z-10">
                   <span class="flex items-center gap-2 whitespace-nowrap">
                     <TeamCrest :code="clubTag(stats.clubs, r.club)" :url="crest(r.club)" size="w-6 h-6" />
                     <span class="display font-bold text-base">{{ name(r.club) }}</span>

@@ -35,8 +35,8 @@ async function run() {
     <slot />
     <FormAlert :message="error" />
     <div class="flex flex-wrap justify-end gap-3 mt-1">
-      <button type="button" class="btn btn-ghost" @click="frame?.close()">{{ cancel }}</button>
-      <button type="button" class="btn btn-danger" :disabled="busy" @click="run">{{ confirm }}</button>
+      <button type="button" class="btn btn-ghost rounded-lg" @click="frame?.close()">{{ cancel }}</button>
+      <button type="button" class="btn btn-danger rounded-lg" :disabled="busy" @click="run">{{ confirm }}</button>
     </div>
   </LeagueDialog>
 </template>

@@ -94,24 +94,24 @@ function goToLeague() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-6">
+  <div class="mx-auto max-w-[1100px] px-4 md:px-6 py-8">
     <LeagueHead title="Create a league" :back="team ? { to: `/team/${team.id}`, text: team.name } : { to: '/leagues', text: 'Public leagues' }">
       <template v-if="team">You enter with <b class="text-(--text)">{{ team.name }}</b> and manage the league.</template>
     </LeagueHead>
     <p v-if="!ready" class="text-(--muted)" role="status">Loading your teams…</p>
-    <section v-else-if="!team" class="slab p-5 sm:p-8 grid gap-4" aria-label="Your team"><NeedTeam :unfinished="unfinished" :error="store.error" /></section>
-    <p v-else-if="rounds?.length === 0" class="slab p-5 sm:p-8" role="status">The season's last Round has started, so no new league can start.</p>
+    <section v-else-if="!team" class="bg-(--panel) rounded-[10px] p-5 sm:p-8 grid gap-4" aria-label="Your team"><NeedTeam :unfinished="unfinished" :error="store.error" /></section>
+    <p v-else-if="rounds?.length === 0" class="bg-(--panel) rounded-[10px] p-5 sm:p-8" role="status">The season's last Round has started, so no new league can start.</p>
     <div v-else class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] items-start">
-      <form ref="form" class="slab p-5 sm:p-8 grid gap-7" novalidate @submit.prevent="submit">
+      <form ref="form" class="bg-(--panel) rounded-[10px] p-5 sm:p-8 grid gap-7" novalidate @submit.prevent="submit">
         <FormAlert :message="formError" />
         <TeamSelect id="lg-team" v-model="teamId" :teams="teams" />
         <FormField id="lg-name" v-slot="{ describedBy, invalid }" label="League name" hint="3 to 30 characters." :error="errors.name">
-          <input id="lg-name" v-model="name" class="field" :maxlength="LEAGUE_NAME_MAX" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="invalid" />
+          <input id="lg-name" v-model="name" class="field rounded-lg" :maxlength="LEAGUE_NAME_MAX" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="invalid" />
         </FormField>
         <fieldset>
           <legend class="font-semibold mb-2">Who can join?</legend>
           <div class="grid sm:grid-cols-2 gap-2">
-            <label v-for="c in CHOICES" :key="c.value" class="choice">
+            <label v-for="c in CHOICES" :key="c.value" class="choice !rounded-lg">
               <input v-model="visibility" type="radio" name="visibility" :value="c.value" />
               <span class="min-w-0">
                 <span class="flex items-center gap-2 font-semibold"><LeagueIcon :name="c.icon" :size="18" />{{ c.title }}</span>
@@ -122,20 +122,20 @@ function goToLeague() {
         </fieldset>
         <div class="grid sm:grid-cols-2 gap-5 items-start">
           <FormField id="lg-round" v-slot="{ describedBy, invalid }" label="First Round" hint="You can change it until the league starts." :error="errors.firstRound">
-            <select id="lg-round" v-model="firstRound" class="field" :aria-describedby="describedBy" :aria-invalid="invalid">
+            <select id="lg-round" v-model="firstRound" class="field rounded-lg" :aria-describedby="describedBy" :aria-invalid="invalid">
               <option v-for="r in rounds ?? []" :key="r" :value="r">Round {{ r }}{{ r === game?.round?.number ? ' (now)' : '' }}</option>
             </select>
           </FormField>
           <FormField id="lg-max" v-slot="{ describedBy, invalid }" label="Most teams (optional)" hint="Leave empty for no limit." :error="errors.maxTeams">
-            <input id="lg-max" v-model="max" class="field" inputmode="numeric" placeholder="No limit" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="invalid" />
+            <input id="lg-max" v-model="max" class="field rounded-lg" inputmode="numeric" placeholder="No limit" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="invalid" />
           </FormField>
         </div>
         <button class="btn btn-orange tag !min-h-12 !text-xl" type="submit" :disabled="busy || created !== null">{{ busy ? 'Creating…' : 'Create league' }}</button>
       </form>
       <section aria-labelledby="lg-how">
         <h2 id="lg-how" class="display font-bold text-2xl mb-3">How a league works</h2>
-        <ul class="slab divide-y divide-(--line)">
-          <li v-for="f in facts" :key="f.title" class="px-4 py-3">
+        <ul class="grid gap-1.5">
+          <li v-for="f in facts" :key="f.title" class="bg-(--panel) rounded-[10px] px-4 py-3">
             <p class="display font-bold text-lg">{{ f.title }}</p>
             <p class="text-sm text-(--muted)">{{ f.text }}</p>
           </li>

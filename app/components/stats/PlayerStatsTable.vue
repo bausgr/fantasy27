@@ -258,16 +258,16 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
         </div>
       </div>
     </details>
-    <div class="slab">
-      <div ref="scrollBox" class="relative overflow-x-auto scroll-x max-h-[72vh]">
-        <table class="w-full text-sm border-collapse">
+    <div>
+      <div ref="scrollBox" class="relative isolate overflow-x-auto scroll-x max-h-[72vh]">
+        <table class="row-table row-hover w-full text-sm">
           <caption class="sr-only">Player stats. Select a column heading to sort.</caption>
-          <thead class="sticky top-0 z-20 bg-(--panel)">
+          <thead class="sticky top-0 z-20 bg-(--ink)">
             <tr class="text-left text-(--muted)">
               <th scope="col" class="hidden md:table-cell px-3 py-2 font-semibold w-10" v-on="tipEvents('rank')">
                 RNK<ColumnTip v-if="tip.key === 'rank'" text="Rank" :style="tipStyle" />
               </th>
-              <th scope="col" class="px-2 py-2 font-semibold sticky left-0 bg-(--panel) z-10" :aria-sort="ariaSort('name')" v-on="tipEvents('name')">
+              <th scope="col" class="px-2 py-2 font-semibold sticky left-0 bg-(--ink) z-10" :aria-sort="ariaSort('name')" v-on="tipEvents('name')">
                 <button id="sort-name" type="button" class="inline-flex items-center gap-1 min-h-9 cursor-pointer hover:text-(--text)" :class="{ 'text-(--orange)': sort.key === 'name' }" @click="sortBy('name')">
                   NAME<span aria-hidden="true" class="w-2">{{ sort.key === 'name' ? (sort.dir === -1 ? '↓' : '↑') : '' }}</span>
                 </button>
@@ -278,7 +278,6 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
                 :key="c.key"
                 scope="col"
                 class="px-3 py-2 font-semibold whitespace-nowrap text-center"
-                :class="{ 'bg-(--panel-2)': c.key === 'fpt' }"
                 :aria-sort="UNSORTABLE.has(c.key) ? undefined : ariaSort(c.key as SortKey)"
                 v-on="tipEvents(c.key)"
               >
@@ -302,9 +301,9 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
             <tr v-if="!list.length">
               <td :colspan="cols.length + 2" class="px-4 py-8 text-center text-(--muted)">No players match these filters. Clear the search or raise the max credits.</td>
             </tr>
-            <tr v-for="(r, i) in shown" :key="r.player.id" class="border-t border-(--line) hover:bg-(--panel-2)/60">
+            <tr v-for="(r, i) in shown" :key="r.player.id">
               <td class="hidden md:table-cell px-3 py-1.5 text-(--muted) tabular-nums">{{ offset + i + 1 }}</td>
-              <th scope="row" class="px-2 py-1.5 whitespace-nowrap font-normal sticky left-0 bg-(--panel) z-10">
+              <th scope="row" class="px-2 py-1.5 whitespace-nowrap font-normal sticky left-0 z-10 max-md:rounded-l-[10px]">
                 <button type="button" class="flex items-center text-left cursor-pointer hover:text-(--orange) min-h-9" @click="emit('open', r.player)">
                   <span class="font-semibold">{{ short(r.player) }}</span>
                 </button>
@@ -315,7 +314,7 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
                 class="px-3 py-1.5 whitespace-nowrap text-center"
                 :class="{
                   'tabular-nums': c.key !== 'fpt',
-                  'num text-lg bg-(--panel-2)/60': c.key === 'fpt',
+                  'num text-lg row-mark': c.key === 'fpt',
                   'text-(--orange)': c.key === 'fpt' && mode === 'AVG' && (r.fpt ?? 0) >= 15,
                   'text-(--good)': c.key === 'plus' && (r.plus ?? 0) > 0,
                   'text-(--bad)': c.key === 'plus' && (r.plus ?? 0) < 0,
@@ -332,7 +331,7 @@ const numeric = (r: PlayerRow, key: ColKey): string => {
           </tbody>
         </table>
       </div>
-      <div class="p-3 flex flex-wrap items-center justify-between gap-3 border-t border-(--line)">
+      <div class="py-3 flex flex-wrap items-center justify-between gap-3">
         <p class="text-xs text-(--muted)">
           FPT = PIR plus 10% of |PIR| on a win (coaches: their result band). PLUS = price change since the start of the season. Rounds {{ rounds[0] }}–{{
             rounds.at(-1)

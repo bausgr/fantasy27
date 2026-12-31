@@ -77,22 +77,22 @@ async function save() {
     <FormAlert :message="formError" />
     <form class="grid gap-4" novalidate @submit.prevent="save">
       <FormField id="set-name" v-slot="{ describedBy, invalid }" label="League name" :error="errors.name">
-        <input id="set-name" v-model="name" class="field" :maxlength="LEAGUE_NAME_MAX" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="invalid" />
+        <input id="set-name" v-model="name" class="field rounded-lg" :maxlength="LEAGUE_NAME_MAX" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="invalid" />
       </FormField>
       <div class="grid grid-cols-2 gap-4 items-start">
         <FormField id="set-max" v-slot="{ describedBy, invalid }" label="Most teams" hint="Leave empty for no limit." :error="errors.maxTeams">
-          <input id="set-max" v-model="max" class="field" inputmode="numeric" placeholder="No limit" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="invalid" />
+          <input id="set-max" v-model="max" class="field rounded-lg" inputmode="numeric" placeholder="No limit" autocomplete="off" :aria-describedby="describedBy" :aria-invalid="invalid" />
         </FormField>
         <FormField id="set-round" v-slot="{ describedBy, invalid }" label="First Round" :hint="league.started ? 'The league has started.' : 'Until the league starts.'" :error="errors.firstRound">
-          <select id="set-round" v-model="firstRound" class="field" :disabled="league.started" :aria-describedby="describedBy" :aria-invalid="invalid">
+          <select id="set-round" v-model="firstRound" class="field rounded-lg" :disabled="league.started" :aria-describedby="describedBy" :aria-invalid="invalid">
             <option v-for="r in rounds" :key="r" :value="r">Round {{ r }}</option>
           </select>
         </FormField>
       </div>
       <p class="text-sm text-(--muted) border-t border-(--line) pt-3">Private or public can't be changed.</p>
       <div class="flex flex-wrap justify-end gap-3">
-        <button type="button" class="btn btn-ghost" @click="frame?.close()">Cancel</button>
-        <button type="submit" class="btn btn-orange" :disabled="busy">{{ busy ? 'Saving…' : 'Save' }}</button>
+        <button type="button" class="btn btn-ghost rounded-lg" @click="frame?.close()">Cancel</button>
+        <button type="submit" class="btn btn-orange rounded-lg" :disabled="busy">{{ busy ? 'Saving…' : 'Save' }}</button>
       </div>
     </form>
   </LeagueDialog>

@@ -7,7 +7,7 @@ const teamId = defineModel<number | null>({ required: true });
 <template>
   <div v-if="teams.length > 1" class="grid gap-1.5">
     <label :for="id" class="font-semibold">Your team</label>
-    <select :id="id" v-model="teamId" class="field">
+    <select :id="id" v-model="teamId" class="field rounded-lg">
       <option v-for="t in teams" :key="t.id" :value="t.id">{{ t.name }}</option>
     </select>
   </div>

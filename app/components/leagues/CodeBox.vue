@@ -22,9 +22,9 @@ async function copy() {
 
 <template>
   <div class="grid gap-1.5">
-    <div class="grid grid-cols-[minmax(0,1fr)_auto] bg-(--ink) border border-(--line)">
+    <div class="grid grid-cols-[minmax(0,1fr)_auto] bg-(--ink) border border-(--line) rounded-lg">
       <output class="display font-bold text-2xl sm:text-3xl tracking-[.08em] px-4 py-3 text-center select-all" aria-label="League code">{{ code }}</output>
-      <button type="button" class="btn btn-orange !min-h-14" @click="copy">
+      <button type="button" class="btn btn-orange !min-h-14 rounded-r-[7px]" @click="copy">
         <LeagueIcon :name="result === 'copied' ? 'check' : 'copy'" />{{ result === 'copied' ? 'Copied' : 'Copy' }}
       </button>
     </div>

@@ -190,16 +190,18 @@ const NUMERIC_DAY: Intl.DateTimeFormatOptions = { day: '2-digit', month: '2-digi
       </section>
     </div>
 
-    <!-- Large screens: one column per Turn. Smaller ones: Turn by Turn. -->
+    <!-- Layout rule (Chris, 2026-12-31), on large screens: a Round with 3 or more Turns shows them one under the other, two games
+         per row, and an odd last game fills its row. A Round with 2 Turns keeps two columns, one per Turn.
+         Smaller screens: always Turn by Turn, one game per row. -->
     <section v-if="home?.round" aria-labelledby="round-games-h" class="min-w-0">
       <h2 id="round-games-h" class="display font-bold text-3xl uppercase mb-4">Round {{ home.round.number }} games</h2>
-      <div class="grid gap-x-6" :class="{ 'xl:grid-cols-2': home.round.turns.length > 1 }">
+      <div class="grid gap-x-6" :class="{ 'xl:grid-cols-2': home.round.turns.length === 2 }">
         <div v-for="turn in home.round.turns" :key="turn.number" class="min-w-0">
           <h3 class="flex items-baseline gap-3 mb-2 mt-4">
             <span class="display font-bold text-base uppercase">Turn {{ turn.number }}</span>
             <span class="text-sm text-(--muted)">{{ formatDay(turn.gameDate, { weekday: 'long', day: 'numeric', month: 'long' }) }}</span>
           </h3>
-          <ul class="grid gap-2">
+          <ul class="grid gap-2" :class="{ 'xl:grid-cols-2 xl:[&>li:last-child:nth-child(odd)]:col-span-2': home.round.turns.length > 2 }">
             <GameChip v-for="game in turn.games" :key="game.gameCode" :game="game" />
           </ul>
         </div>

@@ -42,7 +42,7 @@ function onFocusOut(e: FocusEvent) {
 <template>
   <!-- mousedown.prevent on the button: Safari doesn't focus a clicked button, so the click would close the menu and open it again. -->
   <div ref="root" class="relative" @keydown.esc="close" @focusout="onFocusOut">
-    <button ref="button" type="button" class="btn btn-ghost rounded-md !px-3" :aria-expanded="open" :aria-controls="open ? id : undefined" :aria-label="owner ? 'Manage league' : 'League options'" @mousedown.prevent @click="toggle">
+    <button ref="button" type="button" class="btn btn-ghost rounded-lg max-sm:!px-3" :aria-expanded="open" :aria-controls="open ? id : undefined" :aria-label="owner ? 'Manage league' : 'League options'" @mousedown.prevent @click="toggle">
       <LeagueIcon name="gear" /><span class="max-sm:hidden">{{ owner ? 'Manage' : 'Options' }}</span>
     </button>
     <div v-if="open" :id="id" class="menu">

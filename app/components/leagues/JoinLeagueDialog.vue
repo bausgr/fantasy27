@@ -56,8 +56,8 @@ async function join() {
       <FormAlert :message="error" />
     </template>
     <div class="flex flex-wrap justify-end gap-3 mt-1">
-      <button type="button" class="btn btn-ghost" @click="frame?.close()">Cancel</button>
-      <button v-if="team" type="button" class="btn btn-orange" :disabled="busy" @click="join">{{ busy ? 'Joining…' : 'Join league' }}</button>
+      <button type="button" class="btn btn-ghost rounded-lg" @click="frame?.close()">Cancel</button>
+      <button v-if="team" type="button" class="btn btn-orange rounded-lg" :disabled="busy" @click="join">{{ busy ? 'Joining…' : 'Join league' }}</button>
     </div>
   </LeagueDialog>
 </template>
