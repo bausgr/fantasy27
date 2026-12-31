@@ -365,9 +365,17 @@ describe('Missing prices page', () => {
     const row = within(section).getByText('JOINED, ONE').closest('tr')!;
     for (const cell of ['BAS', '30 Sept 2026', '8.2 cr', '8.4 cr']) expect(within(row).getByRole('cell', { name: cell })).toBeTruthy();
     expect(section.textContent).toMatch(/2 new players/);
-    expect(section.textContent).toMatch(/1 player left\s*GONE, ONE \(BAS, 29 Sept 2026\)/);
-    expect(section.textContent).toMatch(/1 player changed club\s*MOVED, ONE \(PAN → OLY\)/);
-    expect(section.textContent).toMatch(/1 new head coach\s*COACH, NEW \(PAN\)/);
+    // Who left, changed club or is a new head coach: a table each.
+    for (const [name, headers, who, cells] of [
+      ['1 player left', ['Player', 'Club', 'Left'], 'GONE, ONE', ['BAS', '29 Sept 2026']],
+      ['1 player changed club', ['Player', 'From', 'To', 'Joined'], 'MOVED, ONE', ['PAN', 'OLY', '–']],
+      ['1 new head coach', ['Coach', 'Club', 'Joined'], 'COACH, NEW', ['PAN', '–']],
+    ] as const) {
+      const table = within(section).getByRole('table', { name });
+      expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(headers);
+      const cellsOfRow = within(within(table).getByRole('link', { name: who }).closest('tr')!).getAllByRole('cell');
+      expect(cellsOfRow.slice(1).map((c) => c.textContent)).toEqual(cells);
+    }
 
     // A price typed here reloads the section and the list below.
     const loadsBefore = listLoads;
